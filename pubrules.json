@@ -71,8 +71,8 @@
     "providers": [
       {
         "distribution": "pubdeploy",
-        "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.8.2/pubdeploy-0.8.2-py3-none-any.whl",
-        "sha256": "f1175aa1e67ad20eeb01e1c222ba1112c04a39e6ac8e304115438e5f17de976c"
+        "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.9.0/pubdeploy-0.9.0-py3-none-any.whl",
+        "sha256": "f17d4e31d93f151a0edecf1b13fdd2136fec8844d06e67e8b224e44ea2d8ee86"
       },
       {
         "distribution": "pubsec",
@@ -199,7 +199,8 @@
           "storage.tenant:ci-usage",
           "storage.tenant:ci-jobs"
         ]
-      }
+      },
+      {"type": "bitwarden.secret", "name": "integrations-executor-bws-token", "secret": {"name": "pubdeploy-executor", "key": "BWS_ACCESS_TOKEN"}}
     ]
   },
   "mirror": {
