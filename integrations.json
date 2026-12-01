@@ -50,15 +50,14 @@
     {
       "plugin": "github.app-token",
       "paths": [
-        ".github/workflows/main.yml",
-        ".github/workflows/pr.yml",
-        "src/integrations/clients/github_app_token.py",
+        ".github/workflows/ci.yml",
         ".github/workflows/test-org.yml",
-        "pubrules.json",
-        "src/integrations/clients/github_test_org.py",
-        "src/integrations/testing/github.py",
+        "clients/js/test/github-recording.steps.mjs",
         "clients/js/testing-github.js",
-        "clients/js/test/github-recording.steps.mjs"
+        "pubrules.json",
+        "src/integrations/clients/github_app_token.py",
+        "src/integrations/clients/github_test_org.py",
+        "src/integrations/testing/github.py"
       ],
       "mode": "required"
     },
@@ -184,8 +183,7 @@
     {
       "plugin": "sonarcloud.scan",
       "paths": [
-        ".github/workflows/pr.yml",
-        ".github/workflows/main.yml"
+        ".github/workflows/ci.yml"
       ],
       "mode": "required"
     },

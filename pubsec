@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by pubrules 0.51.0: `pubrules sync` rewrites this file, and
+# Managed by pubrules 0.54.0: `pubrules sync` rewrites this file, and
 # `pubrules sync --check` fails when it differs.
 #
 # Run this repository's pinned pubsec, which holds what pubrules does not: a
@@ -43,5 +43,5 @@ fetch() {
   fi
 }
 
-fetch https://github.com/Sustenaut/pubsec/releases/download/v0.5.0/pubsec-0.5.0-py3-none-any.whl f0ae33a4ab9a25e355b4a85da86c9d36768e785f51f5f73f35a0aea1f3a3a0e9 providers deploy.providers
+fetch https://github.com/Sustenaut/pubsec/releases/download/v0.6.0/pubsec-0.6.0-py3-none-any.whl 4fbc536063c635c7cf86543ee15da625bf9f6da3114502674d4983964ff245e6 providers deploy.providers
 exec uvx --from "$fetched" pubsec "$@"
