@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The service writes its heartbeat metric with CALL_LOG_METRIC_SECONDS (declared, default null), as sustenaut-heartbeat through Workload Identity; StorageSink takes metric_datasets, the datasets whose projects its heartbeat is of, and the service gives its own, so it never beats for another project whose records it holds"
+}

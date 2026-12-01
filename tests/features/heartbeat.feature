@@ -111,6 +111,13 @@ Feature: A sender's heartbeat in Cloud Monitoring
     When a storage sink is made
     Then the sink's heartbeat writes for "a_repo" as "app"
 
+  Scenario: A storage sink that names its own datasets beats for those alone
+    Given the environment sets "CALL_LOG_METRIC_SECONDS" to "60"
+    And the environment sets "CALL_LOG_METRIC_CREDENTIAL_FILE" to "/var/run/google/credential.json"
+    And the credential file holds a key
+    When a storage sink of "calls_a" and "calls_b", whose own is "calls_b", is made
+    Then the sink's heartbeat writes for "b" as "app"
+
   Scenario: A storage sink with CALL_LOG_METRIC_SECONDS unset has no heartbeat
     Given the environment does not set "CALL_LOG_METRIC_SECONDS"
     When a storage sink is made

@@ -99,6 +99,7 @@
       "plugin": "google.cloud",
       "paths": [
         "k8s/google-credential.yaml",
+        "k8s/heartbeat-credential.yaml",
         "src/integrations/heartbeat.py",
         "src/integrations/ingest/google_token.py"
       ],

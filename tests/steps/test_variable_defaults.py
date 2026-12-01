@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from integrations.heartbeat import SECONDS_VARIABLE, seconds_from
 from integrations.ingest.inbox import GAP_SECONDS, INTERVAL_SECONDS
 from integrations.ingest.main import seconds
 from pubrules.variables import block_problems
@@ -48,6 +49,17 @@ def read_defaults(ctx):
                        "empty gives": seconds(name, "", constant),
                        "deploy.yml renders it": f'"{name}=$(var {name})"' in deploy}
                 for name, constant in CONSTANTS.items()}
+    ctx.attempt(facts)
+
+
+@when("I read the default of CALL_LOG_METRIC_SECONDS and what the code does without it")
+def read_metric_default(ctx):
+    def facts():
+        found = block()
+        deploy = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        return {"declared": SECONDS_VARIABLE in found["names"], "default": found["defaults"].get(SECONDS_VARIABLE, "none"),
+                "unset gives": seconds_from({}), "empty gives": seconds_from({SECONDS_VARIABLE: ""}),
+                "deploy.yml renders it": f'"{SECONDS_VARIABLE}=$(var {SECONDS_VARIABLE})"' in deploy}
     ctx.attempt(facts)
 
 

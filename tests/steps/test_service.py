@@ -256,7 +256,8 @@ def makes_sink(ctx, monkeypatch):
         sink = main.sink()
         found = {"kind": type(sink).__name__}
         if isinstance(sink, storage_sink.StorageSink):
-            found.update(base=sink.base, sender=sink.sender, token=sink.token(), datasets=sink.datasets)
+            found.update(base=sink.base, sender=sink.sender, token=sink.token(), datasets=sink.datasets,
+                         heartbeat=sink.metric and {k: getattr(sink.metric, k) for k in ("projects", "sender", "every_seconds")})
         return found
 
     ctx.attempt(made)

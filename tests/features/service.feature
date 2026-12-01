@@ -999,5 +999,18 @@ Feature: The running service, with GitHub as a fake service
     Then the result is:
       """
       {"kind": "StorageSink", "base": "https://storage.example", "sender": "app-1", "token": "pod-token",
-       "datasets": {"o/r": "calls_r"}}
+       "datasets": {"o/r": "calls_r"}, "heartbeat": null}
       """
+
+  Scenario: Its heartbeat is of its own project alone, whatever projects' records it holds
+    Given a scratch directory
+    And a file "token" holding "pod-token"
+    And a file "credential.json" holding "{"type": "service_account", "project_id": "a-project"}"
+    And the environment sets "INTEGRATIONS_STORAGE_URL" to "https://storage.example/"
+    And the environment sets "INTEGRATIONS_STORAGE_TOKEN_FILE" to "token"
+    And the environment sets "INGEST_DATASETS" to "{"o/r": "calls_r", "integrations": "calls_integrations"}"
+    And the environment sets "HOSTNAME" to "app-7d9f8c6b5d-x2k4p"
+    And the environment sets "CALL_LOG_METRIC_SECONDS" to "3600"
+    And the environment sets "CALL_LOG_METRIC_CREDENTIAL_FILE" to "credential.json"
+    When the service makes its sink
+    Then the result's "heartbeat" is "{"projects": ["integrations"], "sender": "app", "every_seconds": 3600.0}"
