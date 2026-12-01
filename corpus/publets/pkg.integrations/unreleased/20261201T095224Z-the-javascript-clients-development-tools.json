@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "The JavaScript clients' development tools take cross-spawn 7.1.2, by an override, as @hey-api/shared pins 7.0.6 (GHSA-ghv9-86vm-4v8m, Windows only)"
+}

@@ -19,6 +19,7 @@
     "typescript": "5.9.3"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
     "js-yaml": "4.3.2",
     "@sustenaut/integrations": "$@sustenaut/integrations"
   }
