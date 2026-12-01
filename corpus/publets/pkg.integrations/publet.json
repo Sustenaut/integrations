@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.19.0 is released as v0.19.0 from commit ba3ebde8b743e9924ef7069db4041187d19c665c.",
+      "content": "integrations 0.19.1 is released as v0.19.1 from commit 6f10c126ab4a9b8d222b367041ccdbb2b70de3e9.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.19.0",
+            "0.19.1",
             "",
             "",
-            "v0.19.0",
-            "ba3ebde8b743e9924ef7069db4041187d19c665c"
+            "v0.19.1",
+            "6f10c126ab4a9b8d222b367041ccdbb2b70de3e9"
           ]
         ]
       },
-      "scope": "the published release v0.19.0 of integrations",
+      "scope": "the published release v0.19.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "ba3ebde8b743e9924ef7069db4041187d19c665c"
+          "revision": "6f10c126ab4a9b8d222b367041ccdbb2b70de3e9"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.19.0 was released on 2026-12-01 from commit ba3ebde8b743e9924ef7069db4041187d19c665c with these changes.",
+      "content": "integrations 0.19.1 was released on 2026-12-01 from commit 6f10c126ab4a9b8d222b367041ccdbb2b70de3e9 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,31 +57,27 @@
         ],
         "rows": [
           [
-            "changed",
-            "The deploy moves to pubdeploy 0.11.0 and pubsec 0.5.0, and drops the need integrations-executor-bws-token: a live run's Job reads no Bitwarden"
+            "added",
+            "The service writes its heartbeat metric with CALL_LOG_METRIC_SECONDS (declared, default null), as sustenaut-heartbeat through Workload Identity; StorageSink takes metric_datasets, the datasets whose projects its heartbeat is of, and the service gives its own, so it never beats for another project whose records it holds"
           ],
           [
             "internal",
-            "The JavaScript clients' development tools take cross-spawn 7.1.2, by an override, as @hey-api/shared pins 7.0.6 (GHSA-ghv9-86vm-4v8m, Windows only)"
+            "An end-to-end scenario of recording a suite that replaces the global fetch, under cucumber-js; the suites test on pubtestrules 0.4.3 and @sustenaut/pubtest v0.4.3"
           ],
           [
-            "changed",
-            "GitHub's record rules take a commit's verification (its signature, payload and verified_at) as volatile, in both languages: a re-recording no longer differs by GitHub's signature; verified and reason stay"
-          ],
-          [
-            "fixed",
-            "GitHub's record rules never write the token GitHub puts in a private file's download_url: the URL keeps its shape, with a placeholder, in both languages"
+            "added",
+            "caller.js's StorageSink writes the sender's heartbeat metric in Node, as storage_sink.py does: with CALL_LOG_METRIC_SECONDS, Heartbeat writes a point for each of its datasets' projects (metricDatasets names its own) as the account an external_account credential acts as; start: true starts it, close() stops it, and a sink into a bucket has none"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.0 of integrations",
+      "scope": "the published release v0.19.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "ba3ebde8b743e9924ef7069db4041187d19c665c"
+          "revision": "6f10c126ab4a9b8d222b367041ccdbb2b70de3e9"
         }
       ]
     }
