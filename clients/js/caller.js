@@ -88,7 +88,7 @@ export const OPERATIONS = Object.freeze({
 // unless a test harness says otherwise. caller.fetch(plugin, operation) is a fetch for code
 // that takes one, each of its requests a call.
 
-import { checkMode, currentClock, currentTransport, NoSnapshot, programRequest, readRequest, transient, UndeclaredProgram } from "./transports.js";
+import { checkMode, currentClock, currentTransport, NoSnapshot, programRequest, readRequest, secretsOf, transient, UndeclaredProgram } from "./transports.js";
 
 const IDEMPOTENT = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
@@ -278,11 +278,12 @@ export class Caller {
   async run(plugin, operation, argv, { input = null, env = {}, cwd = null, secretInput = false, refused, requestId } = {}) {
     const registered = registeredOperation(plugin, operation);
     checkMode();
-    const [request, row] = programRequest(argv, { input, env, cwd, secretInput });
+    const transport = this.runner ? { run: this.runner } : currentTransport();
+    const [request, row] = programRequest(argv, { input, env, cwd, secretInput, known: secretsOf(transport) });
     if (request.plugin !== plugin || request.operation !== operation) {
       throw new UndeclaredProgram(`${request.argv.join(" ")} is ${request.plugin} ${request.operation}, not ${plugin} ${operation}`);
     }
-    const run = this.runner ?? currentTransport().run;
+    const { run } = transport;
     if (!run) throw new TypeError("the transport runs no programs: it needs run() beside fetch()");
     const policy = POLICIES[registered.class];
     const timeout = row.timeout ?? policy.timeout;

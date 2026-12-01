@@ -108,6 +108,19 @@ def record(plugin_id: str | None) -> dict:
     return rules
 
 
+@functools.lru_cache(maxsize=4)
+def _secret_env(directory: Path) -> tuple[str, ...]:
+    names = [n for path in sorted(directory.glob("*.json"))
+             for n in (load(path).get("record") or {}).get("secret", {}).get("env", [])]
+    return tuple(sorted(set(names)))
+
+
+def secret_env() -> tuple[str, ...]:
+    """Every variable some plugin's `record.secret.env` names: one plugin's secret is no
+    argument of another's program."""
+    return _secret_env(PLUGINS)
+
+
 # --- programs -----------------------------------------------------------------
 
 _TOKEN = re.compile(r"\([^()]*\)|\*|[^()*]+|[()]")

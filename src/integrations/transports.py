@@ -350,6 +350,10 @@ class _Writer(_Map):
             self.known.setdefault(text_of(value), name)
         self._learnt()
 
+    def told(self, value: str) -> bool:
+        """Whether `value` is a secret, one seen here or in another process."""
+        return value in self.secrets or self._hash(value) in {e["digest"] for e in self.seen}
+
     def leaked(self, text: str) -> str | None:
         """Where a secret another process saw was seen, if it is in `text`."""
         for length in sorted({e["length"] for e in self.seen}):
@@ -1258,6 +1262,19 @@ class Recorder:
         self.calls.append((seen, result, int(round((self.clock() - started) * 1000))))
         return result
 
+    def is_secret(self, value: str) -> bool:
+        """Whether `value` is a secret this recording has seen, in this process's calls or
+        in those of the scenario's others."""
+        values = _Writer()
+        self._normalised(values, [])
+        if values.told(value):
+            return True
+        state = self.shared.recorded() if self.shared is not None else None
+        if state is None:
+            return False
+        values.restore(state["values"])
+        return values.told(value)
+
     def recording(self) -> dict:
         """The calls kept so far, normalised: a cassette's `current`. Raises
         `SecretInRecording` when a secret would be in it."""
@@ -1267,25 +1284,29 @@ class Recorder:
         """The calls kept so far after `before`, the scenario's other processes'."""
         calls: list[dict] = []
         for _ in range(2):  # the second time, every value the first met is known everywhere
-            calls = list(before)
-            for i, (request, response, elapsed) in enumerate(self.calls, len(before)):
-                normaliser = _Normaliser(self.plugins.record(request.plugin or None), values)
-                who = {"plugin": request.plugin or None, "operation": request.operation or None}
-                if isinstance(request, ProgramRequest):
-                    calls.append({"kind": "program", **who,
-                                  "request": normaliser.program_request(request, f"calls.{i}.request"),
-                                  "result": normaliser.program_result(response, f"calls.{i}.result"),
-                                  "elapsed_ms": elapsed})
-                    continue
-                calls.append({"kind": "http", **who,
-                              "request": normaliser.request(request, f"calls.{i}.request"),
-                              "response": normaliser.response(response, f"calls.{i}.response"),
-                              "elapsed_ms": elapsed})
+            calls = self._normalised(values, before)
         current = {"recorded": {"at": self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), "integrations": __version__,
                                 "consumer": self.consumer},
                    "volatile": values.entries, "calls": calls}
         _no_secrets(current, values)
         return current
+
+    def _normalised(self, values: _Writer, before: list[dict]) -> list[dict]:
+        calls = list(before)
+        for i, (request, response, elapsed) in enumerate(self.calls, len(before)):
+            normaliser = _Normaliser(self.plugins.record(request.plugin or None), values)
+            who = {"plugin": request.plugin or None, "operation": request.operation or None}
+            if isinstance(request, ProgramRequest):
+                calls.append({"kind": "program", **who,
+                              "request": normaliser.program_request(request, f"calls.{i}.request"),
+                              "result": normaliser.program_result(response, f"calls.{i}.result"),
+                              "elapsed_ms": elapsed})
+                continue
+            calls.append({"kind": "http", **who,
+                          "request": normaliser.request(request, f"calls.{i}.request"),
+                          "response": normaliser.response(response, f"calls.{i}.response"),
+                          "elapsed_ms": elapsed})
+        return calls
 
     def save(self, path: Path | str | None = None) -> Path:
         """Writes the recording to `path`. Into an existing cassette it goes as the
@@ -1325,6 +1346,14 @@ class Recorder:
         scenario = self.scenario or old.get("scenario") or given.stem
         return write_cassette(target, {"format": FORMAT, "scenario": scenario, "current": current, "baseline": baseline},
                               root)
+
+
+def secrets_of(transport: Any) -> Callable[[str], bool]:
+    """Whether a value is a secret the recording under `transport` has seen; of one that
+    records nothing, never."""
+    while transport is not None and not hasattr(transport, "is_secret"):
+        transport = getattr(transport, "inner", None)
+    return transport.is_secret if transport is not None else lambda value: False
 
 
 def _no_secrets(current: dict, values: _Writer) -> None:

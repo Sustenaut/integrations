@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Caller, MemorySink } from "../caller.js";
-import { Cassette, ProgramResult, Recorder, childReports, programRequest, runProgram } from "../transports.js";
+import { Cassette, Faulty, ProgramResult, Recorder, childReports, programRequest, runProgram, use } from "../transports.js";
 
 const SHIM = fileURLToPath(new URL("../integrations-shim.js", import.meta.url));
 const SYSTEM = ["/usr/bin", "/bin", path.dirname(process.execPath)].join(path.delimiter);
@@ -108,7 +108,6 @@ When("a caller runs {string} {string} as {string}, refused when it says {string}
 });
 
 When("a caller whose transport runs no programs runs {string} {string} as {string}", async function (plugin, operation, argv) {
-  const { use } = await import("../transports.js");
   const restore = use({ fetch: async () => { throw new Error("nothing is sent"); } });
   await this.attempt(() => callerOf(this).run(plugin, operation, argv.split(" ")));
   restore();
@@ -125,6 +124,16 @@ When("{string} and {string} are recorded to {string}", async function (first, se
     for (const argv of [first.split(" "), second.split(" ")]) await caller.run("local.tools", programRequest(argv)[0].operation, argv);
     recorder.save();
   });
+});
+
+When("{string} is recorded as a secret, then a caller runs {string}", async function (value, argv) {
+  const restore = use(new Faulty(new Recorder({ run: async (r, t) => runProgram(r, t) }, inside(this, "c.json")), []));
+  await this.attempt(async () => {
+    const caller = callerOf(this);
+    await caller.run("github.repo-ops", "secret-set", ["gh", "secret", "set", "A"], { input: value });
+    return shown(await caller.run("github.repo-ops", "release-read", argv.split(" ")));
+  });
+  restore();
 });
 
 function inShell(world, command, input = "") {

@@ -21,7 +21,8 @@ import sys
 
 from .calls import SHIM, POLICIES, ProgramResult, SecretInArgv, UndeclaredProgram, program_request
 from .registry import program_name, programs
-from .transports import (CassettePathError, ModeError, NoSnapshot, check_mode, current_transport, write_report)
+from .transports import (CassettePathError, ModeError, NoSnapshot, check_mode, current_transport, secrets_of,
+                         write_report)
 
 # What a shell and `timeout` exit with for a program that is not there, or took too long.
 NOT_INSTALLED, TIMED_OUT = 127, 124
@@ -44,9 +45,10 @@ def piped() -> bytes | None:
 def answered(argv: list[str]) -> ProgramResult:
     if check_mode() == "live":
         raise ModeError("only a test harness installs the shims, and this process is in no harness's mode")
-    request, row = program_request(argv, input=piped())
+    transport = current_transport()
+    request, row = program_request(argv, input=piped(), known=secrets_of(transport))
     registered = programs()[request.name][1]["registered"][request.operation]
-    return current_transport().run(request, row["timeout"] or POLICIES[registered["class"]].timeout)
+    return transport.run(request, row["timeout"] or POLICIES[registered["class"]].timeout)
 
 
 def main(argv: list[str] | None = None) -> int:

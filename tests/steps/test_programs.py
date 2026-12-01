@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from integrations.calls import Caller, ProgramResult, Programs, program_request
-from integrations.transports import Cassette, Recorder, child_reports
+from integrations.transports import Cassette, Faulty, Recorder, child_reports
 from pubtest.core import dig, same
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -159,6 +159,15 @@ def recorded_to(ctx, first, second, path):
             caller.run("local.tools", program_request(argv)[0].operation, argv)
         recorder.save()
     ctx.attempt(record)
+
+
+@when(parsers.parse('"{value}" is recorded as a secret, then a caller runs "{argv}"'))
+def recorded_then(ctx, value, argv):
+    def both():
+        caller = caller_of(ctx, transport=Faulty(Recorder(Programs(), ctx.directory / "c.json"), []))
+        caller.run("github.repo-ops", "secret-set", ["gh", "secret", "set", "A"], input=value)
+        return shown(caller.run("github.repo-ops", "release-read", argv.split()))
+    ctx.attempt(both)
 
 
 def in_shell(ctx, command: str, text: str | None = None) -> dict:

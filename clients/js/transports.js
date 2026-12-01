@@ -266,6 +266,18 @@ export const argvMatches = (pattern, words) => argvRegex(pattern).test(nulled(wo
 // A program's name, from argv[0] however it was written.
 export const programName = (argv0) => argv0.split("/").at(-1);
 
+// Every variable some plugin's record.secret.env names: one plugin's secret is no argument
+// of another's program.
+export const secretEnv = () => [...new Set(Object.values(RECORD).flatMap((r) => r.secret?.env ?? []))].sort();
+
+// Whether a value is a secret the recording under transport has seen; of one that records
+// nothing, never.
+export function secretsOf(transport) {
+  let at = transport;
+  while (at && !at.isSecret) at = at.inner;
+  return at ? (value) => at.isSecret(value) : () => false;
+}
+
 // The plugin an argv is a call of, and the first row of its program's operations that
 // matches; null when none does: it is undeclared.
 export function programCall(argv) {
@@ -312,20 +324,21 @@ export class ProgramResult {
 }
 
 // A run of argv as its plugin's program block declares it, and the block's row for it.
+// An argument may be no secret's value: of a variable any plugin's record.secret.env names,
+// of a secret input, or one known(value) says a recording has seen (secretsOf).
 // Throws SecretInArgv, then UndeclaredProgram; neither says a value.
-export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false } = {}) {
+export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false, known = () => false } = {}) {
   if (!Array.isArray(argv) || !argv.length || !argv.every((a) => typeof a === "string")) throw new TypeError("argv is a program's name and its arguments, each text");
   const name = programName(argv[0]);
   const called = programCall(argv);
   const secret = secretInput || Boolean(called?.[1].secret_input);
   const data = typeof input === "string" ? utf8(input) : input;
-  const merged = { ...env(), ...vars };
-  const names = PROGRAMS[name] ? record(PROGRAMS[name].plugin).secret.env : [];
-  const secrets = new Set(names.map((n) => merged[n]).filter(Boolean));
+  // The caller's own variables, and this process's: a value set over another is still one.
+  const secrets = new Set([env(), vars].flatMap((given) => secretEnv().map((n) => given[n])).filter(Boolean));
   if (secret && data?.length) for (const v of [textFrom(data), textFrom(data).trim()]) secrets.add(v);
   argv.forEach((arg, i) => {
     for (const value of [arg, arg.slice(arg.indexOf("=") + 1)]) {
-      if (value.length >= MIN_SECRET && secrets.has(value)) throw new SecretInArgv(`argument ${i} of ${name} is a secret's value: pass it on standard input`);
+      if (value.length >= MIN_SECRET && (secrets.has(value) || known(value))) throw new SecretInArgv(`argument ${i} of ${name} is a secret's value: pass it on standard input`);
     }
   });
   if (!called) throw new UndeclaredProgram(`no plugin declares the program call: ${argv.join(" ")}`);
@@ -562,6 +575,11 @@ class Writer extends ValueMap {
       if (!this.known.has(textOf(value))) this.known.set(textOf(value), name);
     }
     this.learnt();
+  }
+
+  // Whether value is a secret, one seen here or in another process.
+  told(value) {
+    return this.secrets.has(value) || this.seen.some((e) => e.digest === this.#hash(value));
   }
 
   // Where a secret another process saw was seen, if it is in text.
@@ -1506,6 +1524,36 @@ export class Recorder {
     return result;
   };
 
+  #normalised(values, before) {
+    return this.calls.map(([request, response, elapsed], n) => {
+      const i = before.length + n;
+      const normaliser = new Normaliser(this.plugins.record(request.plugin), values);
+      const who = { plugin: request.plugin || null, operation: request.operation || null };
+      if (isProgram(request)) {
+        return {
+          kind: "program", ...who, request: normaliser.programRequest(request, `calls.${i}.request`),
+          result: normaliser.programResult(response, `calls.${i}.result`), elapsed_ms: elapsed,
+        };
+      }
+      return {
+        kind: "http", ...who,
+        request: normaliser.request(request, `calls.${i}.request`), response: normaliser.response(response, `calls.${i}.response`), elapsed_ms: elapsed,
+      };
+    });
+  }
+
+  // Whether value is a secret this recording has seen, in this process's calls or in those
+  // of the scenario's others.
+  isSecret(value) {
+    const values = new Writer();
+    this.#normalised(values, []);
+    if (values.told(value)) return true;
+    const state = this.shared?.state() ?? null;
+    if (state === null) return false;
+    values.restore(state.values);
+    return values.told(value);
+  }
+
   // The calls kept so far, normalised: a cassette's current. Throws SecretInRecording
   // when a secret would be in it.
   recording() {
@@ -1516,21 +1564,7 @@ export class Recorder {
   #recording(values, before) {
     let calls = [];
     for (let pass = 0; pass < 2; pass++) { // the second time, every value the first met is known everywhere
-      calls = this.calls.map(([request, response, elapsed], n) => {
-        const i = before.length + n;
-        const normaliser = new Normaliser(this.plugins.record(request.plugin), values);
-        const who = { plugin: request.plugin || null, operation: request.operation || null };
-        if (isProgram(request)) {
-          return {
-            kind: "program", ...who, request: normaliser.programRequest(request, `calls.${i}.request`),
-            result: normaliser.programResult(response, `calls.${i}.result`), elapsed_ms: elapsed,
-          };
-        }
-        return {
-          kind: "http", ...who,
-          request: normaliser.request(request, `calls.${i}.request`), response: normaliser.response(response, `calls.${i}.response`), elapsed_ms: elapsed,
-        };
-      });
+      calls = this.#normalised(values, before);
     }
     const current = { recorded: { at: timestamp(this.now()), integrations: "js", consumer: this.consumer }, volatile: values.entries, calls: [...before, ...calls] };
     noSecrets(current, values);

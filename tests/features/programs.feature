@@ -153,6 +153,32 @@ Feature: Programs, run through the Caller as any other call
     Then it is refused, saying "argument 5 of gh is a secret's value: pass it on standard input"
     And the file "ran" does not exist
 
+  Scenario Outline: Another plugin's secret is no argument either: <variable>
+    Given a program "gh" that runs:
+      """
+      touch ran
+      """
+    And the environment sets "<variable>" to "sekrit-value-1"
+    When a caller runs "github.repo-ops" "secret-set" as "<argv>"
+    Then it is refused, saying "is a secret's value: pass it on standard input"
+    And the file "ran" does not exist
+
+    Examples:
+      | variable                    | argv                                   |
+      | BWS_ACCESS_TOKEN            | gh secret set X --body sekrit-value-1  |
+      | BWS_ACCESS_TOKEN            | gh secret set X --body=sekrit-value-1  |
+      | CLOUDSDK_AUTH_ACCESS_TOKEN  | gh secret set X --body sekrit-value-1  |
+      | CARGO_REGISTRY_TOKEN        | gh variable set X --body sekrit-value-1 |
+
+  Scenario: A secret a recording has seen is no argument of what it records next
+    Given a program "gh" that runs:
+      """
+      cat > /dev/null; echo "$*" >> runs
+      """
+    When "hunter2hunter2" is recorded as a secret, then a caller runs "gh release view hunter2hunter2"
+    Then it is refused, saying "argument 3 of gh is a secret's value: pass it on standard input"
+    And the file "runs" holds "secret set A"
+
   Scenario: A transport with no run says so
     When a caller whose transport runs no programs runs "github.repo-ops" "repo-read" as "gh repo view"
     Then it is refused, saying "runs no programs"
@@ -299,6 +325,24 @@ Feature: Programs, run through the Caller as any other call
     Then the result's "stderr" includes "a secret seen at calls.0.request.input would be written in calls.1.result"
     And the cassette "c.json" has 1 calls
     And no file in "shared" holds "hunter2hunter2"
+
+  Scenario: A secret one shim was given is no argument of a later one
+    Given a program "gh" that runs:
+      """
+      cat > /dev/null; echo "$*" >> runs
+      """
+    And a program "quiet" that runs:
+      """
+      cat > /dev/null
+      """
+    And the shims of "gh" are first on PATH
+    And the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json" in the scratch directory
+    And the scenario's processes share the directory "shared"
+    When "hunter2hunter2" is set as a secret through a quiet shim, then the shell runs "gh release view hunter2hunter2"
+    Then the result's "exit" is "70"
+    And the result's "stderr" includes "argument 3 of gh is a secret's value"
+    And the file "runs" does not exist
 
   Scenario: A fault that happens once happens once in a scenario, whichever shim meets it
     Given a cassette "c.json" of the calls:

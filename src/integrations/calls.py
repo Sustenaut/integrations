@@ -324,9 +324,12 @@ MIN_SECRET = 4
 
 def program_request(argv: Sequence[str], *, input: bytes | str | None = None,  # noqa: A002 - as subprocess names it
                     env: Mapping[str, str] | None = None, cwd: str | os.PathLike[str] | None = None,
-                    secret_input: bool = False) -> tuple[ProgramRequest, dict[str, Any]]:
+                    secret_input: bool = False,
+                    known: Callable[[str], bool] = lambda value: False) -> tuple[ProgramRequest, dict[str, Any]]:
     """A run of `argv` as its plugin's program block declares it, and the block's row
-    for it. Raises `SecretInArgv`, then `UndeclaredProgram`; neither says a value."""
+    for it. An argument may be no secret's value: of a variable any plugin's
+    `record.secret.env` names, of a secret input, or one `known` says a recording has
+    seen (`transports.secrets_of`). Raises `SecretInArgv`, then `UndeclaredProgram`; neither says a value."""
     argv = tuple(argv)
     if not argv or not all(isinstance(a, str) for a in argv):
         raise TypeError("argv is a program's name and its arguments, each text")
@@ -334,15 +337,13 @@ def program_request(argv: Sequence[str], *, input: bytes | str | None = None,  #
     row = called[1] if called else {}
     secret_input = secret_input or bool(row.get("secret_input"))
     data = input.encode("utf-8") if isinstance(input, str) else input
-    owner = registry.programs().get(registry.program_name(argv[0]))
-    merged = {**os.environ, **(env or {})}
-    names = registry.record(owner[0])["secret"]["env"] if owner else []
-    secrets = {v for v in (merged.get(n) for n in names) if v}
+    # The caller's own variables, and this process's: a value set over another is still one.
+    secrets = {v for given in (os.environ, env or {}) for v in (given.get(n) for n in registry.secret_env()) if v}
     if secret_input and data:
         secrets |= {data.decode("utf-8", "replace"), data.decode("utf-8", "replace").strip()}
     for i, arg in enumerate(argv):
         for value in (arg, arg.partition("=")[2]):
-            if len(value) >= MIN_SECRET and value in secrets:
+            if len(value) >= MIN_SECRET and (value in secrets or known(value)):
                 raise SecretInArgv(f"argument {i} of {registry.program_name(argv[0])} is a secret's value: "
                                    "pass it on standard input")
     if called is None:
@@ -494,15 +495,17 @@ class Caller:
         registered = self.classes.get((plugin, operation))
         if registered is None:
             raise ValueError(f"{plugin} {operation} is not a registered operation")
-        from .transports import check_mode
+        from .transports import check_mode, secrets_of
         check_mode()
-        request, row = program_request(argv, input=input, env=env, cwd=cwd, secret_input=secret_input)
+        transport = self.transport
+        request, row = program_request(argv, input=input, env=env, cwd=cwd, secret_input=secret_input,
+                                       known=secrets_of(transport))
         if (request.plugin, request.operation) != (plugin, operation):
             raise UndeclaredProgram(f"{' '.join(request.argv)} is {request.plugin} {request.operation}, "
                                     f"not {plugin} {operation}")
-        run = getattr(self.transport, "run", None)
+        run = getattr(transport, "run", None)
         if run is None:
-            raise TypeError(f"{type(self.transport).__name__} runs no programs: a transport needs run() beside send()")
+            raise TypeError(f"{type(transport).__name__} runs no programs: a transport needs run() beside send()")
         policy = _policy(registered)
         timeout, tries = row["timeout"] or policy.timeout, policy.tries if row["repeatable"] else 1
         started = self.clock()

@@ -316,8 +316,10 @@ the client to read, and `unavailable` when it is not installed or did not finish
 which raises `Unavailable`. It is tried again only when the operation is `repeatable`, and
 only when it ran out of time or its exit is one the plugin names as transient. No shell is
 used, argv[0] is looked up on PATH in one place (`Programs`), and the environment is the
-process's own with `env` over it. An argument that is a secret's value (of a variable in
-`record.secret.env`, or of a secret input) raises `SecretInArgv`.
+process's own with `env` over it. An argument that is a secret's value raises
+`SecretInArgv`, and runs nothing: the value of a variable any plugin's `record.secret.env`
+names (so `gh secret set X --body "$BWS_ACCESS_TOKEN"` is refused), of a secret input, or,
+recording, a secret the recorder has seen, in this process or another of the scenario's.
 
 A plugin's `program` says which argv is which operation:
 
@@ -363,7 +365,10 @@ Each shim is a process of its own, so a harness sets `INTEGRATIONS_SHARED` to a 
 it makes for the scenario: its processes, in either language, share there which recorded
 calls are answered, the values bound, how often a fault was met and, recording, the calls and
 placeholders so far. A secret is in it only as its length and a salted hash, with which the
-leak check finds it in what a later process would write. A shim adds what it replayed to
+leak check finds it in what a later process would write. The salt lies beside the hashes, so
+the directory is as private as the secrets: a harness makes one for each scenario, a
+temporary directory only its user can read (mode 700), removes it when the scenario closes,
+and never shares it between scenarios that run in parallel. pubtest does so from 0.5.0. A shim adds what it replayed to
 `INTEGRATIONS_CASSETTE_REPORT` (`write_report()`); `child_reports()` reads them, and
 `Cassette.close(reports, cassette)` merges them before it looks for calls never made.
 

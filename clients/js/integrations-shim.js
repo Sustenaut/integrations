@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { POLICIES, OPERATIONS } from "./caller.js";
-import { checkMode, currentTransport, ModeError, programRequest, writeReport } from "./transports.js";
+import { checkMode, currentTransport, ModeError, programRequest, secretsOf, writeReport } from "./transports.js";
 
 // What a shell and timeout exit with for a program that is not there, or took too long.
 const NOT_INSTALLED = 127;
@@ -32,8 +32,9 @@ function piped() {
 
 async function answered(argv) {
   if (checkMode() === "live") throw new ModeError("only a test harness installs the shims, and this process is in no harness's mode");
-  const [request, row] = programRequest(argv, { input: piped() });
-  return currentTransport().run(request, row.timeout ?? POLICIES[OPERATIONS[request.plugin][request.operation].class].timeout);
+  const transport = currentTransport();
+  const [request, row] = programRequest(argv, { input: piped(), known: secretsOf(transport) });
+  return transport.run(request, row.timeout ?? POLICIES[OPERATIONS[request.plugin][request.operation].class].timeout);
 }
 
 const name = path.basename(process.argv[1]);
