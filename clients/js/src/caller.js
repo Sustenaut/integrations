@@ -331,6 +331,12 @@ export function pythonJson(value) {
 // when it has calls. A heartbeat with no deadline has a deadline of everySeconds. A file
 // storage didn't take is tried again a deadline later. flushDue() sends what is due; start:
 // true looks each second.
+//
+// With CALL_LOG_METRIC_SECONDS in Node's environment, a sink that isn't a bucket's also has
+// the sender's heartbeat metric (Heartbeat, below), for its datasets' projects, as its
+// sender; start: true starts it. A sender that holds other projects' datasets names its own
+// in metricDatasets: a point says the project's sender is alive, and it can speak only for
+// its own.
 
 const EVERY_SECONDS = 120;
 const LOOK_MS = 1000;
@@ -347,7 +353,7 @@ const PAGE_LIMIT = 10_000;
 const PUT_TIMEOUT_SECONDS = 60;
 
 export class StorageSink {
-  constructor(datasets, { sender, url, token, tokenFile, bucket, prefix = "", version = "js", everySeconds = EVERY_SECONDS, limit = 10_000, clock = () => Date.now(), fetch = (...a) => globalThis.fetch(...a), readFile, waitUntil, flushOnWrite = true, start = false, random = Math.random, deadlineSeconds = envSeconds("CALL_LOG_DEADLINE_SECONDS"), heartbeatSeconds = envSeconds("CALL_LOG_HEARTBEAT_SECONDS") } = {}) {
+  constructor(datasets, { sender, url, token, tokenFile, bucket, prefix = "", version = "js", everySeconds = EVERY_SECONDS, limit = 10_000, clock = () => Date.now(), fetch = (...a) => globalThis.fetch(...a), readFile, waitUntil, flushOnWrite = true, start = false, random = Math.random, deadlineSeconds = envSeconds("CALL_LOG_DEADLINE_SECONDS"), heartbeatSeconds = envSeconds("CALL_LOG_HEARTBEAT_SECONDS"), metricDatasets, env = globalThis.process?.env } = {}) {
     if (!sender) throw new TypeError("a StorageSink needs a sender");
     if (!bucket && !(url && (token || tokenFile))) throw new TypeError("a StorageSink needs a url and a token or tokenFile, or a bucket");
     Object.assign(this, { datasets, sender, version, everySeconds, limit, clock, fetch, waitUntil, flushOnWrite });
@@ -372,6 +378,8 @@ export class StorageSink {
     this.first = Object.fromEntries(names.map((n) => [n, null]));
     this.beat = Object.fromEntries(names.map((n) => [n, this.heartbeat === null ? Infinity : this.started + random() * this.heartbeat * 1000]));
     this.flushing = null; // one flush at a time, whoever starts it
+    // The heartbeat metric in Cloud Monitoring, with CALL_LOG_METRIC_SECONDS.
+    this.metric = bucket ? null : heartbeatFromEnvironment(metricDatasets ?? names, sender, { env, fetch, readFile, clock, start });
     if (start && this.deadline !== null) {
       this.timer = setInterval(() => void this.flushDue(), Math.min(LOOK_MS, this.deadline * 1000));
       this.timer.unref?.();
@@ -449,6 +457,7 @@ export class StorageSink {
   async close() {
     clearTimeout(this.timer);
     clearInterval(this.timer);
+    this.metric?.stop();
     await this.flush();
   }
 
@@ -540,6 +549,161 @@ export class StorageSink {
     const read = readFile ?? (await import(fs)).readFile;
     return (await read(tokenFile, "utf8")).trim();
   }
+}
+
+// ---------------------------------------------------------------------------------------
+// A sender's heartbeat in Cloud Monitoring, as src/integrations/heartbeat.py writes it, for
+// Node: every CALL_LOG_METRIC_SECONDS, each running instance writes 1 to the gauge METRIC on
+// the resource `global`, with exactly the labels project (a dataset's name without calls_),
+// sender (the instance's name without its generated suffix) and instance. Unset or empty,
+// nothing is written.
+//
+// The account is the external_account credential's (Workload Identity, no key) that
+// CALL_LOG_METRIC_CREDENTIAL_FILE names, else GOOGLE_APPLICATION_CREDENTIALS: the pod's
+// projected token, traded at Google's STS, then for the account's. It needs
+// roles/monitoring.metricWriter. Unlike Python's, a service account's key won't do, and the
+// file is read at the first beat, so one that can't be read is a failed beat.
+//
+// A beat that doesn't go is counted and said in the log, never thrown: a heartbeat that
+// fails is a heartbeat missed, which is what the alert is for.
+
+const METRIC = "custom.googleapis.com/sustenaut/heartbeat";
+const MONITORING = "https://monitoring.googleapis.com/v3";
+const MONITORING_SCOPE = "https://www.googleapis.com/auth/monitoring.write";
+const CLOUD_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
+const CREDENTIAL_VARIABLES = ["CALL_LOG_METRIC_CREDENTIAL_FILE", "GOOGLE_APPLICATION_CREDENTIALS"];
+// Cloud Monitoring takes a point of a series at most once every 5 seconds.
+const SHORTEST_METRIC_SECONDS = 10;
+const TOKEN_SECONDS = 3600;
+// Traded in again well before Google would refuse it.
+const TOKEN_MARGIN_SECONDS = 300;
+// The generated suffixes heartbeat.py takes off: a Cloud Run revision's, a Deployment
+// pod's, another generated pod name's and a StatefulSet pod's.
+const SUFFIX = /^(.+?)(?:-[0-9]{5}-[a-z0-9]{3}|-[bcdfghjklmnpqrstvwxz2456789]{6,10}-[bcdfghjklmnpqrstvwxz2456789]{5}|-[bcdfghjklmnpqrstvwxz2456789]{5}|-[0-9]+)?$/;
+
+export const senderOf = (instance) => SUFFIX.exec(instance)?.[1] ?? instance;
+
+const projectOfDataset = (dataset) => dataset.replace(/^calls_/, "").replaceAll("-", "_");
+
+function metricSeconds(env) {
+  const text = (env?.CALL_LOG_METRIC_SECONDS ?? "").trim();
+  if (!text) return null;
+  const value = Number(text);
+  if (!(value >= SHORTEST_METRIC_SECONDS && value < Infinity)) throw new TypeError(`CALL_LOG_METRIC_SECONDS is a number of seconds, at least ${SHORTEST_METRIC_SECONDS}, not ${JSON.stringify(text)}`);
+  return value;
+}
+
+// The heartbeat CALL_LOG_METRIC_SECONDS asks for, of these datasets' projects, or null.
+export function heartbeatFromEnvironment(datasets, instance, { env = globalThis.process?.env, ...options } = {}) {
+  const everySeconds = metricSeconds(env);
+  if (everySeconds === null) return null;
+  const credentialFile = CREDENTIAL_VARIABLES.map((name) => env[name]?.trim()).find(Boolean);
+  if (!credentialFile) throw new TypeError(`CALL_LOG_METRIC_SECONDS is set, so the heartbeat needs a Google credential: set ${CREDENTIAL_VARIABLES.join(" or ")}`);
+  return new Heartbeat(datasets.map(projectOfDataset), instance, { everySeconds, credentialFile, ...options });
+}
+
+export class Heartbeat {
+  #credential = null;
+  #access = { token: "", until: 0 };
+
+  // clock() is in milliseconds, as the sink's. Its own calls are the call log's plumbing, so
+  // its Caller keeps no records.
+  constructor(projects, instance, { everySeconds, credentialFile, fetch = null, readFile, clock = () => Date.now(), start = false }) {
+    Object.assign(this, { projects: [...new Set(projects)].sort(), instance, sender: senderOf(instance), everySeconds, credentialFile, readFile, clock });
+    this.caller = new Caller("integrations", `heartbeat:${instance}`, { fetch });
+    this.sent = 0;
+    this.failures = 0;
+    if (start) {
+      void this.beat();
+      this.timer = setInterval(() => void this.beat(), everySeconds * 1000);
+      this.timer.unref?.();
+    }
+  }
+
+  stop() {
+    clearInterval(this.timer);
+  }
+
+  // One beat: one point a project, in one request. True when Cloud Monitoring took it;
+  // never rejects.
+  async beat() {
+    if (!this.projects.length) return true;
+    try {
+      const credential = await this.#read();
+      const project = googleProject(credential);
+      const token = await this.#token(credential);
+      const endTime = `${new Date(this.clock()).toISOString().slice(0, 19)}Z`;
+      await this.#post("write", `${MONITORING}/projects/${project}/timeSeries`, token, {
+        timeSeries: this.projects.map((name) => ({
+          metric: { type: METRIC, labels: { project: name, sender: this.sender, instance: this.instance } },
+          resource: { type: "global", labels: { project_id: project } },
+          points: [{ interval: { endTime }, value: { int64Value: "1" } }],
+        })),
+      });
+      this.sent += 1;
+      return true;
+    } catch (err) {
+      this.failures += 1;
+      console.error(`integrations: the heartbeat of ${this.instance} didn't go: ${err?.message ?? err}`);
+      return false;
+    }
+  }
+
+  async #file(name) {
+    // Named in a variable so a Worker's bundler doesn't look for node:fs, which only Node has.
+    const fs = "node:fs/promises";
+    const read = this.readFile ?? (await import(fs)).readFile;
+    return read(name, "utf8");
+  }
+
+  async #read() {
+    if (this.#credential) return this.#credential;
+    let credential;
+    try {
+      credential = JSON.parse(await this.#file(this.credentialFile));
+    } catch (err) {
+      // Never the file's text, which JSON.parse's message can quote.
+      throw new Error(`${this.credentialFile} isn't a Google credential: ${err?.code ?? err?.name}`);
+    }
+    if (credential?.type !== "external_account" || !credential.service_account_impersonation_url) {
+      throw new Error(`${this.credentialFile} isn't an external_account credential that impersonates a service account`);
+    }
+    this.#credential = credential;
+    return credential;
+  }
+
+  // The account's token, good for now: the pod's, traded at STS, then for the account's.
+  async #token(credential) {
+    if (this.clock() < this.#access.until) return this.#access.token;
+    const subject = (await this.#file(credential.credential_source.file)).trim();
+    const exchanged = await this.#call("token exchange", credential.token_url ?? "https://sts.googleapis.com/v1/token",
+      { "Content-Type": "application/x-www-form-urlencoded" }, new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", audience: credential.audience, scope: CLOUD_SCOPE,
+        requested_token_type: "urn:ietf:params:oauth:token-type:access_token", subject_token: subject,
+        subject_token_type: credential.subject_token_type,
+      }).toString(), true);
+    const impersonated = await this.#post("impersonation", credential.service_account_impersonation_url,
+      exchanged.access_token, { scope: [MONITORING_SCOPE], lifetime: `${TOKEN_SECONDS}s` }, true);
+    this.#access = { token: impersonated.accessToken, until: this.clock() + (TOKEN_SECONDS - TOKEN_MARGIN_SECONDS) * 1000 };
+    return this.#access.token;
+  }
+
+  #post(what, url, token, body, repeatable = false) {
+    return this.#call(what, url, { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, JSON.stringify(body), repeatable);
+  }
+
+  async #call(what, url, headers, body, repeatable) {
+    const answer = await this.caller.call("google.monitoring", "write", { method: "POST", url, headers, body, repeatable });
+    if (!answer.ok) throw new Error(`${what}: HTTP ${answer.status}`);
+    return answer.json() ?? {};
+  }
+}
+
+// The Google project of the account a credential acts as.
+function googleProject(credential) {
+  const account = /\/([^/:]+@[^/:]+\.iam\.gserviceaccount\.com)(?::|$)/.exec(credential.service_account_impersonation_url)?.[1];
+  if (!account) throw new Error("the credential names no project");
+  return account.split("@")[1].split(".")[0];
 }
 
 // The ingest pod's word that a file arrived in a buffer's inbox (integrations.ingest.notify):
