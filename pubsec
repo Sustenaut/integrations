@@ -43,5 +43,5 @@ fetch() {
   fi
 }
 
-fetch https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl 49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53 providers deploy.providers
+fetch https://github.com/Sustenaut/pubsec/releases/download/v0.5.0/pubsec-0.5.0-py3-none-any.whl f0ae33a4ab9a25e355b4a85da86c9d36768e785f51f5f73f35a0aea1f3a3a0e9 providers deploy.providers
 exec uvx --from "$fetched" pubsec "$@"
