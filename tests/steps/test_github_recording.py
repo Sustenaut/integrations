@@ -140,6 +140,33 @@ def set_up(ctx, request, name, files):
     ctx.attempt(lambda: hold(ctx, name, json.loads(files), request))
 
 
+@when(parsers.parse('I read what else the stand-in test org was asked to make of "{name}"'))
+def read_seeds(ctx, name):
+    """What the steps made of a repository, the scenario's label for a commit in place of it."""
+    real = repositories(ctx)[name].recorded.split("/", 1)[1]
+    ctx.attempt(lambda: shown(ctx, standin(ctx).repos.get(real, {}).get("seeds", [])))
+
+
+@when("I ask how many calls the stand-in test org was asked")
+def how_many_calls(ctx):
+    ctx.attempt(lambda: len(standin(ctx).requests))
+
+
+@when("the code under test lists the test org's repositories")
+def code_lists(ctx):
+    def listed():
+        caller = Caller("a-repo", "web", sink=records(ctx), sleep=lambda _: None)
+        answer = caller.call("github.edit-pr", "read", Request(
+            "GET", "https://api.github.com/orgs/SustenautTest/repos", {"Authorization": f"Bearer {token(ctx)}"}))
+        return shown(ctx, [r["name"] for r in answer.json()])
+    ctx.attempt(listed)
+
+
+@when("I read INTEGRATIONS_SEEDED")
+def read_seeded(ctx):
+    ctx.attempt(lambda: json.loads(os.environ.get("INTEGRATIONS_SEEDED", "null")))
+
+
 @when("the scenario's recording ends")
 def recording_ends(ctx):
     def end():

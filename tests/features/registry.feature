@@ -35,7 +35,7 @@ Feature: The registry and the consumer format, held to their JSON schemas
        "volatile": {"headers": [], "json": [], "values": {}},
        "secret": {"headers": ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"], "json": ["$.token"], "query": ["key"], "env": ["TOKEN"]},
        "match": {"url": "scheme+host+path+sorted-query", "body": "text", "graphql": null},
-       "customers": "x.test", "env": ["REPO"]}
+       "narrow": {}, "customers": "x.test", "env": ["REPO"]}
       """
 
   Scenario: A record block extending nothing there is refused

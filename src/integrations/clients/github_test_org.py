@@ -28,12 +28,14 @@ from typing import Any, Callable
 from urllib.parse import quote
 
 from ..calls import Caller, Network, Refused, Request, Response
+from .gh import ENV as GH_ENV
 from .github_app_token import AppToken
 
 PLUGIN = "github.repo-ops"
 SET_UP = "test-org"
 SWEEP = "test-org-sweep"
 API = "https://api.github.com"
+UPLOADS = "https://uploads.github.com"
 ORG = "INTEGRATIONS_TEST_ORG"
 DEFAULT_ORG = "SustenautTest"
 TOKEN = "GITHUB_TEST_RECORDER_TOKEN"
@@ -47,6 +49,8 @@ DESCRIPTION = "A recording's repository: its run deletes it, and the janitor any
 # A repository GitHub has just made may not have its first branch yet: asked again this
 # many times, a second apart.
 SETTLE_TRIES = 10
+# What a seeded secret holds: no scenario reads it back, as GitHub shows none.
+DUMMY = "a seeded secret's value"
 
 
 class MissingCredentials(RuntimeError):
@@ -191,6 +195,89 @@ class GitHubTestOrg:
                                 {"sha": commit, "force": False}),
                      f"pushing to {branch} of {self.org}/{name}")
         return commit
+
+    # --- what else a scenario's repository has ---------------------------------------------
+
+    def _seed(self, doing: str, name: str, method: str, path: str, body: Any = None) -> Any:
+        return self._ok(self._call(method, f"{self._repo(name)}{path}", body), f"{doing} {self.org}/{name}")
+
+    def settings(self, name: str, body: dict) -> None:
+        """The repository's settings: archived, public, its default branch."""
+        self._seed("setting", name, "PATCH", "", body)
+
+    def default_branch(self, name: str, branch: str) -> None:
+        """Make `branch` the default one, made from what is the default now when it is
+        not there."""
+        if self._ref(name, branch) is None:
+            self._seed("branching", name, "POST", "/git/refs",
+                       {"ref": f"refs/heads/{branch}", "sha": self.commit_of(name)})
+        self.settings(name, {"default_branch": branch})
+
+    def commit_of(self, name: str, branch: str | None = None) -> str:
+        """The commit `branch`, by default the default one, points at."""
+        if branch is None:
+            branch = self._seed("reading", name, "GET", "")["default_branch"]
+        sha = self._ref(name, branch)
+        if sha is None:
+            raise Refused(PLUGIN, self.operation, f"{self.org}/{name} has no commit on {branch}")
+        return sha
+
+    def environment(self, name: str, environment: str) -> None:
+        self._seed("making an environment of", name, "PUT", f"/environments/{quote(environment, safe='')}", {})
+
+    def _settings_path(self, name: str, kind: str, environment: str | None) -> str:
+        if environment is None:
+            return f"/actions/{kind}"
+        self.environment(name, environment)
+        return f"/environments/{quote(environment, safe='')}/{kind}"
+
+    def variable(self, name: str, variable: str, value: str, environment: str | None = None) -> None:
+        self._seed("setting a variable of", name, "POST", self._settings_path(name, "variables", environment),
+                   {"name": variable, "value": value})
+
+    def secret(self, name: str, secret: str, environment: str | None = None) -> None:
+        """A secret that is there, its value a dummy: gh seals it and sets it."""
+        self._settings_path(name, "secrets", environment)
+        argv = ["gh", "secret", "set", secret, "-R", f"{self.org}/{name}",
+                *(["--env", environment] if environment else [])]
+        done = self.caller.run(PLUGIN, "secret-set", argv, input=DUMMY, secret_input=True,
+                               env={**GH_ENV, "GH_TOKEN": self.token()})
+        if not done.ok:
+            said = done.error_text().strip() or f"gh exited {done.exit}"
+            raise Refused(PLUGIN, self.operation, f"setting a secret of {self.org}/{name}: {said}")
+
+    def ruleset(self, name: str, body: dict) -> None:
+        self._seed("making a ruleset of", name, "POST", "/rulesets", body)
+
+    def tag(self, name: str, tag: str) -> None:
+        self._seed("tagging", name, "POST", "/git/refs", {"ref": f"refs/tags/{tag}", "sha": self.commit_of(name)})
+
+    def release(self, name: str, tag: str, asset: str, data: bytes) -> None:
+        """A release of the default branch's commit, with one asset."""
+        made = self._seed("releasing", name, "POST", "/releases",
+                          {"tag_name": tag, "target_commitish": self.commit_of(name), "name": tag})
+        response = self.caller.call(PLUGIN, self.operation, Request(
+            "POST", f"{UPLOADS}{self._repo(name)}/releases/{made['id']}/assets?name={quote(asset, safe='')}",
+            {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
+             "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/octet-stream"}, data))
+        self._ok(response, f"uploading {asset} to {self.org}/{name}")
+
+    def check_run(self, name: str, sha: str, check: str, conclusion: str) -> None:
+        self._seed("making a check run of", name, "POST", "/check-runs",
+                   {"name": check, "head_sha": sha, "status": "completed", "conclusion": conclusion})
+
+    def status(self, name: str, sha: str, context: str, state: str) -> None:
+        self._seed("making a status of", name, "POST", f"/statuses/{sha}", {"state": state, "context": context})
+
+    def pull_request(self, name: str, branch: str, state: str) -> None:
+        """A pull request from `branch` into the default one: open, closed or merged."""
+        base = self._seed("reading", name, "GET", "")["default_branch"]
+        number = self._seed("opening a pull request of", name, "POST", "/pulls",
+                            {"title": branch, "head": branch, "base": base})["number"]
+        if state == "closed":
+            self._seed("closing a pull request of", name, "PATCH", f"/pulls/{number}", {"state": "closed"})
+        elif state == "merged":
+            self._seed("merging a pull request of", name, "PUT", f"/pulls/{number}/merge", {})
 
     def delete(self, name: str) -> bool:
         """Delete the repository `name`; False when it was not there."""

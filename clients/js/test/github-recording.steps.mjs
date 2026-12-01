@@ -22,9 +22,46 @@ Given(pushesLabelled[1], function (branch, name, asCommit, doc) {
   return pushesLabelled[2](this.pubtest, branch, name, asCommit, doc);
 });
 
+for (const [, expression, step] of github.steps.slice(3)) {
+  // cucumber reads a step's arguments from its length, as pubtest's register() gives it.
+  const define = function (...args) {
+    return step(this.pubtest, ...args);
+  };
+  Given(expression, Object.defineProperty(define, "length", { value: step.length - 1 }));
+}
+
+Given("the stand-in test org holds {string}, made {int} hour(s) ago", function (name, hours) {
+  this.standin.addRepo(name, new Date(Date.now() - hours * 3600_000).toISOString().slice(0, 19) + "Z");
+});
+
+// What the steps made of a repository, the scenario's label for a commit in place of it.
+When("I read what else the stand-in test org was asked to make of {string}", async function (name) {
+  await this.attempt(() => {
+    const { recorded } = repositories(this.pubtest)[name];
+    return shown(this, this.standin.repos[recorded.split("/")[1]]?.seeds ?? []);
+  });
+});
+
+When("I ask how many calls the stand-in test org was asked", async function () {
+  await this.attempt(() => this.standin.requests.length);
+});
+
+When("the code under test lists the test org's repositories", async function () {
+  await this.attempt(async () => {
+    const caller = new Caller("a-repo", "web", { sink: (this.sink ??= new MemorySink()), sleep: async () => {} });
+    const headers = { Authorization: `Bearer ${await token(this.pubtest)}` };
+    const listed = await caller.call("github.edit-pr", "read", { method: "GET", url: "https://api.github.com/orgs/SustenautTest/repos", headers });
+    return shown(this, listed.json().map((r) => r.name));
+  });
+});
+
+When("I read INTEGRATIONS_SEEDED", async function () {
+  await this.attempt(() => JSON.parse(process.env.INTEGRATIONS_SEEDED ?? "null"));
+});
+
 Given("a stand-in GitHub test org", function () {
   this.standin = new StandInGitHub("SustenautTest", ["ghs_recorder"]);
-  this.pubtest.cleanup(useNetwork(this.standin.fetch));
+  this.pubtest.cleanup(useNetwork(this.standin.fetch, this.standin.run));
 });
 
 // What pubtest's Tape gives a customer: namesOf(), which marks the customer for its

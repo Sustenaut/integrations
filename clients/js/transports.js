@@ -4,7 +4,7 @@
 // Each record block in the registry, by file: a plugin's, or a shared _name.json's that
 // plugins extend. record(pluginId) merges them as registry.record does.
 export const RECORD = Object.freeze({
-  "_github": {"keep_headers":["Content-Type","ETag","Location","Link","Retry-After","X-RateLimit-Remaining"],"volatile":{"headers":["Date","ETag","Last-Modified","X-GitHub-Request-Id","X-RateLimit-Reset"],"json":["$..created_at","$..updated_at","$..pushed_at","$..closed_at","$..merged_at","$..expires_at","$..node_id","$..id","$..verification.signature","$..verification.payload","$..verification.verified_at"],"values":{"sha":"\\b[0-9a-f]{40}\\b","raw-token":"(?<=[?&]token=)[A-Za-z0-9._~%-]{8,}"}},"secret":{"headers":["Authorization"],"json":["$.token","$..private_key","$..client_secret"],"query":["access_token"]},"match":{"url":"scheme+host+path+sorted-query","body":"json","graphql":"query-name+variables"},"customers":"github.test"},
+  "_github": {"keep_headers":["Content-Type","ETag","Location","Link","Retry-After","X-RateLimit-Remaining"],"volatile":{"headers":["Date","ETag","Last-Modified","X-GitHub-Request-Id","X-RateLimit-Reset"],"json":["$..created_at","$..updated_at","$..pushed_at","$..closed_at","$..merged_at","$..expires_at","$..node_id","$..id","$..verification.signature","$..verification.payload","$..verification.verified_at"],"values":{"sha":"\\b[0-9a-f]{40}\\b","raw-token":"(?<=[?&]token=)[A-Za-z0-9._~%-]{8,}"}},"secret":{"headers":["Authorization"],"json":["$.token","$..private_key","$..client_secret"],"query":["access_token"]},"match":{"url":"scheme+host+path+sorted-query","body":"json","graphql":"query-name+variables"},"narrow":{"repositories":["/orgs/{org}/repos","/installation/repositories"],"names":["/orgs/{org}/actions/(variables|secrets)","/repos/{org}/*/actions/(variables|secrets|organization-variables|organization-secrets)","/repos/{org}/*/environments/*/(variables|secrets)"]},"customers":"github.test"},
   "auth.sign-in": {"keep_headers":["Content-Type","Retry-After"],"secret":{"headers":["Authorization"],"json":["$.access_token","$.refresh_token","$.id_token","$.device_code","$.user_code","$.verification_uri_complete"]}},
   "bitwarden.secrets": {"volatile":{"json":["$..creationDate","$..revisionDate","$..id","$..organizationId","$..projectId"]},"secret":{"env":["BWS_ACCESS_TOKEN"],"json":["$..value"]}},
   "github.app-token": {"extends":"_github"},
@@ -98,6 +98,9 @@ export const CASSETTE = "INTEGRATIONS_CASSETTE";
 export const CASSETTES = "INTEGRATIONS_CASSETTES";
 export const MARKER = "PUBTEST_RUN";
 export const NAMES = "INTEGRATIONS_NAMES";
+export const SEEDED = "INTEGRATIONS_SEEDED";
+const TEST_ORG = "INTEGRATIONS_TEST_ORG";
+const DEFAULT_TEST_ORG = "SustenautTest";
 export const FAULTS = "INTEGRATIONS_FAULTS";
 export const REPORT = "INTEGRATIONS_CASSETTE_REPORT";
 export const SHARED = "INTEGRATIONS_SHARED";
@@ -226,7 +229,7 @@ function recordBlock(name, seen = []) {
 export function record(pluginId) {
   let rules = {
     keep_headers: [], volatile: { headers: [], json: [], values: {} },
-    secret: { headers: [...SECRET_HEADERS], json: [], query: [], env: [] }, match: { ...MATCH }, customers: null, env: [],
+    secret: { headers: [...SECRET_HEADERS], json: [], query: [], env: [] }, match: { ...MATCH }, narrow: {}, customers: null, env: [],
   };
   if (pluginId && !pluginId.startsWith("_") && RECORD[pluginId]) rules = merge(rules, recordBlock(pluginId));
   return rules;
@@ -426,6 +429,129 @@ export function runProgram(request, timeout) {
   if (done.error && done.error.code !== "EPIPE") throw done.error;
   const exit = done.status ?? -(nodeModule("node:os").constants.signals[done.signal] ?? 1);
   return new ProgramResult(exit, new Uint8Array(done.stdout), new Uint8Array(done.stderr));
+}
+
+// --- gh api, and the listings a recording narrows --------------------------------------
+
+// gh api's options that take a value, and those that shape what it prints.
+const GH_VALUES = {
+  "-X": "method", "--method": "method", "-H": "header", "--header": "header", "-f": "field", "--raw-field": "field", "-F": "field", "--field": "field",
+  "--input": "input", "-q": "jq", "--jq": "jq", "-t": "template", "--template": "template", "--hostname": "hostname", "-p": "preview", "--preview": "preview", "--cache": "cache",
+};
+const GH_FLAGS = { "-i": "include", "--include": "include", "--paginate": "paginate", "--slurp": "slurp", "--silent": "silent", "--verbose": "verbose" };
+const SHAPING = new Set(["jq", "template", "paginate", "include", "slurp", "silent", "verbose"]);
+
+// The method, the path (without its query) and the options that shape the output of a
+// gh api run; null for another.
+export function ghApiCall(argv) {
+  if (argv.length < 2 || programName(argv[0]) !== "gh" || argv[1] !== "api") return null;
+  let method = null;
+  let path = null;
+  let body = false;
+  const shaped = [];
+  for (let i = 2; i < argv.length; i++) {
+    const word = argv[i];
+    const long = word.startsWith("--");
+    const at = long ? word.indexOf("=") : -1;
+    let option = at < 0 ? word : word.slice(0, at);
+    let value = at < 0 ? null : word.slice(at + 1);
+    if (!long && word.length > 2 && word.slice(0, 2) in GH_VALUES) [option, value] = [word.slice(0, 2), word.slice(2)];
+    const kind = GH_VALUES[option] ?? GH_FLAGS[option];
+    if (option in GH_VALUES && value === null) value = argv[++i] ?? "";
+    if (kind === "method") method = value;
+    else if (kind === "field" || kind === "input") body = true;
+    else if (SHAPING.has(kind)) shaped.push(option);
+    else if (kind === undefined && path === null && !word.startsWith("-")) path = word;
+  }
+  path = (path ?? "").replace(/^https?:\/\/[^/]+/, "").split("?")[0].replace(/^\/+/, "");
+  return [(method ?? (body ? "POST" : "GET")).toUpperCase(), `/${path}`, shaped];
+}
+
+// A listing of the test org whose answer cannot be narrowed to the scenario's own, so it
+// is not recorded.
+export class CannotNarrow extends Error {
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+// A fault that has no way to answer the call it matched.
+export class FaultCannotApply extends Error {
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+function pathRegex(pattern, org) {
+  const as = { "{org}": escapeRegExp(org), "*": "[^/]+", "(": "(?:", "|": "|", ")": ")" };
+  return new RegExp(`^${(pattern.match(/\{org\}|\*|[(|)]|[^{*(|)]+/g) ?? []).map((p) => as[p] ?? escapeRegExp(p)).join("")}$`, "i");
+}
+
+const urlPath = (url) => URL_PARTS.exec(url)?.[3] || "/";
+
+// The method, the path and what shapes the answer of an API call, HTTP or gh's.
+const askedOf = (request) => (isProgram(request) ? ghApiCall(request.argv) : [request.method.toUpperCase(), urlPath(request.url), []]);
+
+// Which of its plugin's narrowed listings a call is, "repositories" or "names".
+export function narrowing(request, rules) {
+  const asked = askedOf(request);
+  if (asked === null || asked[0] !== "GET") return null;
+  const org = env()[TEST_ORG] || DEFAULT_TEST_ORG;
+  return Object.entries(rules.narrow ?? {}).find(([, patterns]) => patterns.some((p) => pathRegex(p, org).test(asked[1])))?.[0] ?? null;
+}
+
+function jsonOf(data) {
+  try {
+    return JSON.parse(typeof data === "string" ? data : textFrom(data ?? new Uint8Array()));
+  } catch {
+    return null;
+  }
+}
+
+// The variable or secret a call sets, if any.
+function namesSet(method, path, body, argv = []) {
+  if (argv.length > 3 && ["secret", "variable"].includes(argv[1]) && argv[2] === "set") return [argv[3].toUpperCase()];
+  const m = /\/(?:variables|secrets)(?:\/([^/]+))?/.exec(path);
+  if (!m || !["PUT", "POST", "PATCH"].includes(method)) return [];
+  const name = m[1] ?? body?.name;
+  return typeof name === "string" ? [name.toUpperCase()] : [];
+}
+
+function setBy(request) {
+  const [method, path] = askedOf(request) ?? [null, ""];
+  return namesSet(method, path, jsonOf(isProgram(request) ? request.input : request.body), request.argv);
+}
+
+// What a call a recording holds sets.
+function setByRecorded({ kind, request }) {
+  if (kind !== "program") return namesSet(request.method, urlPath(request.url), request.body?.json);
+  const [method, path] = ghApiCall(request.argv) ?? [null, ""];
+  return namesSet(method, path, request.input?.json, request.argv);
+}
+
+// A listing with only the scenario's entries, and how many were left out; an entry is
+// told by its full name (repositories) or its name.
+export function narrowList(kind, data, kept) {
+  if (Array.isArray(data)) {
+    if (data.some(Array.isArray)) { // gh's --slurp
+      const pages = data.map((page) => narrowList(kind, page, kept));
+      return [pages.map(([page]) => page), pages.reduce((n, [, out]) => n + out, 0)];
+    }
+    const [key, fold] = kind === "repositories" ? ["full_name", (s) => s.toLowerCase()] : ["name", (s) => s.toUpperCase()];
+    const keep = new Set([...kept].map(fold));
+    const left = data.filter((e) => isObject(e) && keep.has(fold(String(e[key] ?? ""))));
+    return [left, data.length - left.length];
+  }
+  if (isObject(data)) {
+    const field = ["repositories", "variables", "secrets"].find((f) => Array.isArray(data[f]));
+    if (field) {
+      const [left, out] = narrowList(kind, data[field], kept);
+      return [{ ...data, [field]: left, ...(Number.isInteger(data.total_count) ? { total_count: Math.max(0, data.total_count - out) } : {}) }, out];
+    }
+  }
+  throw new Error("its answer is no listing");
 }
 
 // --- values and placeholders --------------------------------------------------------
@@ -1510,6 +1636,7 @@ const monotonic = globalThis.performance?.now ? () => performance.now() : () => 
 // path; a path resolving outside it throws CassettePathError.
 export class Recorder {
   calls = [];
+  narrowed = new Map(); // a call's place in calls -> the listing it is
 
   constructor(inner, path = null, { plugins = registry, scenario = null, consumer = null, clock = monotonic, now = () => new Date(), names = {}, shared = null } = {}) {
     Object.assign(this, { inner: asTransport(inner), shared, path, plugins, scenario, consumer, clock, now, names: { ...names } });
@@ -1528,6 +1655,7 @@ export class Recorder {
       throw err;
     }
     const got = await readAnswer(response);
+    if (got.status >= 200 && got.status < 300) got.body = this.#narrow(request, got.body);
     this.calls.push([request, got, Math.floor(this.clock() - started + 0.5)]);
     return answer(got.status, got.body, got.headers);
   };
@@ -1536,17 +1664,46 @@ export class Recorder {
   run = async (request, timeout) => {
     if (request.local) return this.inner.run(request, timeout);
     const started = this.clock();
-    const result = await this.inner.run(request, timeout);
+    let result = await this.inner.run(request, timeout);
     const seen = seenBy(request, this.plugins.record(request.plugin));
+    if (result.ok) result = new ProgramResult(result.exit, this.#narrow(seen, result.stdout), result.stderr);
     this.calls.push([seen, result, Math.floor(this.clock() - started + 0.5)]);
     return result;
   };
+
+  // What a listing of this kind may hold.
+  #scenarios(kind) {
+    if (kind === "repositories") return new Set(Object.keys({ ...namesFrom(), ...this.names }).filter((n) => n.includes("/")));
+    const found = new Set(JSON.parse(env()[SEEDED] || "[]").map((n) => String(n).toUpperCase()));
+    for (const [request] of this.calls) for (const n of setBy(request)) found.add(n);
+    const state = this.shared?.state() ?? null;
+    if (state !== null) for (const call of JSON.parse(nodeFs().readFileSync(state.cassette, "utf8")).current.calls) for (const n of setByRecorded(call)) found.add(n);
+    return found;
+  }
+
+  // An answer's body, narrowed where the call is a listing that is.
+  #narrow(request, data) {
+    const kind = narrowing(request, this.plugins.record(request.plugin));
+    if (kind === null) return data;
+    const [method, path, shaped] = askedOf(request);
+    let left;
+    let out;
+    try {
+      if (shaped.some((o) => o !== "--paginate" && o !== "--slurp")) throw new Error(`${shaped.join(", ")} shapes its answer`);
+      [left, out] = narrowList(kind, JSON.parse(textFrom(data)), this.#scenarios(kind));
+    } catch (err) {
+      throw new CannotNarrow(`${method} ${path} lists the test org's ${kind}, and can't be narrowed to the scenario's: ${err.message}`);
+    }
+    this.narrowed.set(this.calls.length, kind);
+    return out ? utf8(JSON.stringify(left)) : data;
+  }
 
   #normalised(values, before) {
     return this.calls.map(([request, response, elapsed], n) => {
       const i = before.length + n;
       const normaliser = new Normaliser(this.plugins.record(request.plugin), values);
-      const who = { plugin: request.plugin || null, operation: request.operation || null };
+      const listing = this.narrowed.get(n);
+      const who = { plugin: request.plugin || null, operation: request.operation || null, ...(listing ? { narrowed: listing } : {}) };
       if (isProgram(request)) {
         return {
           kind: "program", ...who, request: normaliser.programRequest(request, `calls.${i}.request`),
@@ -1694,7 +1851,11 @@ export class Fault {
     if (this.plugin !== "*" && plugin !== this.plugin && !plugin.startsWith(`${this.plugin}.`)) return false;
     if (this.operation && this.operation !== request.operation) return false;
     if (isProgram(request)) {
-      return !this.method && (this.program === null || this.program === request.name) && (!this.argv || argvMatches(this.argv, request.argv.slice(1)));
+      if (this.method) { // an answer's status, of a call of the API through gh
+        const asked = this.program === null && this.effect === "status" ? ghApiCall(request.argv) : null;
+        return asked !== null && this.method === asked[0] && (!this.path || this.path.test(asked[1]));
+      }
+      return (this.program === null || this.program === request.name) && (!this.argv || argvMatches(this.argv, request.argv.slice(1)));
     }
     if (this.program) return false;
     if (this.method && this.method !== request.method.toUpperCase()) return false;
@@ -1728,6 +1889,10 @@ export class Fault {
 // The first rule that matches a call and whose nth it is decides; a call no rule decides
 // passes through. Only slow, malformed and then-recorded reach inner. With shared, nth
 // counts the calls of every process of the scenario.
+// A gh api run meets a status N with a METHOD PATH as well, by the method and path it asks
+// for; that is what gh makes of it, an exit of 1 with the body on stdout and
+// "gh: MESSAGE (HTTP N)" on stderr, and throws FaultCannotApply for N under 400 or with an
+// option that shapes gh's output (--jq, --template, --paginate).
 export class Faulty {
   slept = 0;
 
@@ -1774,7 +1939,8 @@ export class Faulty {
     }
     if (chosen.effect === "status") {
       const { body = null } = chosen.rule;
-      return ended(1, body === null ? "" : typeof body === "string" ? body : pythonJson(body), `${request.name}: HTTP ${chosen.argument}`);
+      const data = body === null ? "" : typeof body === "string" ? body : pythonJson(body);
+      return ended(1, data, refusing(request, Number(chosen.argument), data));
     }
     if (chosen.effect === "slow") {
       const left = this.#slow(Number(chosen.argument), timeout);
@@ -1801,6 +1967,18 @@ export class Faulty {
     const got = await readAnswer(await this.inner.fetch(url, init)); // malformed
     return answer(got.status, malformed(got.body), got.headers);
   };
+}
+
+// What a program whose provider answers status says on stderr: of gh api, what gh itself
+// makes of it.
+function refusing(request, status, data) {
+  const asked = ghApiCall(request.argv);
+  if (asked === null) return `${request.name}: HTTP ${status}`;
+  const [method, path, shaped] = asked;
+  if (shaped.length) throw new FaultCannotApply(`the fault cannot apply to gh api ${method} ${path}: ${shaped.join(", ")} shapes what gh prints, which a fault does not`);
+  if (status < 400) throw new FaultCannotApply(`the fault cannot apply to gh api ${method} ${path}: an answer of ${status} is GitHub's state, which a scenario seeds and a cassette holds`);
+  const said = jsonOf(data)?.message;
+  return `gh: ${said ? `${said} (HTTP ${status})` : `HTTP ${status}`}\n`;
 }
 
 // Half of it, then text no parser reads.

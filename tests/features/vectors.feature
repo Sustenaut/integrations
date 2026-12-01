@@ -61,6 +61,8 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
       | old-format.json | The old responses format reads as a cassette: answers by METHOD url, a list in turn and its last for good |
       | program-argv.json | An argv is its plugin's operation by the first row that matches, leading options skipped; one no row matches is undeclared, and a secret's value is refused |
       | program-env-leak.json | A secret variable's value that shows up in an answer stops the save |
+      | narrow.json | A recording narrows the test org's listings, each page on its own, to the scenario's repositories and the variables and secrets its calls set, says so, and gives the caller the same; one it can't narrow is refused |
+      | program-api-faulty.json | A status on an API call made through gh is what gh makes of it: an exit of 1, the answer on stdout, its message on stderr; a call whose output gh shapes, or an answer of success, is refused |
       | program-faulty.json | Faults of programs: a plugin that can't be reached answers as its program says; a program that is not installed, is slow, does not finish, exits, or says half |
       | program-loose.json | A volatile value the code makes in an argument or an input binds what the answers and later arguments hold |
       | program-match.json | A program call is matched by argv, input and the plugin's variables, in recorded order; a miss names the nearest and the difference |
@@ -81,7 +83,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
     When I list the vectors of cassettes
     Then the result is:
       """
-      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
+      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "narrow.json", "no-snapshot.json", "old-format.json", "program-api-faulty.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
       """
 
   Scenario: A file the JS sink wrote reads as its records and report

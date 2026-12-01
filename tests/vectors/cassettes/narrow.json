@@ -1,0 +1,750 @@
+{
+  "description": "A recording narrows the test org's listings, each page on its own, to the scenario's repositories and the variables and secrets its calls set, says so, and gives the caller the same; one it can't narrow is refused",
+  "scenario": "vectors: narrow",
+  "names": {
+    "SustenautTest/rec-x-1": "o/r",
+    "rec-x-1": "r",
+    "SustenautTest": "o"
+  },
+  "absent": [
+    "SustenautTest",
+    "rec-other-1",
+    "FOREIGN"
+  ],
+  "record": [
+    {
+      "status": 200,
+      "body": {
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-other-1",
+            "full_name": "SustenautTest/rec-other-1"
+          },
+          {
+            "id": 7,
+            "name": "rec-x-1",
+            "full_name": "SustenautTest/rec-x-1"
+          }
+        ]
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 200,
+      "body": {
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-other-1",
+            "full_name": "SustenautTest/rec-other-1"
+          }
+        ]
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 200,
+      "body": {
+        "json": {
+          "total_count": 2,
+          "repositories": [
+            {
+              "id": 7,
+              "name": "rec-x-1",
+              "full_name": "SustenautTest/rec-x-1"
+            },
+            {
+              "id": 7,
+              "name": "rec-other-1",
+              "full_name": "SustenautTest/rec-other-1"
+            }
+          ]
+        }
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-other-1",
+            "full_name": "SustenautTest/rec-other-1"
+          },
+          {
+            "id": 7,
+            "name": "rec-x-1",
+            "full_name": "SustenautTest/rec-x-1"
+          }
+        ]
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "json": null
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "json": {
+          "total_count": 2,
+          "variables": [
+            {
+              "name": "FOREIGN",
+              "value": "1"
+            },
+            {
+              "name": "A",
+              "value": "2"
+            }
+          ]
+        }
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 201,
+      "body": {
+        "json": {}
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 200,
+      "body": {
+        "json": {
+          "total_count": 2,
+          "secrets": [
+            {
+              "name": "FOREIGN"
+            },
+            {
+              "name": "B"
+            }
+          ]
+        }
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 200,
+      "body": {
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-x-1",
+            "full_name": "SustenautTest/rec-x-1"
+          }
+        ]
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 403,
+      "body": {
+        "json": {
+          "message": "no"
+        }
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "json": "rec-other-1"
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-other-1",
+            "full_name": "SustenautTest/rec-other-1"
+          }
+        ]
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 5
+    }
+  ],
+  "steps": [
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/orgs/SustenautTest/repos?per_page=2&page=1"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/orgs/SustenautTest/repos?per_page=2&page=2"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/installation/repositories"
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "orgs/sustenauttest/repos"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "POST",
+          "repos/SustenautTest/rec-x-1/actions/variables",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "name": "a",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/SustenautTest/rec-x-1/actions/organization-variables"
+        ]
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-write",
+        "method": "PUT",
+        "url": "https://api.github.com/repos/SustenautTest/rec-x-1/environments/e/secrets/B",
+        "body": {
+          "json": {
+            "key_id": "k",
+            "encrypted_value": "e"
+          }
+        }
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/SustenautTest/rec-x-1/environments/e/secrets"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/orgs/another/repos"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/orgs/SustenautTest/repos"
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "orgs/SustenautTest/repos",
+          "--jq",
+          ".[].name"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "orgs/SustenautTest/repos",
+          "--template",
+          "x"
+        ]
+      }
+    },
+    {
+      "save": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "status": 200,
+        "headers": {},
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-x-1",
+            "full_name": "SustenautTest/rec-x-1"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": []
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "total_count": 1,
+          "repositories": [
+            {
+              "id": 7,
+              "name": "rec-x-1",
+              "full_name": "SustenautTest/rec-x-1"
+            }
+          ]
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "json": [
+            {
+              "id": 7,
+              "name": "rec-x-1",
+              "full_name": "SustenautTest/rec-x-1"
+            }
+          ]
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "json": null
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "json": {
+            "total_count": 1,
+            "variables": [
+              {
+                "name": "A",
+                "value": "2"
+              }
+            ]
+          }
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "status": 201,
+        "headers": {},
+        "json": {}
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "total_count": 1,
+          "secrets": [
+            {
+              "name": "B"
+            }
+          ]
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": [
+          {
+            "id": 7,
+            "name": "rec-x-1",
+            "full_name": "SustenautTest/rec-x-1"
+          }
+        ]
+      },
+      {
+        "status": 403,
+        "headers": {},
+        "json": {
+          "message": "no"
+        }
+      },
+      {
+        "raises": "CannotNarrow",
+        "mentions": [
+          "lists the test org's repositories",
+          "--jq shapes its answer"
+        ]
+      },
+      {
+        "raises": "CannotNarrow",
+        "mentions": [
+          "--template shapes its answer"
+        ]
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: narrow",
+          "current": {
+            "volatile": {
+              "⟦integrations:id:1⟧": {
+                "kind": "id",
+                "first": "calls.0.response.body.0.id"
+              }
+            },
+            "calls": [
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "narrowed": "repositories",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/orgs/o/repos?page=1&per_page=2",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": [
+                      {
+                        "id": "⟦integrations:id:1⟧",
+                        "name": "r",
+                        "full_name": "o/r"
+                      }
+                    ]
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "narrowed": "repositories",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/orgs/o/repos?page=2&per_page=2",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": []
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "narrowed": "repositories",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/installation/repositories",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "total_count": 1,
+                      "repositories": [
+                        {
+                          "id": "⟦integrations:id:1⟧",
+                          "name": "r",
+                          "full_name": "o/r"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "narrowed": "repositories",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "api",
+                    "-X",
+                    "GET",
+                    "orgs/sustenauttest/repos"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "json": [
+                      {
+                        "id": "⟦integrations:id:1⟧",
+                        "name": "r",
+                        "full_name": "o/r"
+                      }
+                    ]
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "settings-write",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "api",
+                    "-X",
+                    "POST",
+                    "repos/o/r/actions/variables",
+                    "--input",
+                    "-"
+                  ],
+                  "input": {
+                    "json": {
+                      "name": "a",
+                      "value": "2"
+                    }
+                  },
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "text": "null"
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "narrowed": "names",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "api",
+                    "-X",
+                    "GET",
+                    "repos/o/r/actions/organization-variables"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "json": {
+                      "total_count": 1,
+                      "variables": [
+                        {
+                          "name": "A",
+                          "value": "2"
+                        }
+                      ]
+                    }
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-write",
+                "request": {
+                  "method": "PUT",
+                  "url": "https://api.github.com/repos/o/r/environments/e/secrets/B",
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "key_id": "k",
+                      "encrypted_value": "e"
+                    }
+                  }
+                },
+                "response": {
+                  "status": 201,
+                  "headers": {},
+                  "body": {
+                    "json": {}
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "narrowed": "names",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r/environments/e/secrets",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "total_count": 1,
+                      "secrets": [
+                        {
+                          "name": "B"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/orgs/another/repos",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": [
+                      {
+                        "id": "⟦integrations:id:1⟧",
+                        "name": "r",
+                        "full_name": "o/r"
+                      }
+                    ]
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/orgs/o/repos",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 403,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "message": "no"
+                    }
+                  }
+                },
+                "elapsed_ms": 5
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      }
+    ]
+  }
+}

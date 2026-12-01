@@ -3,8 +3,11 @@
 // token), and what the code under test calls in these scenarios; it keeps what it is
 // asked, and answers as GitHub does, a ref someone else moved not fast-forwarded.
 import { createHash, verify } from "node:crypto";
+import { ProgramResult } from "../transports.js";
 
 export const MINTED = "ghs_minted";
+// The paths, under a repository, that a scenario's other steps make something at.
+const SEED = /^\/(actions\/|environments\/|rulesets$|releases|check-runs$|statuses\/|pulls)/;
 
 const sha = (kind, data) => createHash("sha1").update(`${kind}:${JSON.stringify(data)}`).digest("hex");
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -40,7 +43,7 @@ export class StandInGitHub {
   addRepo(name, createdAt, files = null) {
     const refs = {};
     if (files !== null) refs.main = this.commit(this.tree(files), [], "first");
-    this.repos[name] = { name, created_at: createdAt, private: true, description: "", default_branch: "main", refs };
+    this.repos[name] = { name, created_at: createdAt, private: true, description: "", default_branch: "main", refs, seeds: [], pulls: 0 };
   }
 
   files(name, branch) {
@@ -68,14 +71,19 @@ export class StandInGitHub {
     const path = target.pathname;
     const method = init.method ?? "GET";
     const text = init.body === undefined || init.body === null ? "" : typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body);
-    const body = text ? JSON.parse(text) : null;
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = { bytes: text };
+    }
     const auth = new Headers(init.headers ?? {}).get("authorization") ?? "";
     this.requests.push({ method, path, auth, body, plugin: init.integrations?.plugin, operation: init.integrations?.operation });
     for (const [rule, status] of Object.entries(this.refuse)) {
       const [m, pattern] = rule.split(" ");
       if (m === method && new RegExp(`^${pattern.replaceAll("*", "[^/]+")}$`).test(path)) return json(status, { message: "refused by the stand-in" });
     }
-    if (target.host !== "api.github.com") return json(404, { message: "Not Found" });
+    if (!["api.github.com", "uploads.github.com"].includes(target.host)) return json(404, { message: "Not Found" });
     if (/^\/app\/installations\/\d+\/access_tokens$/.test(path) && method === "POST") return this.#mint(auth);
     if (!this.tokens.has(auth.replace(/^Bearer /, ""))) return json(401, { message: "Bad credentials" });
     let m = /^\/orgs\/([^/]+)\/repos$/.exec(path);
@@ -109,6 +117,8 @@ export class StandInGitHub {
       repo.refs[branch] = body.sha;
       return json(200, { object: { sha: body.sha } });
     }
+    const seeded = this.#seeded(repo, method, rest + target.search, body);
+    if (seeded) return seeded;
     if (rest === "/git/refs" && method === "POST") {
       const branch = body.ref.replace(/^refs\/heads\//, "");
       if (branch in repo.refs) return json(422, { message: "Reference already exists" });
@@ -129,6 +139,28 @@ export class StandInGitHub {
       return json(200, { sha: m[1], tree: { sha: found.tree }, parents: found.parents.map((p) => ({ sha: p })) });
     }
     return json(404, { message: "Not Found" });
+  };
+
+  // What a scenario's other steps make: kept, and answered as GitHub does.
+  #seeded(repo, method, rest, body) {
+    if (method === "GET" || (rest === "/git/refs" && !body.ref.startsWith("refs/tags/"))) return null;
+    if (!SEED.test(rest) && `${method} ${rest}` !== "PATCH " && `${method} ${rest}` !== "POST /git/refs") return null;
+    repo.seeds.push({ call: `${method} ${rest || "/"}`, body });
+    if (rest === "") {
+      Object.assign(repo, body);
+      return json(200, this.shown(repo));
+    }
+    if (rest === "/pulls") return json(201, { number: (repo.pulls += 1) });
+    return json(201, { id: 7 });
+  }
+
+  // gh, which seals a secret and sets it.
+  run = async (request) => {
+    const at = request.argv[request.argv.indexOf("-R") + 1];
+    const name = at.split("/")[1];
+    if (!this.tokens.has(request.env.GH_TOKEN) || !request.secretInput) throw new Error("gh is given the recorder's token, and the secret on its input");
+    this.repos[name].seeds.push({ call: request.argv.filter((a) => a !== "-R" && a !== at).join(" "), body: new TextDecoder().decode(request.input) });
+    return new ProgramResult(0);
   };
 
   #create(body) {

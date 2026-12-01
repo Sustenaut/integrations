@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "GitHub's test steps make more of a scenario's repository: archived, public, its default branch, environments, variables, secrets, rulesets, tags, releases with an asset, check runs, statuses and pull requests, each for real when recording and nothing when replaying"
+}

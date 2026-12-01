@@ -12,9 +12,11 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from integrations.calls import Request, Response
+from integrations.calls import ProgramResult, Request, Response
 
 MINTED = "ghs_minted"
+# The paths, under a repository, that a scenario's other steps make something at.
+SEED = re.compile(r"/(actions/|environments/|rulesets$|releases|check-runs$|statuses/|pulls)")
 
 
 def _sha(kind: str, data) -> str:
@@ -53,7 +55,7 @@ class StandInGitHub:
         if files is not None:
             refs["main"] = self.commit(self.tree(files), [], "first")
         self.repos[name] = {"name": name, "created_at": created_at, "private": True, "description": "",
-                            "default_branch": "main", "refs": refs}
+                            "default_branch": "main", "refs": refs, "seeds": [], "pulls": 0}
 
     def files(self, name: str, branch: str) -> dict[str, str]:
         return dict(self.trees[self.commits[self.repos[name]["refs"][branch]]["tree"]])
@@ -72,7 +74,10 @@ class StandInGitHub:
     def send(self, request: Request, timeout: float) -> Response:
         parts = urlsplit(request.url)
         path, query = parts.path, parse_qs(parts.query)
-        body = json.loads(request.body) if request.body else None
+        try:
+            body = json.loads(request.body) if request.body else None
+        except ValueError:
+            body = {"bytes": request.body.decode("utf-8")}
         auth = {k.lower(): v for k, v in request.headers.items()}.get("authorization", "")
         self.requests.append({"method": request.method, "path": path, "query": parts.query, "auth": auth,
                               "body": body, "plugin": request.plugin, "operation": request.operation})
@@ -80,7 +85,7 @@ class StandInGitHub:
             method, _, pattern = rule.partition(" ")
             if method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
                 return self._json(status, {"message": "refused by the stand-in"})
-        if parts.netloc != "api.github.com":
+        if parts.netloc not in ("api.github.com", "uploads.github.com"):
             return self._json(404, {"message": "Not Found"})
         m = re.fullmatch(r"/app/installations/(\d+)/access_tokens", path)
         if m and request.method == "POST":
@@ -121,6 +126,9 @@ class StandInGitHub:
                 return self._json(422, {"message": "Update is not a fast forward"})
             repo["refs"][branch] = body["sha"]
             return self._json(200, {"object": {"sha": body["sha"]}})
+        seeded = self._seeded(repo, request.method, rest + (f"?{parts.query}" if parts.query else ""), body)
+        if seeded is not None:
+            return seeded
         if rest == "/git/refs" and request.method == "POST":
             branch = body["ref"].removeprefix("refs/heads/")
             if branch in repo["refs"]:
@@ -143,6 +151,30 @@ class StandInGitHub:
             return self._json(200, {"sha": m.group(1), "tree": {"sha": found["tree"]},
                                     "parents": [{"sha": p} for p in found["parents"]]})
         return self._json(404, {"message": "Not Found"})
+
+    def _seeded(self, repo: dict, method: str, rest: str, body) -> Response | None:
+        """What a scenario's other steps make: kept, and answered as GitHub does."""
+        if method == "GET" or (rest == "/git/refs" and not body["ref"].startswith("refs/tags/")):
+            return None
+        if not SEED.match(rest) and (method, rest) not in (("PATCH", ""), ("POST", "/git/refs")):
+            return None
+        repo["seeds"].append({"call": f"{method} {rest or '/'}", "body": body})
+        if rest == "":
+            repo.update(body)
+            return self._json(200, self._shown(repo))
+        if rest == "/pulls":
+            repo["pulls"] += 1
+            return self._json(201, {"number": repo["pulls"]})
+        return self._json(201, {"id": 7})
+
+    def run(self, request, timeout: float) -> ProgramResult:
+        """gh, which seals a secret and sets it."""
+        argv = list(request.argv)
+        name = argv[argv.index("-R") + 1].split("/", 1)[1]
+        assert request.env["GH_TOKEN"] in self.tokens and request.secret_input, request
+        self.repos[name]["seeds"].append({"call": " ".join(a for a in argv if a not in ("-R", f"{self.org}/{name}")),
+                                          "body": request.input.decode("utf-8")})
+        return ProgramResult(0)
 
     @staticmethod
     def _json(status: int, data) -> Response:

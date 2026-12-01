@@ -67,13 +67,13 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from pytest_bdd import given, parsers
 
 from ..calls import Caller, IntegrationError, Network, Programs, Transport
 from ..clients.github_test_org import GitHubTestOrg, NameTaken, org_name, token_from_env
-from ..transports import LABEL, MARKER, MODE, NAMES, label, names_from
+from ..transports import LABEL, MARKER, MODE, NAMES, SEEDED, label, names_from
 
 # The transport the steps' own calls go through when recording: the network, unless a
 # suite's tests of recording put a stand-in here.
@@ -151,7 +151,8 @@ class Recording:
         self.made: list[str] = []
         self.names: dict[str, str] = {}
         self.owner: str | None = None
-        self._before = os.environ.get(NAMES)
+        self.seeded: list[str] = []
+        self._before = {n: os.environ.get(n) for n in (NAMES, SEEDED)}
 
     def _name(self) -> str:
         return f"rec-{self.consumer}-{self.run}-{_PROCESS}-{next(_numbers)}"
@@ -182,6 +183,12 @@ class Recording:
         os.environ[NAMES] = json.dumps({**names_from(), **self.names})
         return Repository(logical, real, dict(files), branch, head)
 
+    def seeds(self, names: Any) -> None:
+        """The variables and secrets a step made, for the Recorder (INTEGRATIONS_SEEDED)."""
+        if names:
+            self.seeded += [n for n in names if n not in self.seeded]
+            os.environ[SEEDED] = json.dumps(self.seeded)
+
     def push(self, repository: Repository, branch: str, files: dict[str, str | None]) -> str:
         return self.org.push(repository.recorded.split("/", 1)[1], branch, files)
 
@@ -194,10 +201,11 @@ class Recording:
             except Exception as e:  # noqa: BLE001 - every repository is tried; the janitor takes what is left
                 errors.append(f"{self.org.org}/{name}: {e}")
         self.made.clear()
-        if self._before is None:
-            os.environ.pop(NAMES, None)
-        else:
-            os.environ[NAMES] = self._before
+        for variable, was in self._before.items():
+            if was is None:
+                os.environ.pop(variable, None)
+            else:
+                os.environ[variable] = was
         if errors:
             raise RuntimeError("the test org's repositories were not all deleted (the janitor will): "
                                + "; ".join(errors))
@@ -324,6 +332,96 @@ def commit(ctx, name: str, wanted: str) -> str:
         known = ", ".join(sorted(repository.commits)) or "none"
         raise LookupError(f'{name} has no commit labelled "{wanted}": its labels are {known}')
     return repository.commits[wanted]
+
+
+# --- what else GitHub has of a repository ----------------------------------------------
+
+def seeded(ctx, request, name: str, make: Callable[[GitHubTestOrg, str], None], *names: str) -> Repository:
+    """Makes something of the repository `name` for real when recording, by
+    `make(org, its name in the org)`, and nothing when replaying: the cassette holds what
+    the code met. `names` are the variables and secrets it makes, which the Recorder keeps
+    in their listings."""
+    repository = repositories(ctx).get(name)
+    if repository is None:
+        raise LookupError(f'no GitHub repository "{name}": a step says what it holds first')
+    if recording_mode():
+        found = recording(ctx, request)
+        make(found.org, repository.recorded.split("/", 1)[1])
+        found.seeds(names)
+    return repository
+
+
+def _sha(repository: Repository, ref: str, org: GitHubTestOrg, real: str) -> str:
+    """The commit `ref` names: a label of the repository's, or a branch."""
+    return repository.commits.get(ref) or org.commit_of(real, ref)
+
+
+@given(parsers.parse('the GitHub repository "{name}" is archived'))
+def is_archived(ctx, request, name):
+    seeded(ctx, request, name, lambda org, real: org.settings(real, {"archived": True}))
+
+
+@given(parsers.parse('the GitHub repository "{name}" is public'))
+def is_public(ctx, request, name):
+    seeded(ctx, request, name, lambda org, real: org.settings(real, {"visibility": "public"}))
+
+
+@given(parsers.parse('the GitHub repository "{name}" has default branch "{branch}"'))
+def has_default_branch(ctx, request, name, branch):
+    seeded(ctx, request, name, lambda org, real: org.default_branch(real, branch))
+
+
+@given(parsers.re(r'the GitHub repository "(?P<name>[^"]+)" has the environment "(?P<environment>[^"]+)"'))
+def has_environment(ctx, request, name, environment):
+    seeded(ctx, request, name, lambda org, real: org.environment(real, environment))
+
+
+@given(parsers.re(r'the GitHub repository "(?P<name>[^"]+)" has the variable "(?P<variable>[^"]+)" set to '
+                  r'"(?P<value>[^"]*)"(?: in environment "(?P<environment>[^"]+)")?'))
+def has_variable(ctx, request, name, variable, value, environment):
+    seeded(ctx, request, name, lambda org, real: org.variable(real, variable, value, environment), variable)
+
+
+@given(parsers.re(r'the GitHub repository "(?P<name>[^"]+)" has the secret "(?P<secret>[^"]+)"'
+                  r'(?: in environment "(?P<environment>[^"]+)")?'))
+def has_secret(ctx, request, name, secret, environment):
+    seeded(ctx, request, name, lambda org, real: org.secret(real, secret, environment), secret)
+
+
+@given(parsers.re(r'the GitHub repository "(?P<name>[^"]+)" has the ruleset:'))
+def has_ruleset(ctx, request, name, docstring):
+    body = json.loads(docstring)
+    seeded(ctx, request, name, lambda org, real: org.ruleset(real, body))
+
+
+@given(parsers.re(r'the GitHub repository "(?P<name>[^"]+)" has the tag "(?P<tag>[^"]+)"'))
+def has_tag(ctx, request, name, tag):
+    seeded(ctx, request, name, lambda org, real: org.tag(real, tag))
+
+
+@given(parsers.re(r'the GitHub repository "(?P<name>[^"]+)" has the release "(?P<tag>[^"]+)" with the asset '
+                  r'"(?P<asset>[^"]+)":'))
+def has_release(ctx, request, name, tag, asset, docstring):
+    seeded(ctx, request, name, lambda org, real: org.release(real, tag, asset, docstring.encode("utf-8")))
+
+
+@given(parsers.re(r'the commit "(?P<ref>[^"]+)" of "(?P<name>[^"]+)" has the check run "(?P<check>[^"]+)" concluded '
+                  r'"(?P<conclusion>[^"]+)"'))
+def has_check_run(ctx, request, ref, name, check, conclusion):
+    seeded(ctx, request, name, lambda org, real: org.check_run(
+        real, _sha(repositories(ctx)[name], ref, org, real), check, conclusion))
+
+
+@given(parsers.re(r'the commit "(?P<ref>[^"]+)" of "(?P<name>[^"]+)" has the status "(?P<context>[^"]+)" '
+                  r'"(?P<state>[^"]+)"'))
+def has_status(ctx, request, ref, name, context, state):
+    seeded(ctx, request, name, lambda org, real: org.status(
+        real, _sha(repositories(ctx)[name], ref, org, real), context, state))
+
+
+@given(parsers.re(r'"(?P<name>[^"]+)" has a pull request from "(?P<branch>[^"]+)"(?:, (?P<state>closed|merged))?'))
+def has_pull_request(ctx, request, name, branch, state):
+    seeded(ctx, request, name, lambda org, real: org.pull_request(real, branch, state or "open"))
 
 
 @given(parsers.parse('the GitHub repository "{name}" holds:'))

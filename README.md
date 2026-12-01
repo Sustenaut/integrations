@@ -426,7 +426,10 @@ and never shares it between scenarios that run in parallel. pubtest does so from
   and whose `nth` it is decides. A rule's PLUGIN is also every plugin under it, before a
   dot: `github` is every `github.*` plugin.
   A program call meets the rules without METHOD PATH: `no-answer` is its program's
-  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output.
+  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output. A `gh api` run meets a
+  `status N` with a METHOD PATH too, and is what gh makes of it: an exit of 1, the body on stdout and
+  `gh: MESSAGE (HTTP N)` on stderr; N under 400, or an option that shapes what gh prints (`--jq`,
+  `--template`, `--paginate`), raises `FaultCannotApply`.
   A rule of one program says `"program": "gh"`, and maybe `"argv": "api -X PUT *"`, and may
   have the effects `not-installed`, `timeout` and `exit N` (with the rule's `stdout` and
   `stderr`).
@@ -607,6 +610,17 @@ pytest.ini or lists `pytest_plugins = ["integrations.testing.github"]`. For Node
 | `Given someone else pushes to "BRANCH" of "o/r":` + each file's path to its new text, or `null` to delete it | A real commit on BRANCH (made from the default branch when there is none), so the code under test meets the race for real | Nothing: the cassette holds what the code met |
 | `Given someone else pushes to "BRANCH" of "o/r" as commit "L":` + the same | The same commit, labelled `L` | Registers the label `L` |
 
+| `Given the GitHub repository "o/r" is archived`, `is public`, `has default branch "B"` (made when it is not there) | Its settings | Nothing |
+| `... has the environment "E"`, `... has the variable "NAME" set to "V"` and `... has the secret "NAME"` (a dummy value, sealed and set by gh), each maybe `in environment "E"`, which is made | Each for real | Nothing |
+| `... has the ruleset:` + JSON, as the API takes it; `... has the tag "T"`; `... has the release "vX" with the asset "FILE":` + the asset's text | Each for real, tags and releases on the default branch | Nothing |
+| `Given the commit "REF" of "o/r" has the check run "NAME" concluded "C"`, `... has the status "CONTEXT" "STATE"` | On the commit REF names, a label or a branch | Nothing |
+| `Given "o/r" has a pull request from "BRANCH"`, maybe `, closed` or `, merged` | From a branch another step pushed, into the default one | Nothing |
+
+A step that replays nothing still needs its repository: one a step said holds something. All
+of it goes with the repository when the scenario ends. GitHub has rulesets and environments
+on a private repository only on a paid plan, so on the free one the repository `is public`
+first. Nothing is made in the organisation itself, which is not undone.
+
 The code under test calls `repositories(ctx)["o/r"].recorded`: `o/r` replaying, the test
 org's repository recording. `token(ctx)` is the token it calls with: the recorder app's
 recording, a stand-in replaying (a request's `Authorization` is neither recorded nor
@@ -617,6 +631,14 @@ What the steps call themselves (making, pushing to and deleting repositories, th
 token) goes through a `Caller` of their own, straight to GitHub, and is never recorded: a
 replay makes none of it. When the scenario ends, passed or failed, its repositories are
 deleted and `INTEGRATIONS_NAMES` is as it was.
+
+**Listings.** Recording, a listing of the test org is narrowed to the scenario's own, each
+page on its own, in the cassette (whose call says `narrowed`) and in what the code under
+test is given: its repositories in `/orgs/ORG/repos` and `/installation/repositories`; and,
+in a listing of variables or secrets (the org's, a repository's or an environment's), those
+the steps made (`INTEGRATIONS_SEEDED`) or the scenario's calls set. A plugin's
+`record.narrow` names the listings. One whose answer cannot be narrowed, as with gh's
+`--jq`, raises `CannotNarrow`, and is not recorded.
 
 **Commit labels.** The commit a repository's files are in is labelled `start` (a later
 repository's in the scenario, `start-<name>`); a push may name its own label. Recording,

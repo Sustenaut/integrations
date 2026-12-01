@@ -536,3 +536,366 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask which name "o/r" was made under
     Then the result is "SustenautTest/rec-<consumer>-run1-<this process's part>-<n>"
 
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' is archived
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" is archived
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "PATCH /", "body": {"archived": true}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' is public
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" is public
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "PATCH /", "body": {"visibility": "public"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has default branch 'next'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has default branch "next"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "PATCH /", "body": {"default_branch": "next"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the environment 'live'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the environment "live"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "PUT /environments/live", "body": {}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the variable 'A' set to '1'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the variable "A" set to "1"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /actions/variables", "body": {"name": "A", "value": "1"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the variable 'A' set to '1' in environment 'live'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the variable "A" set to "1" in environment "live"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "PUT /environments/live", "body": {}}, {"call": "POST /environments/live/variables", "body": {"name": "A", "value": "1"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the secret 'S'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the secret "S"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "gh secret set S", "body": "a seeded secret's value"}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the secret 'S' in environment 'live'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the secret "S" in environment "live"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "PUT /environments/live", "body": {}}, {"call": "gh secret set S --env live", "body": "a seeded secret's value"}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the tag 'v1'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the tag "v1"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /git/refs", "body": {"ref": "refs/tags/v1", "sha": "<sha of start>"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the commit 'start' of 'o/r' has the check run 'ci' concluded 'failure'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the commit "start" of "o/r" has the check run "ci" concluded "failure"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /check-runs", "body": {"name": "ci", "head_sha": "<sha of start>", "status": "completed", "conclusion": "failure"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the commit 'main' of 'o/r' has the status 'ci/x' 'success'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the commit "main" of "o/r" has the status "ci/x" "success"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /statuses/<sha of start>", "body": {"state": "success", "context": "ci/x"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: 'o/r' has a pull request from 'topic'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And "o/r" has a pull request from "topic"
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /pulls", "body": {"title": "topic", "head": "topic", "base": "main"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: 'o/r' has a pull request from 'topic', closed
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And "o/r" has a pull request from "topic", closed
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /pulls", "body": {"title": "topic", "head": "topic", "base": "main"}}, {"call": "PATCH /pulls/1", "body": {"state": "closed"}}]
+      """
+
+  Scenario: Recording, a step makes it for real: 'o/r' has a pull request from 'topic', merged
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And "o/r" has a pull request from "topic", merged
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /pulls", "body": {"title": "topic", "head": "topic", "base": "main"}}, {"call": "PUT /pulls/1/merge", "body": {}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the ruleset
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the ruleset:
+      """
+      {"name": "main", "target": "branch", "enforcement": "active", "rules": []}
+      """
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /rulesets", "body": {"name": "main", "target": "branch", "enforcement": "active", "rules": []}}]
+      """
+
+  Scenario: Recording, a step makes it for real: the GitHub repository 'o/r' has the release 'v1' with the asset 'a b.txt'
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the release "v1" with the asset "a b.txt":
+      """
+      what it holds
+      """
+    When I read what else the stand-in test org was asked to make of "o/r"
+    Then the result is:
+      """
+      [{"call": "POST /releases", "body": {"tag_name": "v1", "target_commitish": "<sha of start>", "name": "v1"}}, {"call": "POST /releases/7/assets?name=a%20b.txt", "body": {"bytes": "what it holds"}}]
+      """
+
+  Scenario: Replaying, those steps make nothing
+    Given the environment does not set "INTEGRATIONS_MODE"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" is archived
+    And the GitHub repository "o/r" is public
+    And the GitHub repository "o/r" has default branch "next"
+    And the GitHub repository "o/r" has the environment "live"
+    And the GitHub repository "o/r" has the variable "A" set to "1"
+    And the GitHub repository "o/r" has the variable "A" set to "1" in environment "live"
+    And the GitHub repository "o/r" has the secret "S"
+    And the GitHub repository "o/r" has the secret "S" in environment "live"
+    And the GitHub repository "o/r" has the tag "v1"
+    And the commit "start" of "o/r" has the check run "ci" concluded "failure"
+    And the commit "main" of "o/r" has the status "ci/x" "success"
+    And "o/r" has a pull request from "topic"
+    And "o/r" has a pull request from "topic", closed
+    And "o/r" has a pull request from "topic", merged
+    And the GitHub repository "o/r" has the ruleset:
+      """
+      {"name": "main"}
+      """
+    And the GitHub repository "o/r" has the release "v1" with the asset "a.txt":
+      """
+      what it holds
+      """
+    When I ask how many calls the stand-in test org was asked
+    Then the result is "0"
+
+  Scenario: Recording, the variables and secrets the steps made are told the Recorder
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    And the GitHub repository "o/r" has the variable "A" set to "1"
+    And the GitHub repository "o/r" has the secret "S" in environment "live"
+    When I read INTEGRATIONS_SEEDED
+    Then the result is:
+      """
+      ["A", "S"]
+      """
+
+  Scenario: Recording, the test org's other repositories are in no listing
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the stand-in test org holds "rec-other-1", made 1 hours ago
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When the code under test lists the test org's repositories
+    Then the result is:
+      """
+      ["<r>"]
+      """

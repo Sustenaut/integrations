@@ -45,7 +45,7 @@
 // the JWT's issuer, which GitHub takes in place of the app's id.
 
 import { Caller, Unavailable } from "./caller.js";
-import { LIVE, MARKER, MODE, NAMES, label, namesFrom } from "./transports.js";
+import { LIVE, MARKER, MODE, NAMES, SEEDED, label, namesFrom } from "./transports.js";
 
 export const CUSTOMER = "github.test";
 export const ORG = "INTEGRATIONS_TEST_ORG";
@@ -61,7 +61,12 @@ export const DESCRIPTION = "A recording's repository: its run deletes it, and th
 export const REPLAY_TOKEN = `ghs_${"0".repeat(36)}`;
 const PLUGIN = "github.repo-ops";
 const API = "https://api.github.com";
+const UPLOADS = "https://uploads.github.com";
+// What a seeded secret holds: no scenario reads it back, as GitHub shows none.
+const DUMMY = "a seeded secret's value";
 const SETTLE_TRIES = 10;
+// gh prints the same wherever it runs, as integrations.clients.gh has it.
+const GH_ENV = { GH_NO_UPDATE_NOTIFIER: "1", GH_PROMPT_DISABLED: "1", GH_PAGER: "cat", NO_COLOR: "1", TERM: "dumb" };
 
 const env = () => globalThis.process?.env ?? {};
 const recordingMode = () => env()[MODE] === "record";
@@ -74,11 +79,11 @@ const START = "start";
 const LABEL = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const recordings = new WeakMap(); // a scenario's tape -> its recording
 
-// Until restore() is called, the steps' own calls go to fetch: a suite's tests of recording
-// put a stand-in for the test org here.
-export function useNetwork(fetch) {
+// Until restore() is called, the steps' own calls go to fetch, and their gh to run: a
+// suite's tests of recording put a stand-in for the test org here.
+export function useNetwork(fetch, run = LIVE.run) {
   const was = network;
-  network = fetch;
+  network = { fetch, run };
   return function restore() {
     network = was;
   };
@@ -210,6 +215,85 @@ export class TestOrg {
     return commit;
   }
 
+  // --- what else a scenario's repository has ---
+
+  async #seed(doing, name, method, path, body) {
+    return this.#ok(await this.#call(method, `${this.#repo(name)}${path}`, body), `${doing} ${this.org}/${name}`);
+  }
+
+  // The repository's settings: archived, public, its default branch.
+  async settings(name, body) {
+    await this.#seed("setting", name, "PATCH", "", body);
+  }
+
+  // Make branch the default one, made from what is the default now when it is not there.
+  async defaultBranch(name, branch) {
+    if ((await this.#ref(name, branch)) === null) await this.#seed("branching", name, "POST", "/git/refs", { ref: `refs/heads/${branch}`, sha: await this.commitOf(name) });
+    await this.settings(name, { default_branch: branch });
+  }
+
+  // The commit branch, by default the default one, points at.
+  async commitOf(name, branch = null) {
+    const wanted = branch ?? (await this.#seed("reading", name, "GET", "")).default_branch;
+    const at = await this.#ref(name, wanted);
+    if (at === null) throw new Refused(`${this.org}/${name} has no commit on ${wanted}`);
+    return at;
+  }
+
+  async environment(name, environment) {
+    await this.#seed("making an environment of", name, "PUT", `/environments/${enc(environment)}`, {});
+  }
+
+  async #settingsPath(name, kind, environment) {
+    if (environment === null) return `/actions/${kind}`;
+    await this.environment(name, environment);
+    return `/environments/${enc(environment)}/${kind}`;
+  }
+
+  async variable(name, variable, value, environment = null) {
+    await this.#seed("setting a variable of", name, "POST", await this.#settingsPath(name, "variables", environment), { name: variable, value });
+  }
+
+  // A secret that is there, its value a dummy: gh seals it and sets it.
+  async secret(name, secret, environment = null) {
+    await this.#settingsPath(name, "secrets", environment);
+    const argv = ["gh", "secret", "set", secret, "-R", `${this.org}/${name}`, ...(environment === null ? [] : ["--env", environment])];
+    const done = await this.caller.run(PLUGIN, "secret-set", argv, { input: DUMMY, secretInput: true, env: { ...GH_ENV, GH_TOKEN: await this.token() } });
+    if (!done.ok) throw new Refused(`setting a secret of ${this.org}/${name}: ${done.errorText().trim() || `gh exited ${done.exit}`}`);
+  }
+
+  async ruleset(name, body) {
+    await this.#seed("making a ruleset of", name, "POST", "/rulesets", body);
+  }
+
+  async tag(name, tag) {
+    await this.#seed("tagging", name, "POST", "/git/refs", { ref: `refs/tags/${tag}`, sha: await this.commitOf(name) });
+  }
+
+  // A release of the default branch's commit, with one asset.
+  async release(name, tag, asset, data) {
+    const made = await this.#seed("releasing", name, "POST", "/releases", { tag_name: tag, target_commitish: await this.commitOf(name), name: tag });
+    const headers = { Authorization: `Bearer ${await this.token()}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/octet-stream" };
+    const url = `${UPLOADS}${this.#repo(name)}/releases/${made.id}/assets?name=${enc(asset)}`;
+    this.#ok(await this.caller.call(PLUGIN, "test-org", { method: "POST", url, headers, body: data }), `uploading ${asset} to ${this.org}/${name}`);
+  }
+
+  async checkRun(name, at, check, conclusion) {
+    await this.#seed("making a check run of", name, "POST", "/check-runs", { name: check, head_sha: at, status: "completed", conclusion });
+  }
+
+  async status(name, at, context, state) {
+    await this.#seed("making a status of", name, "POST", `/statuses/${at}`, { state, context });
+  }
+
+  // A pull request from branch into the default one: open, closed or merged.
+  async pullRequest(name, branch, state) {
+    const base = (await this.#seed("reading", name, "GET", "")).default_branch;
+    const { number } = await this.#seed("opening a pull request of", name, "POST", "/pulls", { title: branch, head: branch, base });
+    if (state === "closed") await this.#seed("closing a pull request of", name, "PATCH", `/pulls/${number}`, { state: "closed" });
+    else if (state === "merged") await this.#seed("merging a pull request of", name, "PUT", `/pulls/${number}/merge`, {});
+  }
+
   // Delete the repository name; false when it was not there.
   async delete(name) {
     const answer = await this.#call("DELETE", this.#repo(name));
@@ -255,7 +339,7 @@ export class Recording {
   owner = null;
 
   constructor(org, consumer, run) {
-    Object.assign(this, { org, consumer: slug(consumer, 40), run: slug(run, 16), before: env()[NAMES] });
+    Object.assign(this, { org, consumer: slug(consumer, 40), run: slug(run, 16), seeded: [], before: { [NAMES]: env()[NAMES], [SEEDED]: env()[SEEDED] } });
   }
 
   async create(logical, files) {
@@ -287,6 +371,13 @@ export class Recording {
     process.env[NAMES] = JSON.stringify({ ...namesFrom(), ...this.names });
   }
 
+  // The variables and secrets a step made, for the Recorder (INTEGRATIONS_SEEDED).
+  seeds(names) {
+    if (!names.length) return;
+    this.seeded = [...new Set([...this.seeded, ...names])];
+    process.env[SEEDED] = JSON.stringify(this.seeded);
+  }
+
   async push(repository, branch, files) {
     return this.org.push(repository.recorded.split("/").slice(1).join("/"), branch, files);
   }
@@ -302,8 +393,10 @@ export class Recording {
       }
     }
     this.made = [];
-    if (this.before === undefined) delete process.env[NAMES];
-    else process.env[NAMES] = this.before;
+    for (const [variable, was] of Object.entries(this.before)) {
+      if (was === undefined) delete process.env[variable];
+      else process.env[variable] = was;
+    }
     if (errors.length) throw new Error(`the test org's repositories were not all deleted (the janitor will): ${errors.join("; ")}`);
   }
 }
@@ -316,7 +409,7 @@ async function recording(ctx) {
   let found = recordings.get(ctx.tape);
   if (!found) {
     const consumer = await consumerName(ctx.repository ?? process.cwd());
-    const caller = new Caller(consumer, "pubtest record", { fetch: network ?? LIVE.fetch });
+    const caller = new Caller(consumer, "pubtest record", network ?? LIVE);
     const org = new TestOrg(caller, tokenFromEnv(caller), env()[ORG] || DEFAULT_ORG);
     found = new Recording(org, consumer, env()[MARKER] || "run");
     recordings.set(ctx.tape, found);
@@ -390,6 +483,23 @@ export async function push(ctx, name, branch, files, asCommit = null) {
   return repository;
 }
 
+// Makes something of the repository name for real when recording, by make(org, its name in
+// the org), and nothing when replaying: the cassette holds what the code met. names are
+// the variables and secrets it makes, which the Recorder keeps in their listings.
+export async function seeded(ctx, name, make, names = []) {
+  const repository = repositories(ctx)[name];
+  if (!repository) throw new Error(`no GitHub repository "${name}": a step says what it holds first`);
+  if (recordingMode()) {
+    const found = await recording(ctx);
+    await make(found.org, repository.recorded.split("/").slice(1).join("/"), repository);
+    found.seeds(names);
+  }
+  return repository;
+}
+
+// The commit ref names: a label of the repository's, or a branch.
+const shaOf = async (repository, ref, org, real) => repository.commits[ref] ?? org.commitOf(real, ref);
+
 // The commit of name a step labelled wanted: its real sha recording, its placeholder
 // ⟦integrations:commit:L⟧ replaying, which is what the cassette hands the code under test
 // for it, so a scenario's expectations are the same in both.
@@ -423,5 +533,24 @@ export const github = {
     ["Given", "the GitHub repository {string} holds:", (ctx, name, doc) => hold(ctx, name, JSON.parse(doc))],
     ["Given", "someone else pushes to {string} of {string}:", (ctx, branch, name, doc) => push(ctx, name, branch, JSON.parse(doc))],
     ["Given", "someone else pushes to {string} of {string} as commit {string}:", (ctx, branch, name, asCommit, doc) => push(ctx, name, branch, JSON.parse(doc), asCommit)],
+    ["Given", "the GitHub repository {string} is archived", (ctx, name) => seeded(ctx, name, (org, real) => org.settings(real, { archived: true }))],
+    ["Given", "the GitHub repository {string} is public", (ctx, name) => seeded(ctx, name, (org, real) => org.settings(real, { visibility: "public" }))],
+    ["Given", "the GitHub repository {string} has default branch {string}", (ctx, name, branch) => seeded(ctx, name, (org, real) => org.defaultBranch(real, branch))],
+    ["Given", "the GitHub repository {string} has the environment {string}", (ctx, name, environment) => seeded(ctx, name, (org, real) => org.environment(real, environment))],
+    ["Given", "the GitHub repository {string} has the variable {string} set to {string}", (ctx, name, variable, value) => seeded(ctx, name, (org, real) => org.variable(real, variable, value), [variable])],
+    ["Given", "the GitHub repository {string} has the variable {string} set to {string} in environment {string}", (ctx, name, variable, value, environment) => seeded(ctx, name, (org, real) => org.variable(real, variable, value, environment), [variable])],
+    ["Given", "the GitHub repository {string} has the secret {string}", (ctx, name, secret) => seeded(ctx, name, (org, real) => org.secret(real, secret), [secret])],
+    ["Given", "the GitHub repository {string} has the secret {string} in environment {string}", (ctx, name, secret, environment) => seeded(ctx, name, (org, real) => org.secret(real, secret, environment), [secret])],
+    ["Given", "the GitHub repository {string} has the ruleset:", async (ctx, name, doc) => {
+      const body = JSON.parse(doc);
+      await seeded(ctx, name, (org, real) => org.ruleset(real, body));
+    }],
+    ["Given", "the GitHub repository {string} has the tag {string}", (ctx, name, tag) => seeded(ctx, name, (org, real) => org.tag(real, tag))],
+    ["Given", "the GitHub repository {string} has the release {string} with the asset {string}:", (ctx, name, tag, asset, doc) => seeded(ctx, name, (org, real) => org.release(real, tag, asset, new TextEncoder().encode(doc)))],
+    ["Given", "the commit {string} of {string} has the check run {string} concluded {string}", (ctx, ref, name, check, conclusion) => seeded(ctx, name, async (org, real, repository) => org.checkRun(real, await shaOf(repository, ref, org, real), check, conclusion))],
+    ["Given", "the commit {string} of {string} has the status {string} {string}", (ctx, ref, name, context, state) => seeded(ctx, name, async (org, real, repository) => org.status(real, await shaOf(repository, ref, org, real), context, state))],
+    ["Given", "{string} has a pull request from {string}", (ctx, name, branch) => seeded(ctx, name, (org, real) => org.pullRequest(real, branch, "open"))],
+    ["Given", "{string} has a pull request from {string}, closed", (ctx, name, branch) => seeded(ctx, name, (org, real) => org.pullRequest(real, branch, "closed"))],
+    ["Given", "{string} has a pull request from {string}, merged", (ctx, name, branch) => seeded(ctx, name, (org, real) => org.pullRequest(real, branch, "merged"))],
   ],
 };
