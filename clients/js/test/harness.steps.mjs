@@ -86,6 +86,21 @@ cucumber.When("the inner client gets the example customer's repository {string}"
   return get(this, \`https://api.github.com/repos/pubtest-example/\${real}\`);
 });
 `;
+// The same suite with no network of its own: the global fetch it starts with stands in for
+// the real one, and writes what it is asked for to network.txt. Its step puts a global
+// fetch in its place, which calls through a Caller, for the code under test.
+const GLOBAL_FETCH = `import fs from "node:fs";
+globalThis.fetch = async (url, init) => {
+  fs.appendFileSync(new URL("../network.txt", import.meta.url), \`the network was asked for \${url}\\n\`);
+  return network.fetch(url, init);
+};
+cucumber.When("code that uses the global fetch gets {string}", function (url) {
+  const atStart = globalThis.fetch;
+  this.pubtest.cleanup(() => { globalThis.fetch = atStart; });
+  globalThis.fetch = new Caller("inner", "suite").fetch("github.repo-ops", "call");
+  return this.attempt(async () => (await fetch(url)).json());
+});
+`;
 const INNER_CLIENT = `import { Caller } from "@sustenaut/integrations/caller.js";
 const answer = await new Caller("inner", "program").call("github.repo-ops", "call", { method: "GET", url: process.argv[2] });
 console.log(JSON.stringify(answer.json()));
@@ -104,6 +119,10 @@ cucumber.Given("an inner suite with the example test customer and the feature {s
 });
 cucumber.Given("an inner suite on the real network with the feature {string}:", function (name, doc) {
   innerSuite(this.pubtest, name, doc, INNER_STEPS.replace("register(cucumber, { network });", "register(cucumber);"));
+});
+
+cucumber.Given("an inner suite that replaces the global fetch, with the feature {string}:", function (name, doc) {
+  innerSuite(this.pubtest, name, doc, INNER_STEPS.replace("register(cucumber, { network });", `${GLOBAL_FETCH}register(cucumber);`));
 });
 
 function innerSuite(ctx, name, doc, steps) {
