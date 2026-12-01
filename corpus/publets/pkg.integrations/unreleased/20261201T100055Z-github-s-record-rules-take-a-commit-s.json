@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "GitHub's record rules take a commit's verification (its signature, payload and verified_at) as volatile, in both languages: a re-recording no longer differs by GitHub's signature; verified and reason stay"
+}

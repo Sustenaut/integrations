@@ -1,0 +1,252 @@
+{
+  "description": "GitHub's signature on a commit, with what it signs and when it checked it, is volatile, so a re-recording differs in none of it; whether it is verified, and why, stays, and so does an unsigned commit's null",
+  "scenario": "vectors: verification",
+  "absent": [
+    "PGP SIGNATURE",
+    "1796116095",
+    "2026-12-01T09:08:15Z"
+  ],
+  "record": [
+    {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "json": {
+          "sha": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3",
+          "message": "m",
+          "verification": {
+            "verified": true,
+            "reason": "valid",
+            "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcAAA\n=xAAA\n-----END PGP SIGNATURE-----\n",
+            "payload": "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nparent a94a8fe5ccb19ba61c4c0873d391e987982fbbd3\nauthor a[bot] <1+a[bot]@users.noreply.github.com> 1796116095 +0000\n\nm",
+            "verified_at": "2026-12-01T09:08:15Z"
+          }
+        }
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "json": {
+          "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          "message": "m",
+          "verification": {
+            "verified": false,
+            "reason": "unsigned",
+            "signature": null,
+            "payload": null,
+            "verified_at": null
+          }
+        }
+      },
+      "elapsed_ms": 5
+    }
+  ],
+  "steps": [
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r/git/commits/a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r/git/commits/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      }
+    },
+    {
+      "save": true
+    },
+    {
+      "replay": true
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r/git/commits/a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r/git/commits/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      }
+    },
+    {
+      "close": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "sha": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3",
+          "message": "m",
+          "verification": {
+            "verified": true,
+            "reason": "valid",
+            "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcAAA\n=xAAA\n-----END PGP SIGNATURE-----\n",
+            "payload": "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nparent a94a8fe5ccb19ba61c4c0873d391e987982fbbd3\nauthor a[bot] <1+a[bot]@users.noreply.github.com> 1796116095 +0000\n\nm",
+            "verified_at": "2026-12-01T09:08:15Z"
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          "message": "m",
+          "verification": {
+            "verified": false,
+            "reason": "unsigned",
+            "signature": null,
+            "payload": null,
+            "verified_at": null
+          }
+        }
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: verification",
+          "current": {
+            "volatile": {
+              "⟦integrations:sha:1⟧": {
+                "kind": "sha",
+                "first": "calls.0.request.url"
+              },
+              "⟦integrations:text:1⟧": {
+                "kind": "text",
+                "first": "calls.0.response.body.verification.signature"
+              },
+              "⟦integrations:text:2⟧": {
+                "kind": "text",
+                "first": "calls.0.response.body.verification.payload"
+              },
+              "⟦integrations:date:1⟧": {
+                "kind": "date",
+                "first": "calls.0.response.body.verification.verified_at"
+              },
+              "⟦integrations:sha:2⟧": {
+                "kind": "sha",
+                "first": "calls.1.request.url"
+              }
+            },
+            "calls": [
+              {
+                "kind": "http",
+                "plugin": "github.edit-pr",
+                "operation": "read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r/git/commits/⟦integrations:sha:1⟧",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "sha": "⟦integrations:sha:1⟧",
+                      "message": "m",
+                      "verification": {
+                        "verified": true,
+                        "reason": "valid",
+                        "signature": "⟦integrations:text:1⟧",
+                        "payload": "⟦integrations:text:2⟧",
+                        "verified_at": "⟦integrations:date:1⟧"
+                      }
+                    }
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.edit-pr",
+                "operation": "read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r/git/commits/⟦integrations:sha:2⟧",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "sha": "⟦integrations:sha:2⟧",
+                      "message": "m",
+                      "verification": {
+                        "verified": false,
+                        "reason": "unsigned",
+                        "signature": null,
+                        "payload": null,
+                        "verified_at": null
+                      }
+                    }
+                  }
+                },
+                "elapsed_ms": 5
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      },
+      {
+        "replayed": true
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "sha": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3",
+          "message": "m",
+          "verification": {
+            "verified": true,
+            "reason": "valid",
+            "signature": "text-d8851decac32",
+            "payload": "text-f6c63bb8060b",
+            "verified_at": "2000-01-02T02:37:06Z"
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          "message": "m",
+          "verification": {
+            "verified": false,
+            "reason": "unsigned",
+            "signature": null,
+            "payload": null,
+            "verified_at": null
+          }
+        }
+      },
+      {
+        "closed": true
+      }
+    ]
+  }
+}
