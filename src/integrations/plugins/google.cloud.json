@@ -12,6 +12,17 @@
       "name": "deploy",
       "class": "E",
       "route": "reported"
+    },
+    {
+      "name": "read",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
+      "name": "write",
+      "class": "E",
+      "route": "reported"
     }
   ],
   "setup": [
@@ -44,5 +55,56 @@
     "patterns": [
       "\\bgoogle_(?:cloud_run|iap|secret_manager|artifact_registry|billing)\\w*"
     ]
+  },
+  "program": {
+    "name": "gcloud",
+    "options": [
+      "--project *",
+      "--project=*",
+      "--quiet"
+    ],
+    "operations": [
+      {
+        "argv": "** (list|describe|get-iam-policy) *",
+        "operation": "read"
+      },
+      {
+        "argv": "** (create|delete|update|enable|disable|deploy|submit|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy) *",
+        "operation": "write"
+      }
+    ],
+    "transient": {
+      "stderr": "HTTPError 5\\d\\d|connection reset|Internal error encountered"
+    },
+    "unreachable": {
+      "exit": 1,
+      "stderr": "ERROR: gcloud crashed (TransportError): unable to reach oauth2.googleapis.com"
+    }
+  },
+  "record": {
+    "volatile": {
+      "json": [
+        "$..createTime",
+        "$..updateTime",
+        "$..etag",
+        "$..uniqueId",
+        "$..validAfterTime"
+      ],
+      "values": {
+        "token": "\\bya29\\.[A-Za-z0-9._-]{8,}"
+      }
+    },
+    "env": [
+      "CLOUDSDK_CORE_PROJECT"
+    ],
+    "secret": {
+      "env": [
+        "CLOUDSDK_AUTH_ACCESS_TOKEN"
+      ],
+      "json": [
+        "$..private_key",
+        "$..privateKeyData"
+      ]
+    }
   }
 }

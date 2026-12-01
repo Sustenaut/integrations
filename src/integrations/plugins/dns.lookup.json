@@ -1,0 +1,41 @@
+{
+  "id": "dns.lookup",
+  "provider": "DNS",
+  "use": "Looking names up with dig",
+  "operations": [
+    {
+      "name": "lookup",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true,
+      "timeout": 20
+    }
+  ],
+  "setup": [
+    "Install dig (bind9-dnsutils)"
+  ],
+  "detect": {
+    "patterns": [
+      "[\\\"']dns\\.lookup[\\\"']"
+    ]
+  },
+  "program": {
+    "name": "dig",
+    "operations": [
+      {
+        "argv": "*",
+        "operation": "lookup"
+      }
+    ],
+    "transient": {
+      "exits": [
+        9
+      ]
+    },
+    "unreachable": {
+      "exit": 9,
+      "stdout": ";; connection timed out; no servers could be reached\n",
+      "stderr": ""
+    }
+  }
+}
