@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.18.0 is released as v0.18.0 from commit 7a66b500602d8db4c5e111ea43ff863653ac7bb5.",
+      "content": "integrations 0.19.0 is released as v0.19.0 from commit ba3ebde8b743e9924ef7069db4041187d19c665c.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.18.0",
+            "0.19.0",
             "",
             "",
-            "v0.18.0",
-            "7a66b500602d8db4c5e111ea43ff863653ac7bb5"
+            "v0.19.0",
+            "ba3ebde8b743e9924ef7069db4041187d19c665c"
           ]
         ]
       },
-      "scope": "the published release v0.18.0 of integrations",
+      "scope": "the published release v0.19.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7a66b500602d8db4c5e111ea43ff863653ac7bb5"
+          "revision": "ba3ebde8b743e9924ef7069db4041187d19c665c"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.18.0 was released on 2026-11-30 from commit 7a66b500602d8db4c5e111ea43ff863653ac7bb5 with these changes.",
+      "content": "integrations 0.19.0 was released on 2026-12-01 from commit ba3ebde8b743e9924ef7069db4041187d19c665c with these changes.",
       "data": {
         "columns": [
           {
@@ -57,44 +57,36 @@
         ],
         "rows": [
           [
+            "changed",
+            "The deploy moves to pubdeploy 0.11.0 and pubsec 0.5.0, and drops the need integrations-executor-bws-token: a live run's Job reads no Bitwarden"
+          ],
+          [
+            "internal",
+            "The JavaScript clients' development tools take cross-spawn 7.1.2, by an override, as @hey-api/shared pins 7.0.6 (GHSA-ghv9-86vm-4v8m, Windows only)"
+          ],
+          [
+            "changed",
+            "GitHub's record rules take a commit's verification (its signature, payload and verified_at) as volatile, in both languages: a re-recording no longer differs by GitHub's signature; verified and reason stay"
+          ],
+          [
             "fixed",
-            "The github.app-token scan signature also matches a GitHub App's client id (*_APP_CLIENT_ID, as create-github-app-token's client-id takes), so DATA_APP_CLIENT_ID or RELEASE_APP_CLIENT_ID in a workflow is a use of github.app-token, not an unregistered secret"
-          ],
-          [
-            "changed",
-            "Recording mints the GitHub test org's token from the recorder app's client id, GITHUB_TEST_RECORDER_CLIENT_ID (the JWT's issuer, checked to start Iv, never shown), in place of GITHUB_TEST_RECORDER_APP_ID, which nothing reads any more (both languages); AppToken and signed_jwt name their first argument issuer, the app's client id or its id; the test-org workflow mints with client-id from TEST_RECORDER_APP_CLIENT_ID, which pubrules.json's github_app block sends"
-          ],
-          [
-            "internal",
-            "The README and scan.yml tell a repository to pin the scan by a release's commit (# vX.Y.Z), which the pubrules nightly moves, instead of a commit of main"
-          ],
-          [
-            "internal",
-            "pubtest's record/replay harness scenarios (harness-recording.feature, harness-replay.feature) run here, moved from pubtest's suite so pubtest's tests no longer depend on integrations; under pytest-bdd and cucumber-js; the suites test on pubtestrules 0.4.1 and @sustenaut/pubtest v0.4.1, clients/js taking this checkout as @sustenaut/integrations"
-          ],
-          [
-            "internal",
-            "The deploy moves to pubdeploy 0.9.0, which reads the github_app block's client_id, and declares the live runs' Job's own Bitwarden token, integrations-executor-bws-token"
-          ],
-          [
-            "changed",
-            "The bitwarden.secrets plugin's scan signature also takes PUBSEC_VALUES, the GitHub environment secret pubsec ci-values sends Bitwarden values in"
+            "GitHub's record rules never write the token GitHub puts in a private file's download_url: the URL keeps its shape, with a placeholder, in both languages"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.18.0 of integrations",
+      "scope": "the published release v0.19.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7a66b500602d8db4c5e111ea43ff863653ac7bb5"
+          "revision": "ba3ebde8b743e9924ef7069db4041187d19c665c"
         }
       ]
     }
   },
-  "created": "2026-11-30T00:00:00Z",
+  "created": "2026-12-01T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

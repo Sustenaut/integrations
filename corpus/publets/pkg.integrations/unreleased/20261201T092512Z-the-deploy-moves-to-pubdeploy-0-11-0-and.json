@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The deploy moves to pubdeploy 0.11.0 and pubsec 0.5.0, and drops the need integrations-executor-bws-token: a live run's Job reads no Bitwarden"
-}
