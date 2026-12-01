@@ -22,7 +22,6 @@ process.env.PUBTEST_BIN_DIR ??= path.join(modules, ".bin");
 // suite's, linked, where @sustenaut/integrations is this checkout).
 const INNER_STEPS = `import * as cucumber from "@cucumber/cucumber";
 import { Caller } from "@sustenaut/integrations/caller.js";
-import { callerOptions } from "@sustenaut/pubtest/cassettes";
 import { register } from "@sustenaut/pubtest";
 
 process.env.PATH = \`\${new URL("../bin", import.meta.url).pathname}:\${process.env.PATH}\`;
@@ -30,7 +29,7 @@ const network = {
   fetch: async (url) => new Response(JSON.stringify({ name: String(url).split("/").pop(), updated_at: new Date().toISOString().replace(/\\.\\d+Z$/, "Z") }),
     { status: 200, headers: { "content-type": "application/json" } }),
 };
-const get = (world, url) => world.attempt(async () => (await new Caller("inner", "suite", callerOptions(world.pubtest)).call("github.repo-ops", "settings-read", { method: "GET", url })).json());
+const get = (world, url) => world.attempt(async () => (await new Caller("inner", "suite").call("github.repo-ops", "settings-read", { method: "GET", url })).json());
 register(cucumber, { network });
 cucumber.When("the inner client gets {string}", function (url) { return get(this, url); });
 `;
@@ -140,6 +139,10 @@ function innerSuite(ctx, name, doc, steps) {
   write("bin/inner-client", `#!/bin/sh\nexec node "$(dirname "$0")/inner-client.mjs" "$@"\n`, 0o755);
   if (!fs.existsSync(path.join(root, "node_modules"))) fs.symlinkSync(modules, path.join(root, "node_modules"));
 }
+
+cucumber.When("the inner suite's step code changes", function () {
+  fs.appendFileSync(path.join(this.pubtest.directory, "support/steps.mjs"), "// changed\n");
+});
 
 cucumber.When("the inner suite runs", function () {
   const env = { ...process.env };
