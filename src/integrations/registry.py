@@ -184,10 +184,11 @@ def program_name(argv0: str) -> str:
     return os.path.basename(argv0)
 
 
-def program_call(argv: Sequence[str]) -> tuple[str, dict[str, Any]] | None:
+def program_call(argv: Sequence[str], operation: str | None = None) -> tuple[str, dict[str, Any]] | None:
     """The plugin an argv is a call of, and the first row of its program's
     operations that matches: `operation`, and `timeout`, `secret_input`, `repeatable`
-    and `local` (the last two are the operation's). None when none does: it is
+    and `local` (the last two are the operation's). `operation` is what the caller says
+    it is, taken where the row names it in `also`. None when no row matches: it is
     undeclared."""
     owner = programs().get(program_name(argv[0])) if argv else None
     if owner is None:
@@ -204,8 +205,9 @@ def program_call(argv: Sequence[str]) -> tuple[str, dict[str, Any]] | None:
     for row in program["operations"]:
         patterns = row["argv"] if isinstance(row["argv"], list) else [row["argv"]]
         if any(argv_regex(p).match(text) for p in patterns):
-            registered = program["registered"][row["operation"]]
-            return plugin, {"timeout": registered.get("timeout"), "secret_input": False, **row,
+            said = operation if operation in row.get("also", ()) else row["operation"]
+            registered = program["registered"][said]
+            return plugin, {"timeout": registered.get("timeout"), "secret_input": False, **row, "operation": said,
                             "repeatable": registered.get("repeatable", False), "local": registered.get("local", False)}
     return None
 

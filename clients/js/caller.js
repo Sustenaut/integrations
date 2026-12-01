@@ -279,7 +279,7 @@ export class Caller {
     const registered = registeredOperation(plugin, operation);
     checkMode();
     const transport = this.runner ? { run: this.runner } : currentTransport();
-    const [request, row] = programRequest(argv, { input, env, cwd, secretInput, known: secretsOf(transport) });
+    const [request, row] = programRequest(argv, { input, env, cwd, secretInput, operation, known: secretsOf(transport) });
     if (request.plugin !== plugin || request.operation !== operation) {
       throw new UndeclaredProgram(`${request.argv.join(" ")} is ${request.plugin} ${request.operation}, not ${plugin} ${operation}`);
     }

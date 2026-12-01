@@ -324,16 +324,16 @@ MIN_SECRET = 4
 
 def program_request(argv: Sequence[str], *, input: bytes | str | None = None,  # noqa: A002 - as subprocess names it
                     env: Mapping[str, str] | None = None, cwd: str | os.PathLike[str] | None = None,
-                    secret_input: bool = False,
+                    secret_input: bool = False, operation: str | None = None,
                     known: Callable[[str], bool] = lambda value: False) -> tuple[ProgramRequest, dict[str, Any]]:
     """A run of `argv` as its plugin's program block declares it, and the block's row
-    for it. An argument may be no secret's value: of a variable any plugin's
+    for it. `operation` is what the caller says it is, where the row allows it. An argument may be no secret's value: of a variable any plugin's
     `record.secret.env` names, of a secret input, or one `known` says a recording has
     seen (`transports.secrets_of`). Raises `SecretInArgv`, then `UndeclaredProgram`; neither says a value."""
     argv = tuple(argv)
     if not argv or not all(isinstance(a, str) for a in argv):
         raise TypeError("argv is a program's name and its arguments, each text")
-    called = registry.program_call(argv)
+    called = registry.program_call(argv, operation)
     row = called[1] if called else {}
     secret_input = secret_input or bool(row.get("secret_input"))
     data = input.encode("utf-8") if isinstance(input, str) else input
@@ -499,7 +499,7 @@ class Caller:
         check_mode()
         transport = self.transport
         request, row = program_request(argv, input=input, env=env, cwd=cwd, secret_input=secret_input,
-                                       known=secrets_of(transport))
+                                       operation=operation, known=secrets_of(transport))
         if (request.plugin, request.operation) != (plugin, operation):
             raise UndeclaredProgram(f"{' '.join(request.argv)} is {request.plugin} {request.operation}, "
                                     f"not {plugin} {operation}")

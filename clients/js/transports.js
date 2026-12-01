@@ -20,7 +20,7 @@ export const RECORD = Object.freeze({
 export const PROGRAMS = Object.freeze({
   "bws": {"plugin":"bitwarden.secrets","name":"bws","options":["--color *","--output *"],"transient":{"stderr":"error sending request|connection reset|timed out"},"unreachable":{"exit":1,"stderr":"Error: error sending request"},"operations":[{"timeout":null,"argv":["(project|secret) (list|get) *"],"operation":"read","repeatable":true,"local":false},{"timeout":null,"argv":["(project|secret) (create|edit|delete) *"],"operation":"write","repeatable":false,"local":false}]},
   "dig": {"plugin":"dns.lookup","name":"dig","transient":{"exits":[9]},"unreachable":{"exit":9,"stdout":";; connection timed out; no servers could be reached\n","stderr":""},"operations":[{"timeout":20,"argv":["*"],"operation":"lookup","repeatable":true,"local":false}]},
-  "gh": {"plugin":"github.repo-ops","name":"gh","transient":{"stderr":"HTTP 5\\d\\d|connection reset"},"unreachable":{"exit":1,"stderr":"error connecting to api.github.com"},"operations":[{"timeout":null,"argv":["api -X GET *"],"operation":"settings-read","repeatable":true,"local":false},{"timeout":null,"argv":["api -X (PUT|PATCH|POST|DELETE) *"],"operation":"settings-write","repeatable":false,"local":false},{"timeout":null,"argv":["secret set *"],"operation":"secret-set","secret_input":true,"repeatable":false,"local":false},{"timeout":null,"argv":["variable set *"],"operation":"secret-set","repeatable":false,"local":false},{"timeout":null,"argv":["release view *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["(repo|pr) view *"],"operation":"repo-read","repeatable":true,"local":false}]},
+  "gh": {"plugin":"github.repo-ops","name":"gh","transient":{"stderr":"HTTP 5\\d\\d|connection reset"},"unreachable":{"exit":1,"stderr":"error connecting to api.github.com"},"operations":[{"timeout":null,"argv":["api -X GET *"],"operation":"settings-read","repeatable":true,"local":false,"also":[{"timeout":null,"argv":["api -X GET *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["api -X GET *"],"operation":"repo-read","repeatable":true,"local":false}]},{"timeout":null,"argv":["api -X (PUT|PATCH|POST|DELETE) *"],"operation":"settings-write","repeatable":false,"local":false},{"timeout":null,"argv":["secret set *"],"operation":"secret-set","secret_input":true,"repeatable":false,"local":false},{"timeout":null,"argv":["variable set *"],"operation":"secret-set","repeatable":false,"local":false},{"timeout":null,"argv":["release view *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["(repo|pr) view *"],"operation":"repo-read","repeatable":true,"local":false}]},
   "gcloud": {"plugin":"google.cloud","name":"gcloud","options":["--project *","--project=*","--quiet"],"transient":{"stderr":"HTTPError 5\\d\\d|connection reset|Internal error encountered"},"unreachable":{"exit":1,"stderr":"ERROR: gcloud crashed (TransportError): unable to reach the server"},"operations":[{"timeout":null,"argv":["** (list|describe|get-iam-policy) *"],"operation":"read","repeatable":true,"local":false},{"timeout":null,"argv":["** (create|delete|update|enable|disable|deploy|submit|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy) *"],"operation":"write","repeatable":false,"local":false}]},
   "kubectl": {"plugin":"k8s.cluster","name":"kubectl","options":["-n *","--namespace *","--namespace=*","--context *","--context=*","--kubeconfig *","--kubeconfig=*"],"transient":{"stderr":"connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"},"unreachable":{"exit":1,"stderr":"The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"},"operations":[{"timeout":null,"argv":["kustomize *"],"operation":"render","repeatable":false,"local":true},{"timeout":null,"argv":["(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *"],"operation":"read","repeatable":true,"local":false},{"timeout":900,"argv":["wait *","rollout status *"],"operation":"wait","repeatable":false,"local":false},{"timeout":null,"argv":["(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *"],"operation":"write","repeatable":false,"local":false}]},
   "k3s": {"plugin":"k8s.cluster","name":"k3s","options":["kubectl","-n *","--namespace *","--namespace=*","--context *","--context=*","--kubeconfig *","--kubeconfig=*"],"transient":{"stderr":"connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"},"unreachable":{"exit":1,"stderr":"The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"},"operations":[{"timeout":null,"argv":["kustomize *"],"operation":"render","repeatable":false,"local":true},{"timeout":null,"argv":["(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *"],"operation":"read","repeatable":true,"local":false},{"timeout":900,"argv":["wait *","rollout status *"],"operation":"wait","repeatable":false,"local":false},{"timeout":null,"argv":["(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *"],"operation":"write","repeatable":false,"local":false}]},
@@ -279,8 +279,9 @@ export function secretsOf(transport) {
 }
 
 // The plugin an argv is a call of, and the first row of its program's operations that
-// matches; null when none does: it is undeclared.
-export function programCall(argv) {
+// matches; null when none does: it is undeclared. operation is what the caller says it is,
+// taken where the row names it in also.
+export function programCall(argv, operation = null) {
   const program = argv.length ? PROGRAMS[programName(argv[0])] : undefined;
   if (!program) return null;
   let text = nulled(argv.slice(1));
@@ -295,7 +296,7 @@ export function programCall(argv) {
     }
   }
   const row = program.operations.find((o) => o.argv.some((p) => argvRegex(p).test(text)));
-  return row ? [program.plugin, row] : null;
+  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row] : null;
 }
 
 // How a program ended: its exit (a signal's number, negative) and what it wrote, or the
@@ -324,13 +325,14 @@ export class ProgramResult {
 }
 
 // A run of argv as its plugin's program block declares it, and the block's row for it.
+// operation is what the caller says it is, where the row allows it.
 // An argument may be no secret's value: of a variable any plugin's record.secret.env names,
 // of a secret input, or one known(value) says a recording has seen (secretsOf).
 // Throws SecretInArgv, then UndeclaredProgram; neither says a value.
-export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false, known = () => false } = {}) {
+export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false, operation = null, known = () => false } = {}) {
   if (!Array.isArray(argv) || !argv.length || !argv.every((a) => typeof a === "string")) throw new TypeError("argv is a program's name and its arguments, each text");
   const name = programName(argv[0]);
-  const called = programCall(argv);
+  const called = programCall(argv, operation);
   const secret = secretInput || Boolean(called?.[1].secret_input);
   const data = typeof input === "string" ? utf8(input) : input;
   // The caller's own variables, and this process's: a value set over another is still one.

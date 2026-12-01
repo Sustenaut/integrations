@@ -86,6 +86,9 @@ def programs_hold(path):
             registry.argv_regex(pattern, whole=False)
         for row in program["operations"]:
             assert row["operation"] in operations, f"{program['name']}: no operation {row['operation']}"
+            for name in row.get("also", []):
+                assert name in operations, f"{program['name']}: no operation {name}"
+                assert operations[name].get("local") == operations[row["operation"]].get("local"), f"{name}: not as local"
             assert not operations[row["operation"]]["class"] == "M", f"{row['operation']} is set up by hand"
             for pattern in row["argv"] if isinstance(row["argv"], list) else [row["argv"]]:
                 registry.argv_regex(pattern)

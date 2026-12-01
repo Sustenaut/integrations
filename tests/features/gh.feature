@@ -78,3 +78,103 @@ Feature: GitHub through gh: one API call, and setting a secret or a variable
   Scenario: gh sets a secret or a variable only
     When gh_set sets the alias "A" of "o/r" to "x" in ""
     Then it is refused, saying "gh sets a secret or a variable, not 'alias'"
+
+  Scenario Outline: A GET may be another read of github.repo-ops: <operation>
+    Given a program "gh" that runs:
+      """
+      echo '{"tag_name": "v1"}'
+      """
+    When gh_api asks "GET" "repos/o/r/releases/latest" as "<operation>"
+    Then the result's "tag_name" is "v1"
+    And the calls recorded are:
+      | operation   | outcome |
+      | <operation> | ok      |
+
+    Examples:
+      | operation     |
+      | release-read  |
+      | repo-read     |
+      | settings-read |
+
+  Scenario: A read said to be a release's is tried again, as that operation is
+    Given a program "gh" that runs:
+      """
+      if [ -e again ]; then echo '{}'; else touch again; echo "gh: HTTP 502" >&2; exit 1; fi
+      """
+    When gh_api asks "GET" "repos/o/r/releases/latest" as "release-read"
+    Then the calls recorded are:
+      | operation    | outcome | retries |
+      | release-read | ok      | 1       |
+
+  Scenario Outline: An operation that is not such a call's is refused, and runs nothing: <method> as <operation>
+    Given a program "gh" that runs:
+      """
+      touch ran
+      """
+    When gh_api asks "<method>" "repos/o/r" as "<operation>"
+    Then it is refused, saying "<says>"
+    And the file "ran" does not exist
+    And no call was recorded
+
+    Examples:
+      | method | operation    | says                                                      |
+      | GET    | nope         | github.repo-ops nope is not a registered operation         |
+      | GET    | secret-set   | is github.repo-ops settings-read, not github.repo-ops secret-set |
+      | DELETE | release-read | is github.repo-ops settings-write, not github.repo-ops release-read |
+
+  Scenario Outline: An organization's <kind>, its value on standard input
+    Given a program "gh" that runs:
+      """
+      cat > value; echo "$*" > asked
+      """
+    When gh_set sets the <kind> "A" of the organization "o" to "hunter2hunter2"
+    Then the result is "null"
+    And the file "value" holds "hunter2hunter2"
+    And the file "asked" holds "<kind> set A --org o"
+
+    Examples:
+      | kind     |
+      | secret   |
+      | variable |
+
+  Scenario: A secret sealed and not stored
+    Given a program "gh" that runs:
+      """
+      cat > value; echo "$*" > asked; echo "c2VhbGVk"
+      """
+    When gh_set seals the secret "A" of the organization "o" with "hunter2hunter2"
+    Then the result is "c2VhbGVk"
+    And the file "value" holds "hunter2hunter2"
+    And the file "asked" holds "secret set A --org o --no-store"
+    And the calls recorded are:
+      | operation  | outcome |
+      | secret-set | ok      |
+
+  Scenario Outline: A secret gh does not seal is refused: <why>
+    Given a program "gh" that runs:
+      """
+      <does>
+      """
+    When gh_set seals the secret "A" of the organization "o" with "hunter2hunter2"
+    Then it is refused, saying "<says>"
+
+    Examples:
+      | why             | does                                            | says                    |
+      | refused         | echo "HTTP 403: no (HTTP 403)" >&2; exit 1      | HTTP 403: no (HTTP 403) |
+      | nothing printed | exit 0                                          | gh exited 0             |
+
+  Scenario Outline: What gh_set cannot set is refused, and runs nothing: <says>
+    Given a program "gh" that runs:
+      """
+      touch ran
+      """
+    When gh_set is given <given>
+    Then it is refused, saying "<says>"
+    And the file "ran" does not exist
+
+    Examples:
+      | given                                                       | says                                                     |
+      | {"kind": "secret", "repo": "o/r", "org": "o"}               | gh sets it in a repository or in an organization: name one |
+      | {"kind": "secret", "repo": null}                            | gh sets it in a repository or in an organization: name one |
+      | {"kind": "secret", "repo": null, "org": "o", "env": "live"} | an organization has no environments                      |
+      | {"kind": "variable", "repo": "o/r", "store": false}         | gh seals a secret only                                   |

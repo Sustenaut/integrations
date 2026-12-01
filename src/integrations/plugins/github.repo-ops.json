@@ -83,7 +83,11 @@
     "operations": [
       {
         "argv": "api -X GET *",
-        "operation": "settings-read"
+        "operation": "settings-read",
+        "also": [
+          "release-read",
+          "repo-read"
+        ]
       },
       {
         "argv": "api -X (PUT|PATCH|POST|DELETE) *",

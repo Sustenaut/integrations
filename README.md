@@ -339,9 +339,16 @@ the one named, raises `UndeclaredProgram` and runs nothing. `gh` is `github.repo
 `local.tools`'. The last three plugins are found in code by their id (`"local.tools"`), not
 by a command's name, so a shell line of `git` is no use to declare.
 
-`integrations.clients.gh` is gh's: `gh_api(caller, method, path, body=None)` and
-`gh_set(caller, kind, name, repo, value, env=None)`, every value on standard input, gh set
-to print the same wherever it runs.
+A row's `also` names other operations a caller may say such an argv is; a shim takes the
+row's own.
+
+`integrations.clients.gh` is gh's, every value on standard input, gh set to print the same
+wherever it runs. `gh_api(caller, method, path, body=None, *, operation=None)` is
+settings-read for a GET, else settings-write, or the operation a caller says a GET is
+(`release-read` for a release, `repo-read` for a repository's contents); any other is
+refused. `gh_set(caller, kind, name, repo, value, env=None, *, org=None, store=True)` sets a
+secret or variable in a repository, its environment, or (`repo` None) an organization; with
+`store=False` gh sets nothing, and the secret comes back sealed (`--no-store`).
 
 **Local operations** (`git ls-files`, `cargo metadata --no-deps`) answer from the scenario's
 own files. They go through `Caller.run` like any other, and faults apply to them, but no

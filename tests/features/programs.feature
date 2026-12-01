@@ -143,6 +143,17 @@ Feature: Programs, run through the Caller as any other call
       | no operation of its own | github.repo-ops | settings-read | gh api graphql    | no plugin declares the program call: gh api graphql |
       | no plugin's program     | github.repo-ops | settings-read | nothing at all    | no plugin declares the program call                 |
 
+  Scenario: A caller may say a run is another operation its row names
+    Given a program "gh" that runs:
+      """
+      echo "{}"
+      """
+    When a caller runs "github.repo-ops" "release-read" as "gh api -X GET repos/o/r/releases/latest"
+    Then the result's "exit" is "0"
+    And the program's call records are:
+      | operation    | outcome |
+      | release-read | ok      |
+
   Scenario: A secret's value is never an argument
     Given a program "gh" that runs:
       """

@@ -244,8 +244,9 @@ export function secretsOf(transport) {
 }
 
 // The plugin an argv is a call of, and the first row of its program's operations that
-// matches; null when none does: it is undeclared.
-export function programCall(argv) {
+// matches; null when none does: it is undeclared. operation is what the caller says it is,
+// taken where the row names it in also.
+export function programCall(argv, operation = null) {
   const program = argv.length ? PROGRAMS[programName(argv[0])] : undefined;
   if (!program) return null;
   let text = nulled(argv.slice(1));
@@ -260,7 +261,7 @@ export function programCall(argv) {
     }
   }
   const row = program.operations.find((o) => o.argv.some((p) => argvRegex(p).test(text)));
-  return row ? [program.plugin, row] : null;
+  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row] : null;
 }
 
 // How a program ended: its exit (a signal's number, negative) and what it wrote, or the
@@ -289,13 +290,14 @@ export class ProgramResult {
 }
 
 // A run of argv as its plugin's program block declares it, and the block's row for it.
+// operation is what the caller says it is, where the row allows it.
 // An argument may be no secret's value: of a variable any plugin's record.secret.env names,
 // of a secret input, or one known(value) says a recording has seen (secretsOf).
 // Throws SecretInArgv, then UndeclaredProgram; neither says a value.
-export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false, known = () => false } = {}) {
+export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false, operation = null, known = () => false } = {}) {
   if (!Array.isArray(argv) || !argv.length || !argv.every((a) => typeof a === "string")) throw new TypeError("argv is a program's name and its arguments, each text");
   const name = programName(argv[0]);
-  const called = programCall(argv);
+  const called = programCall(argv, operation);
   const secret = secretInput || Boolean(called?.[1].secret_input);
   const data = typeof input === "string" ? utf8(input) : input;
   // The caller's own variables, and this process's: a value set over another is still one.

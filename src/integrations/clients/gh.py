@@ -37,25 +37,44 @@ def _reasons(result: ProgramResult) -> list[str]:
     return [e if isinstance(e, str) else e.get("message") or json.dumps(e) for e in errors]
 
 
-def gh_api(caller: Caller, method: str, path: str, body: Any = None) -> Any:
-    """One GitHub API call through `gh api`: its JSON, or None when it is empty. Raises
-    `GhRefused` when it is refused."""
+def gh_api(caller: Caller, method: str, path: str, body: Any = None, *, operation: str | None = None) -> Any:
+    """One GitHub API call through `gh api`: its JSON, or None when it is empty. Its
+    operation is settings-read for a GET, else settings-write, or the `operation` of
+    github.repo-ops a caller says a GET is (release-read, repo-read); one that is not, or
+    not such a call's, is refused before anything runs. Raises `GhRefused` when GitHub
+    refuses it."""
     method = method.upper()
     argv = ["gh", "api", "-X", method, "-H", ACCEPT, path]
     if body is not None:
         argv += ["--input", "-"]
-    operation = "settings-read" if method == "GET" else "settings-write"
+    if operation is None:
+        operation = "settings-read" if method == "GET" else "settings-write"
     result = caller.run(PLUGIN, operation, argv, input=None if body is None else json.dumps(body), env=ENV)
     if not result.ok:
         raise GhRefused(operation, f"gh api -X {method} {path}", result)
     return result.json()
 
 
-def gh_set(caller: Caller, kind: str, name: str, repo: str, value: str, env: str | None = None) -> str | None:
-    """Set one secret or variable in `repo`, or in its environment `env`, the value on
-    standard input; what gh said if it refused, else None."""
+def gh_set(caller: Caller, kind: str, name: str, repo: str | None, value: str, env: str | None = None, *,
+           org: str | None = None, store: bool = True) -> str | None:
+    """Set one secret or variable in `repo`, in its environment `env`, or, with no repo, in
+    the organization `org`, the value on standard input; what gh said if it refused, else
+    None. With `store` false, gh sets nothing: the secret comes back sealed to the public
+    key it would be set with, to be stored another way, and a refusal raises `GhRefused`."""
     if kind not in KINDS:
         raise ValueError(f"gh sets a secret or a variable, not {kind!r}")
-    argv = ["gh", kind, "set", name, "-R", repo, *(["--env", env] if env else [])]
+    if bool(repo) == bool(org):
+        raise ValueError("gh sets it in a repository or in an organization: name one")
+    if org and env:
+        raise ValueError("an organization has no environments")
+    if not store and kind != "secret":
+        raise ValueError("gh seals a secret only: a variable is stored as it is")
+    where = ["--org", org] if org else ["-R", repo, *(["--env", env] if env else [])]
+    argv = ["gh", kind, "set", name, *where, *([] if store else ["--no-store"])]
     result = caller.run(PLUGIN, "secret-set", argv, input=value, env=ENV, secret_input=kind == "secret")
-    return None if result.ok else result.error_text().strip() or f"gh exited {result.exit}"
+    if store:
+        return None if result.ok else result.error_text().strip() or f"gh exited {result.exit}"
+    sealed = result.text().strip()
+    if not result.ok or not sealed:
+        raise GhRefused("secret-set", f"gh secret set {name} --no-store", result)
+    return sealed

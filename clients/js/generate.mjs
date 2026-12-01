@@ -134,10 +134,13 @@ for (const file of (await readdir(`${REGISTRY}/plugins`)).filter((f) => f.endsWi
   for (const { operations: rows, ...program } of [plugin.program ?? []].flat()) {
     if (programs[program.name]) throw new Error(`${program.name} is ${programs[program.name].plugin}'s and ${plugin.id}'s program`);
     const operation = (name) => plugin.operations.find((o) => o.name === name);
-    programs[program.name] = { plugin: plugin.id, ...program, operations: rows.map((row) => {
-      const { repeatable = false, local = false, timeout = null } = operation(row.operation);
-      return { timeout, ...row, argv: [row.argv].flat(), repeatable, local };
-    }) };
+    const resolved = ({ also, ...row }, name) => {
+      const { repeatable = false, local = false, timeout = null } = operation(name);
+      return { timeout, ...row, operation: name, argv: [row.argv].flat(), repeatable, local };
+    };
+    programs[program.name] = { plugin: plugin.id, ...program, operations: rows.map((row) => ({
+      ...resolved(row, row.operation), ...(row.also ? { also: row.also.map((name) => resolved(row, name)) } : {}),
+    })) };
   }
   operations[plugin.id] = Object.fromEntries(plugin.operations.map(({ name, ...o }) => [name, o]));
 }
