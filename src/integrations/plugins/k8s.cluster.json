@@ -55,8 +55,7 @@
       "operations": [
         {
           "argv": "kustomize *",
-          "operation": "render",
-          "local": true
+          "operation": "render"
         },
         {
           "argv": "(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *",
@@ -98,8 +97,7 @@
       "operations": [
         {
           "argv": "kustomize *",
-          "operation": "render",
-          "local": true
+          "operation": "render"
         },
         {
           "argv": "(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *",
