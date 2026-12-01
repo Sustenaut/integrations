@@ -168,6 +168,12 @@ cucumber.When("the inner suite runs", function () {
   this.pubtest.ran(new Result({ code: done.status ?? 1, stdout: done.stdout, stderr: done.stderr, argv: ["cucumber-js"] }));
 });
 
+cucumber.Then("in the inner run {int} scenarios passed and {int} failed", function (passed, failed) {
+  const said = this.pubtest.outcome.stdout;
+  const summary = /^\d+ scenarios? \((.*)\)$/m.exec(said)?.[1].split(", ").sort();
+  if (summary?.join() !== [`${failed} failed`, `${passed} passed`].sort().join()) throw new Error(said);
+});
+
 cucumber.Then("the inner run says {string}", function (text) {
   const said = this.pubtest.outcome.stdout + this.pubtest.outcome.stderr;
   if (!said.includes(text)) throw new Error(said);

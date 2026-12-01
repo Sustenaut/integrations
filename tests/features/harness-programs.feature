@@ -35,6 +35,7 @@ Feature: Recording and replaying the programs a suite runs
     And the JSON in "cassettes/demo/two-runs.json" has "current.calls.1.request.argv.4" equal to "a/⟦integrations:id:1⟧"
     And the JSON in "cassettes/demo/two-runs.json" has "current.calls.0.request.env.GH_TOKEN" equal to "present"
     And the file "gh.txt" includes "api -X GET a|700|ghs_recorder0000000000||1 1 cat 1 dumb|0" once
+    And the file "cassettes/demo/two-runs.json" does not include "ghs_recorder"
     And the file "gh.txt" does not include "ghp_thelaptopsown0000"
 
   Scenario: The replay runs no gh
@@ -162,6 +163,7 @@ Feature: Recording and replaying the programs a suite runs
     And the inner suite runs
     Then it fails
     And the inner run says "no integration plugin declares a program"
+    And in the inner run 7 scenarios passed and 1 failed
 
   Scenario: An organisation reads as the scenario names it
     Given an inner suite with the feature "demo.feature":
