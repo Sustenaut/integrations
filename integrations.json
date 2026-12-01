@@ -32,7 +32,8 @@
     {
       "plugin": "github.actions-oidc",
       "paths": [
-        ".github/workflows/service-needs.yml"
+        ".github/workflows/service-needs.yml",
+        ".github/workflows/wheel.yml"
       ],
       "mode": "required"
     },

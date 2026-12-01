@@ -13,9 +13,9 @@ def _version() -> str:
     source = _Path(__file__).resolve().parents[2] / "pyproject.toml"
     if source.is_file():
         text = source.read_text(encoding="utf-8")
-        if _re.search(r'^name = "integrations"$', text, _re.M):
+        if _re.search(r'^name = "pubint"$', text, _re.M):
             return _re.search(r'^version = "([^"]+)"$', text, _re.M)[1]
-    return _metadata.version("integrations")
+    return _metadata.version("pubint")
 
 
 __version__ = _version()
