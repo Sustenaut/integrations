@@ -1,0 +1,171 @@
+{
+  "description": "The token GitHub puts in a private file's download_url is never written; the URL keeps its shape, and fetching it on replay matches",
+  "scenario": "vectors: raw-token",
+  "absent": [
+    "C7QWABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+    "C7QW"
+  ],
+  "record": [
+    {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "json": {
+          "path": "a.txt",
+          "download_url": "https://raw.githubusercontent.com/o/r/main/a.txt?token=C7QWABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+          "url": "https://api.github.com/repos/o/r/contents/a.txt?ref=main"
+        }
+      },
+      "elapsed_ms": 5
+    },
+    {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "text": "hello\n"
+      },
+      "elapsed_ms": 5
+    }
+  ],
+  "steps": [
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r/contents/a.txt"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/o/r/main/a.txt?token=C7QWABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+      }
+    },
+    {
+      "save": true
+    },
+    {
+      "replay": true
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r/contents/a.txt"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "{{4.json.download_url}}"
+      }
+    },
+    {
+      "close": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "path": "a.txt",
+          "download_url": "https://raw.githubusercontent.com/o/r/main/a.txt?token=C7QWABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+          "url": "https://api.github.com/repos/o/r/contents/a.txt?ref=main"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "text": "hello\n"
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: raw-token",
+          "current": {
+            "volatile": {
+              "⟦integrations:raw-token:1⟧": {
+                "kind": "raw-token",
+                "first": "calls.0.response.body.download_url"
+              }
+            },
+            "calls": [
+              {
+                "kind": "http",
+                "plugin": "github.edit-pr",
+                "operation": "read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r/contents/a.txt",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "path": "a.txt",
+                      "download_url": "https://raw.githubusercontent.com/o/r/main/a.txt?token=⟦integrations:raw-token:1⟧",
+                      "url": "https://api.github.com/repos/o/r/contents/a.txt?ref=main"
+                    }
+                  }
+                },
+                "elapsed_ms": 5
+              },
+              {
+                "kind": "http",
+                "plugin": "github.edit-pr",
+                "operation": "read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://raw.githubusercontent.com/o/r/main/a.txt?token=⟦integrations:raw-token:1⟧",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "text": "hello\n"
+                  }
+                },
+                "elapsed_ms": 5
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      },
+      {
+        "replayed": true
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "path": "a.txt",
+          "download_url": "https://raw.githubusercontent.com/o/r/main/a.txt?token=raw-token-3901516d127e",
+          "url": "https://api.github.com/repos/o/r/contents/a.txt?ref=main"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "text": "hello\n"
+      },
+      {
+        "closed": true
+      }
+    ]
+  }
+}

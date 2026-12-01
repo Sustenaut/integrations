@@ -4,7 +4,7 @@
 // Each record block in the registry, by file: a plugin's, or a shared _name.json's that
 // plugins extend. record(pluginId) merges them as registry.record does.
 export const RECORD = Object.freeze({
-  "_github": {"keep_headers":["Content-Type","ETag","Location","Link","Retry-After","X-RateLimit-Remaining"],"volatile":{"headers":["Date","ETag","Last-Modified","X-GitHub-Request-Id","X-RateLimit-Reset"],"json":["$..created_at","$..updated_at","$..pushed_at","$..closed_at","$..merged_at","$..expires_at","$..node_id","$..id","$..verification.signature","$..verification.payload","$..verification.verified_at"],"values":{"sha":"\\b[0-9a-f]{40}\\b"}},"secret":{"headers":["Authorization"],"json":["$.token","$..private_key","$..client_secret"],"query":["access_token"]},"match":{"url":"scheme+host+path+sorted-query","body":"json","graphql":"query-name+variables"},"customers":"github.test"},
+  "_github": {"keep_headers":["Content-Type","ETag","Location","Link","Retry-After","X-RateLimit-Remaining"],"volatile":{"headers":["Date","ETag","Last-Modified","X-GitHub-Request-Id","X-RateLimit-Reset"],"json":["$..created_at","$..updated_at","$..pushed_at","$..closed_at","$..merged_at","$..expires_at","$..node_id","$..id","$..verification.signature","$..verification.payload","$..verification.verified_at"],"values":{"sha":"\\b[0-9a-f]{40}\\b","raw-token":"(?<=[?&]token=)[A-Za-z0-9._~%-]{8,}"}},"secret":{"headers":["Authorization"],"json":["$.token","$..private_key","$..client_secret"],"query":["access_token"]},"match":{"url":"scheme+host+path+sorted-query","body":"json","graphql":"query-name+variables"},"customers":"github.test"},
   "github.app-token": {"extends":"_github"},
   "github.board-read": {"extends":"_github"},
   "github.edit-pr": {"extends":"_github"},

@@ -59,6 +59,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
       | names.json | A recording against the test org writes its real names as the scenario's, a whole name at a time, so the cassette and a replay only see o/r |
       | no-snapshot.json | A call with no recording raises NoSnapshot, naming the scenario, the call, the nearest recorded one and how they differ |
       | old-format.json | The old responses format reads as a cassette: answers by METHOD url, a list in turn and its last for good |
+      | raw-token.json | The token GitHub puts in a private file's download_url is never written; the URL keeps its shape, and fetching it on replay matches |
       | repeats.json | A request made again is kept again, in order, each with how long it took, and replayed in that order |
       | rules.json | A plugin's record rules, its extends merged over the defaults; a plugin with none gets the defaults |
       | secret-leak.json | A secret the recorder saw that would still be written, here echoed in a body, stops the save |
@@ -71,7 +72,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
     When I list the vectors of cassettes
     Then the result is:
       """
-      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
+      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
       """
 
   Scenario: A file the JS sink wrote reads as its records and report
