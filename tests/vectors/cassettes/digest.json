@@ -15,7 +15,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=a.txt",
         "body": {
@@ -33,7 +33,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=a.txt",
         "body": {
@@ -45,7 +45,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=a.txt",
         "body": {
@@ -74,7 +74,7 @@
               {
                 "kind": "http",
                 "plugin": "github.repo-ops",
-                "operation": "call",
+                "operation": "settings-read",
                 "request": {
                   "method": "POST",
                   "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=a.txt",

@@ -1,0 +1,425 @@
+{
+  "description": "An argv is its plugin's operation by the first row that matches, leading options skipped; one no row matches is undeclared, and a secret's value is refused",
+  "cassette": {
+    "format": "integrations.cassette/1",
+    "scenario": "s",
+    "current": {
+      "recorded": {},
+      "volatile": {},
+      "calls": []
+    },
+    "baseline": null
+  },
+  "steps": [
+    {
+      "argv": [
+        "gh",
+        "api",
+        "-X",
+        "GET",
+        "repos/o/r"
+      ]
+    },
+    {
+      "argv": [
+        "gh",
+        "api",
+        "-X",
+        "PATCH",
+        "repos/o/r"
+      ]
+    },
+    {
+      "argv": [
+        "gh",
+        "secret",
+        "set",
+        "A"
+      ]
+    },
+    {
+      "argv": [
+        "gh",
+        "variable",
+        "set",
+        "A"
+      ]
+    },
+    {
+      "argv": [
+        "gh",
+        "api",
+        "graphql"
+      ]
+    },
+    {
+      "argv": [
+        "gh",
+        "api",
+        "-X",
+        "GET"
+      ]
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/x",
+        "-c",
+        "a=b",
+        "ls-files"
+      ]
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/x",
+        "ls-remote",
+        "origin"
+      ]
+    },
+    {
+      "argv": [
+        "git",
+        "push",
+        "origin",
+        "main"
+      ]
+    },
+    {
+      "argv": [
+        "git",
+        "remote"
+      ]
+    },
+    {
+      "argv": [
+        "git",
+        "remote",
+        "update"
+      ]
+    },
+    {
+      "argv": [
+        "cargo",
+        "metadata",
+        "--format-version",
+        "1",
+        "--no-deps"
+      ]
+    },
+    {
+      "argv": [
+        "cargo",
+        "metadata"
+      ]
+    },
+    {
+      "argv": [
+        "npm",
+        "update",
+        "--package-lock-only"
+      ]
+    },
+    {
+      "argv": [
+        "uv",
+        "pip",
+        "compile",
+        "a.in"
+      ]
+    },
+    {
+      "argv": [
+        "uv",
+        "pip",
+        "install",
+        "--offline",
+        "a"
+      ]
+    },
+    {
+      "argv": [
+        "pip",
+        "install",
+        "--no-index",
+        "a"
+      ]
+    },
+    {
+      "argv": [
+        "kubectl",
+        "-n",
+        "a",
+        "rollout",
+        "status",
+        "d"
+      ]
+    },
+    {
+      "argv": [
+        "k3s",
+        "kubectl",
+        "-n",
+        "a",
+        "apply",
+        "-f",
+        "-"
+      ]
+    },
+    {
+      "argv": [
+        "bws",
+        "secret",
+        "list",
+        "p",
+        "--output",
+        "json"
+      ]
+    },
+    {
+      "argv": [
+        "gcloud",
+        "iam",
+        "service-accounts",
+        "keys",
+        "list",
+        "--x"
+      ]
+    },
+    {
+      "argv": [
+        "dig",
+        "+short",
+        "a"
+      ]
+    },
+    {
+      "argv": [
+        "kustomize",
+        "build",
+        "https://a.example/b"
+      ]
+    },
+    {
+      "argv": [
+        "nothing",
+        "at",
+        "all"
+      ]
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "x",
+          "-H",
+          "t=ghs_realtoken12345"
+        ],
+        "env": {
+          "GH_TOKEN": "ghs_realtoken12345"
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "secret",
+          "set",
+          "A",
+          "--body=hunter2hunter2"
+        ],
+        "input": {
+          "text": "hunter2hunter2\n"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "operation": "github.repo-ops settings-read",
+        "local": false,
+        "repeatable": true,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "github.repo-ops settings-write",
+        "local": false,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "github.repo-ops secret-set",
+        "local": false,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": true
+      },
+      {
+        "operation": "github.repo-ops secret-set",
+        "local": false,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "raises": "UndeclaredProgram",
+        "mentions": [
+          "no plugin declares the program call: gh api graphql"
+        ]
+      },
+      {
+        "operation": "github.repo-ops settings-read",
+        "local": false,
+        "repeatable": true,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools git-local",
+        "local": true,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools git-ls-remote",
+        "local": false,
+        "repeatable": true,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools git-push",
+        "local": false,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools git-local",
+        "local": true,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools git-fetch",
+        "local": false,
+        "repeatable": true,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools cargo-local",
+        "local": true,
+        "repeatable": false,
+        "timeout": 1800,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools cargo-resolve",
+        "local": false,
+        "repeatable": false,
+        "timeout": 600,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools npm-resolve",
+        "local": false,
+        "repeatable": false,
+        "timeout": 600,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools uv-resolve",
+        "local": false,
+        "repeatable": false,
+        "timeout": 600,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools uv-local",
+        "local": true,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools pip-local",
+        "local": true,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "k8s.cluster wait",
+        "local": false,
+        "repeatable": false,
+        "timeout": 900,
+        "secret_input": false
+      },
+      {
+        "operation": "k8s.cluster write",
+        "local": false,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "bitwarden.secrets read",
+        "local": false,
+        "repeatable": true,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "google.cloud read",
+        "local": false,
+        "repeatable": true,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "operation": "dns.lookup lookup",
+        "local": false,
+        "repeatable": true,
+        "timeout": 20,
+        "secret_input": false
+      },
+      {
+        "operation": "local.tools kustomize-remote",
+        "local": false,
+        "repeatable": false,
+        "timeout": null,
+        "secret_input": false
+      },
+      {
+        "raises": "UndeclaredProgram",
+        "mentions": [
+          "nothing at all"
+        ]
+      },
+      {
+        "raises": "SecretInArgv",
+        "mentions": [
+          "argument 6 of gh is a secret's value"
+        ]
+      },
+      {
+        "raises": "SecretInArgv",
+        "mentions": [
+          "argument 4 of gh is a secret's value"
+        ]
+      }
+    ]
+  }
+}

@@ -13,7 +13,7 @@
     "operation": {"type": "string", "minLength": 1},
     "request_id": {"type": "string", "minLength": 1},
     "latency_ms": {"type": "integer", "minimum": 0},
-    "status": {"type": ["integer", "null"], "description": "The last HTTP status; null when nothing answered"},
+    "status": {"type": ["integer", "null"], "description": "The last HTTP status, or a program's exit (negative: the signal that ended it); null when nothing answered"},
     "outcome": {"enum": ["ok", "refused", "unavailable"]},
     "retries": {"type": "integer", "minimum": 0},
     "bytes_in": {"type": "integer", "minimum": 0},

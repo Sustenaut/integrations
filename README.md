@@ -17,6 +17,7 @@ each way we use it, because each has its own token scope, limits and class.
 | `operations` | Each with its `class` and `route` |
 | `setup` | The manual steps, in order |
 | `detect` | The signatures that show the plugin is used |
+| `program` | Optional: the program, or programs, it is called through ([programs](#programs)) |
 | `record` | Optional: how its calls are recorded and replayed ([the record block](#the-record-block)) |
 
 `class` is `H` (human-driven), `E` (event-driven), `S` (scheduled) or `M`
@@ -32,6 +33,9 @@ operation it has must be class `M`.
 A file whose name starts with `_` (`plugins/_github.json`) is not a plugin: it holds
 record rules that plugins share. The registry, the scan and the JS generator skip it.
 
+An operation may be `repeatable` (a program's run may be tried again) and `local` (it
+answers from the machine's own files), and name a `timeout` of its own.
+
 The registry names no consumer. Each repository says what it uses, in its own
 `integrations.json`, so a private repository's details stay in that repository.
 
@@ -39,6 +43,7 @@ The registry names no consumer. Each repository says what it uses, in its own
 
 ```json
 {
+  "version": 2,
   "uses": [
     { "plugin": "linear.sync", "paths": ["tools/linear_*.py", "planning/"] }
   ],
@@ -54,12 +59,28 @@ The registry names no consumer. Each repository says what it uses, in its own
   ],
   "exclude": [
     { "path": "tests/fixtures/**", "reason": "Recorded responses" }
+  ],
+  "outside_caller": [
+    { "path": "src/tool.py", "program": "gh", "until": "2026-12-31", "reason": "Not moved onto Caller.run yet" }
   ]
 }
 ```
 
 In `paths`, `**` crosses directories, `*` and `?` do not, and a trailing `/`
 means everything under that directory.
+
+A use may name the plugin's `operations` it uses, and `"route": "shim"` when its program is
+run by code with no `Caller` (a Rust binary) and only ever reaches a recording through
+[`integrations-shim`](#integrations-shim).
+
+**Versions.** A file that names no `version` is version 1. Every reader takes a file through
+`consumer.upgrade`, one step a version (`TRANSFORMS`), so a scan reads a file written for
+any earlier version; `outside_caller` and `route` are version 2's. `integrations migrate`
+writes the working directory's file at the newest version, which a repository's nightly runs when it
+moves the scan's pin (`--check` only says whether it would). The step from 1 to 2 replaces
+`github.repo-ops`' operation `call`, where a use names it, with the five it became. With
+`--except-until 2026-12-31` it also adds an `outside_caller` exception for each program the
+repository still runs its own way.
 
 ## Required or advisory
 
@@ -98,6 +119,14 @@ It fails, exit code 1, listing `file:line` for each:
   a URL in code on a host no plugin names, a workflow secret no plugin names, or
   a Terraform provider no plugin names. Register it, or list it in
   `integrations.json` with a reason.
+
+- **outside Caller.run:** a program some plugin declares is run by `subprocess` (or `os`,
+  `asyncio`), `child_process` or `Command::new`, not through [`Caller.run`](#programs). It
+  passes where a use says `"route": "shim"`; where `outside_caller` excepts that program in
+  that file (one file, not a pattern) until a day not yet past, which is 2026-12-31 at the latest; and in the named
+  exceptions (`program-exceptions.json`): integrations' own transports, pubtest's stand-ins
+  and its record-branch. A suite's own files (`tests/`, `*.steps.*`) are not looked at, and
+  neither is an argv the call doesn't write out. An exception that covers nothing is stale.
 
 Exit code 2 means it could not compare: no `integrations.json`, or a bad one.
 
@@ -269,6 +298,91 @@ pubint[github-app]==0.20.0
 
 Each release also carries the same wheel, `pubint-X.Y.Z-py3-none-any.whl`, for pins by URL.
 
+### Programs
+
+A command-line program is an integration like an HTTP provider: code runs it through the
+`Caller`, so the run is recorded, tried again by policy, seen by the scan, and recorded and
+replayed in the same cassettes.
+
+```python
+result = caller.run("github.repo-ops", "settings-read", ["gh", "api", "-X", "GET", f"repos/{repo}/rulesets"])
+result.exit, result.stdout, result.stderr   # bytes; .text(), .error_text() and .json() read them
+```
+
+```js
+const result = await caller.run("github.repo-ops", "settings-read", ["gh", "api", "-X", "GET", `repos/${repo}/rulesets`]);
+```
+
+`run(plugin, operation, argv, *, input=None, env=None, cwd=None, secret_input=False,
+refused=None)` (in JS the options are one object, `secretInput` among them) writes one call
+record, whose `status` is the exit: `ok` on 0, `refused` on any other, which comes back for
+the client to read, and `unavailable` when it is not installed or did not finish in time,
+which raises `Unavailable`. It is tried again only when the operation is `repeatable`, and
+only when it ran out of time or its exit is one the plugin names as transient. No shell is
+used, argv[0] is looked up on PATH in one place (`Programs`), and the environment is the
+process's own with `env` over it. An argument that is a secret's value raises
+`SecretInArgv`, and runs nothing: the value of a variable any plugin's `record.secret.env`
+names (so `gh secret set X --body "$BWS_ACCESS_TOKEN"` is refused), of a secret input, or,
+recording, a secret the recorder has seen, in this process or another of the scenario's.
+
+A plugin's `program` says which argv is which operation:
+
+| Field | Meaning |
+|---|---|
+| `name` | The program. It is one plugin's |
+| `options` | Patterns of leading options, skipped before an operation is looked for |
+| `operations` | Rows, the first that matches deciding: `argv` (a pattern, or several), `operation`, and maybe `timeout` (in place of the operation's) and `secret_input` |
+| `transient` | The failures another try may not meet: `exits`, and a pattern for `stderr` |
+| `unreachable` | What it answers when its provider can't be reached (`exit`, `stdout`, `stderr`), for [faults](#record-and-replay) |
+
+A pattern is matched an argument at a time: `*` is any text in one, `(a|b)` either, `**` any
+arguments, and so is a last `*`. An argv no row matches, or that is another operation than
+the one named, raises `UndeclaredProgram` and runs nothing. `gh` is `github.repo-ops`',
+`bws` `bitwarden.secrets`', `gcloud` `google.cloud`'s, `kubectl`, `k3s` and `ssh`
+`k8s.cluster`'s, `dig` `dns.lookup`'s, and `git`, `cargo`, `npm`, `pip`, `uv` and `kustomize`
+`local.tools`'. The last three plugins are found in code by their id (`"local.tools"`), not
+by a command's name, so a shell line of `git` is no use to declare.
+
+A row's `also` names other operations a caller may say such an argv is; a shim takes the
+row's own.
+
+`integrations.clients.gh` is gh's, every value on standard input, gh set to print the same
+wherever it runs. `gh_api(caller, method, path, body=None, *, operation=None)` is
+settings-read for a GET, else settings-write, or the operation a caller says a GET is
+(`release-read` for a release, `repo-read` for a repository's contents); any other is
+refused. `gh_set(caller, kind, name, repo, value, env=None, *, org=None, store=True)` sets a
+secret or variable in a repository, its environment, or (`repo` None) an organization; with
+`store=False` gh sets nothing, and the secret comes back sealed (`--no-store`).
+
+**Local operations** (`git ls-files`, `cargo metadata --no-deps`) answer from the scenario's
+own files. They go through `Caller.run` like any other, and faults apply to them, but no
+cassette holds them: a replay runs them for real with the network shut
+(`CARGO_NET_OFFLINE`, `npm_config_offline`, `UV_OFFLINE`, `PIP_NO_INDEX`, the proxy variables
+at an address nothing listens on, git allowed local paths only), so one that does reach out
+fails. What resolves against a registry or a remote (`npm update --package-lock-only`,
+`uv pip compile`, `git ls-remote`) is recorded.
+
+#### integrations-shim
+
+For a program our code runs without a `Caller` (a Rust binary, a Makefile), a harness links
+`integrations-shim` (a console script, and an npm bin) under each program's name in a
+directory first on PATH. It finds its operation by its name and arguments and calls
+`current_transport()`: replaying, the cassette answers; recording, the real program runs,
+found on PATH without the shims. An undeclared argv fails (exit 70), as does a shim in live
+mode: production has none. A caller never runs a shim: `Programs` leaves a shim's directory
+out of PATH, for what it runs too.
+
+Each shim is a process of its own, so a harness sets `INTEGRATIONS_SHARED` to a directory
+it makes for the scenario: its processes, in either language, share there which recorded
+calls are answered, the values bound, how often a fault was met and, recording, the calls and
+placeholders so far. A secret is in it only as its length and a salted hash, with which the
+leak check finds it in what a later process would write. The salt lies beside the hashes, so
+the directory is as private as the secrets: a harness makes one for each scenario, a
+temporary directory only its user can read (mode 700), removes it when the scenario closes,
+and never shares it between scenarios that run in parallel. pubtest does so from 0.5.0. A shim adds what it replayed to
+`INTEGRATIONS_CASSETTE_REPORT` (`write_report()`); `child_reports()` reads them, and
+`Cassette.close(reports, cassette)` merges them before it looks for calls never made.
+
 ### Record and replay
 
 `integrations.transports` (and `clients/js/transports.js`, exported as
@@ -277,7 +391,8 @@ Each release also carries the same wheel, `pubint-X.Y.Z-py3-none-any.whl`, for p
 - `Cassette(path, plugins=registry)` answers from a recording. A request finds its recorded
   call by plugin, operation, method, URL (scheme and host included, the query sorted) and
   body (by the plugin's `match`), all normalised by the plugin's record rules, and is
-  answered by the first such call not answered yet. A call it has no recording of raises
+  answered by the first such call not answered yet; a program call by plugin, operation, argv,
+  input and the variables of `record.env`, and `run()` answers it. A call it has no recording of raises
   `NoSnapshot`, whose message names the scenario, the call, the nearest recorded call and
   how they differ, and ends `record it: pubtest record "<scenario>"`. `unused()` lists the
   recorded calls never made, and `close()` raises `UnusedCalls` for them (only a warning in
@@ -296,6 +411,11 @@ Each release also carries the same wheel, `pubint-X.Y.Z-py3-none-any.whl`, for p
   no parser reads) or `then-recorded` (passes through). The first rule that matches a call
   and whose `nth` it is decides. A rule's PLUGIN is also every plugin under it, before a
   dot: `github` is every `github.*` plugin.
+  A program call meets the rules without METHOD PATH: `no-answer` is its program's
+  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output.
+  A rule of one program says `"program": "gh"`, and maybe `"argv": "api -X PUT *"`, and may
+  have the effects `not-installed`, `timeout` and `exit N` (with the rule's `stdout` and
+  `stderr`).
 - `use(transport)` installs a transport for the code it wraps: a context manager in Python
   (per context, a `ContextVar`), a function returning `restore()` in JS. Only test harnesses
   call it.
@@ -330,7 +450,7 @@ the one `INTEGRATIONS_MODE` picks:
 
 | `INTEGRATIONS_MODE` | Transport |
 |---|---|
-| `live`, or unset | `Network()`; `globalThis.fetch` in JS |
+| `live`, or unset | `Network()`, which runs programs too; `globalThis.fetch` and `runProgram` in JS |
 | `replay` | `Cassette(INTEGRATIONS_CASSETTE)` |
 | `record` | `Recorder(Network(), INTEGRATIONS_CASSETTE)`, saved when the process exits |
 
@@ -371,6 +491,22 @@ One file per scenario, `integrations.cassette/1`:
 A body is `{"json": ...}`, `{"text": ...}`, `{"base64": ...}` or null; a request body over
 64 KiB is `{"sha256": ..., "length": N}` and matched by that, while an answer's body is
 always kept. An answer that never came is `{"status": null, "error": "no answer: ..."}`.
+
+A program call sits in the same list, in order with the others:
+
+```json
+{"kind": "program", "plugin": "github.repo-ops", "operation": "settings-read",
+ "request": {"argv": ["gh", "api", "-X", "GET", "repos/o/r/rulesets"], "input": null,
+             "env": {"GH_REPO": "o/r", "GH_TOKEN": "present", "GITHUB_TOKEN": "absent"}},
+ "result": {"exit": 0, "stdout": {"json": [{"id": "⟦integrations:id:1⟧", "name": "main"}]}, "stderr": {"text": ""}},
+ "elapsed_ms": 640}
+```
+
+Its names and record rules apply to argv, input and output alike. `env` holds the variables
+of `record.env`, which are matched, and those of `record.secret.env` as `present` or
+`absent`, which are not. A secret input is `{"text": "⟦integrations:secret⟧"}`, and matches
+whatever is sent in its place. A run that was stopped is `{"exit": null, "error": "timeout"}`
+or `"not installed"`. The directory it ran in is not recorded.
 
 **Placeholders.** Each cassette has one map from real values to placeholders, applied to
 requests and answers alike: a volatile value (by JSON path, header, or a kind's regex) is
@@ -414,7 +550,8 @@ A plugin's optional `record` says how its calls are recorded:
 | `extends` | A shared file, `"_github"` for `plugins/_github.json`, whose rules these are merged over: lists joined, objects merged, the rest replaced. Only the record block extends |
 | `keep_headers` | The headers kept, of requests and answers; every other is dropped |
 | `volatile` | `headers`, `json` (JSONPath-lite: `$.a.b`, `$..key`, `$.a[*].b`, `$.a.*`) and `values` (a regex per kind, for a value anywhere) |
-| `secret` | `headers` dropped, `json` paths and `query` parameters replaced |
+| `secret` | `headers` dropped, `json` paths and `query` parameters replaced, `env` variables written as present or absent |
+| `env` | The variables a program call's recording keeps, and is matched by |
 | `match` | `url` (`scheme+host+path+sorted-query`), `body` (`json`, compared as parsed JSON after normalising, or `text`, exact) and `graphql` (`query-name+variables`: the operation's name and its variables) |
 | `customers` | The set of test customers recordings are made with, such as `github.test` |
 

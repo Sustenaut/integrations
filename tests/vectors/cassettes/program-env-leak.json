@@ -1,0 +1,51 @@
+{
+  "description": "A secret variable's value that shows up in an answer stops the save",
+  "scenario": "vectors: program env leak",
+  "record": [
+    {
+      "exit": 0,
+      "stdout": {
+        "text": "using ghs_realtoken12345"
+      },
+      "stderr": {
+        "text": ""
+      }
+    }
+  ],
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "repo",
+          "view"
+        ],
+        "env": {
+          "GH_TOKEN": "ghs_realtoken12345"
+        }
+      }
+    },
+    {
+      "save": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "using ghs_realtoken12345"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "raises": "SecretInRecording",
+        "mentions": [
+          "a secret seen at calls.0.request.env.GH_TOKEN"
+        ]
+      }
+    ]
+  }
+}

@@ -11,7 +11,8 @@
 //
 // And transports.js: src/transports.js after each plugin's record block (plugins/*.json,
 // the shared _name.json files among them), which registry.record reads, so both languages
-// record and replay by the same rules.
+// record and replay by the same rules, and each plugin's programs, as registry.programs has
+// them.
 //
 //   npm run generate
 import { build } from "esbuild";
@@ -124,11 +125,23 @@ const classes = JSON.parse(await readFile(`${REGISTRY}/classes.json`, "utf8"));
 const policies = Object.fromEntries(Object.entries(classes).map(([id, c]) => [id, { timeout: c.timeout, tries: c.tries }]));
 const operations = {};
 const recordRules = {};
+const programs = {};
 for (const file of (await readdir(`${REGISTRY}/plugins`)).filter((f) => f.endsWith(".json")).sort()) {
   const plugin = JSON.parse(await readFile(`${REGISTRY}/plugins/${file}`, "utf8"));
   // A file named _name.json is not a plugin: it holds record rules plugins extend.
   if (plugin.record) recordRules[file.slice(0, -".json".length)] = plugin.record;
   if (file.startsWith("_")) continue;
+  for (const { operations: rows, ...program } of [plugin.program ?? []].flat()) {
+    if (programs[program.name]) throw new Error(`${program.name} is ${programs[program.name].plugin}'s and ${plugin.id}'s program`);
+    const operation = (name) => plugin.operations.find((o) => o.name === name);
+    const resolved = ({ also, ...row }, name) => {
+      const { repeatable = false, local = false, timeout = null } = operation(name);
+      return { timeout, ...row, operation: name, argv: [row.argv].flat(), repeatable, local };
+    };
+    programs[program.name] = { plugin: plugin.id, ...program, operations: rows.map((row) => ({
+      ...resolved(row, row.operation), ...(row.also ? { also: row.also.map((name) => resolved(row, name)) } : {}),
+    })) };
+  }
   operations[plugin.id] = Object.fromEntries(plugin.operations.map(({ name, ...o }) => [name, o]));
 }
 // One entry a line, so a change to the registry is a one-line change here.
@@ -154,6 +167,10 @@ await writeFile("transports.js", [
   "// Each record block in the registry, by file: a plugin's, or a shared _name.json's that",
   "// plugins extend. record(pluginId) merges them as registry.record does.",
   `export const RECORD = Object.freeze(${table(recordRules)});`,
+  "",
+  "// Each program a plugin declares, by name, its rows with their operation's repeatable,",
+  "// local and timeout: registry.programs.",
+  `export const PROGRAMS = Object.freeze(${table(programs)});`,
   "",
   await readFile("src/transports.js", "utf8"),
 ].join("\n"));

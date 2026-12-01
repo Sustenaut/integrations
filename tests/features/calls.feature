@@ -216,8 +216,8 @@ Feature: The wrapper every client call goes through, and the first clients
   Scenario: A call never runs past its timeout times its tries
     Given a caller for "a-repo" in the app "web"
     And a provider that never answers, each try taking all the time it is given
-    When the caller calls "github.repo-ops" "call" with "GET https://api.example/x"
-    Then it is refused, saying "github.repo-ops call: no answer: timed out"
+    When the caller calls "github.repo-ops" "settings-read" with "GET https://api.example/x"
+    Then it is refused, saying "github.repo-ops settings-read: no answer: timed out"
     And the tries were given "[60, 60, 60, 53]" seconds
     And "240" seconds passed
 

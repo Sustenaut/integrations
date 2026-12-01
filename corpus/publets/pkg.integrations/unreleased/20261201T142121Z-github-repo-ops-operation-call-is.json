@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "github.repo-ops' operation call is replaced by settings-read, settings-write, secret-set, release-read and repo-read: code that names call fails as an unregistered operation. Plugins gain program, record.env and record.secret.env, and operations repeatable and local; bitwarden.secrets and google.cloud gain program blocks"
+}

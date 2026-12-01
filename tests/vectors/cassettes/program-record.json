@@ -1,0 +1,552 @@
+{
+  "description": "A program call is recorded by its plugin's rules: argv, input and output named and normalised, variables in the key, a secret only as present, and replays in order with HTTP calls",
+  "scenario": "vectors: program record",
+  "names": {
+    "SustenautTest/rec-x-1": "o/r",
+    "rec-x-1": "r",
+    "SustenautTest": "o"
+  },
+  "absent": [
+    "SustenautTest",
+    "rec-x-1",
+    "ghs_realtoken12345",
+    "81234567",
+    "2026-12-01T10"
+  ],
+  "record": [
+    {
+      "exit": 0,
+      "stdout": {
+        "json": [
+          {
+            "id": 81234567,
+            "name": "main",
+            "created_at": "2026-12-01T10:00:00Z"
+          }
+        ]
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 640
+    },
+    {
+      "status": 200,
+      "body": {
+        "json": {
+          "full_name": "SustenautTest/rec-x-1"
+        }
+      },
+      "elapsed_ms": 40
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "json": {
+          "id": 81234567,
+          "name": "new"
+        }
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 20
+    },
+    {
+      "exit": 1,
+      "stdout": {
+        "text": ""
+      },
+      "stderr": {
+        "text": "gh: Not Found (HTTP 404) at SustenautTest/rec-x-1"
+      }
+    },
+    {
+      "exit": null,
+      "error": "timeout"
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "base64": "/wD+"
+      },
+      "stderr": {
+        "text": ""
+      }
+    }
+  ],
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/SustenautTest/rec-x-1/rulesets"
+        ],
+        "env": {
+          "GH_TOKEN": "ghs_realtoken12345",
+          "GH_REPO": "SustenautTest/rec-x-1"
+        }
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/SustenautTest/rec-x-1"
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "/usr/bin/gh",
+          "api",
+          "-X",
+          "PUT",
+          "repos/SustenautTest/rec-x-1/rulesets/81234567",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "name": "new",
+            "id": 81234567
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "release",
+          "view",
+          "v1",
+          "--repo",
+          "SustenautTest/rec-x-1"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "pr",
+          "view",
+          "7"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "repo",
+          "view"
+        ]
+      }
+    },
+    {
+      "save": true
+    },
+    {
+      "replay": true
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/o/r/rulesets"
+        ],
+        "env": {
+          "GH_REPO": "o/r"
+        }
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "settings-read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r"
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "repos/o/r/rulesets/{{8.stdout.json.0.id}}",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "id": "{{8.stdout.json.0.id}}",
+            "name": "new"
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "release",
+          "view",
+          "v1",
+          "--repo",
+          "o/r"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "pr",
+          "view",
+          "7"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "repo",
+          "view"
+        ]
+      }
+    },
+    {
+      "close": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "exit": 0,
+        "stdout": {
+          "json": [
+            {
+              "id": 81234567,
+              "name": "main",
+              "created_at": "2026-12-01T10:00:00Z"
+            }
+          ]
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "full_name": "SustenautTest/rec-x-1"
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "json": {
+            "id": 81234567,
+            "name": "new"
+          }
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "gh: Not Found (HTTP 404) at SustenautTest/rec-x-1"
+        }
+      },
+      {
+        "error": "timeout"
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "base64": "/wD+"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: program record",
+          "current": {
+            "volatile": {
+              "⟦integrations:id:1⟧": {
+                "kind": "id",
+                "first": "calls.0.result.stdout.0.id"
+              },
+              "⟦integrations:date:1⟧": {
+                "kind": "date",
+                "first": "calls.0.result.stdout.0.created_at"
+              }
+            },
+            "calls": [
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "api",
+                    "-X",
+                    "GET",
+                    "repos/o/r/rulesets"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_REPO": "o/r",
+                    "GH_TOKEN": "present",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "json": [
+                      {
+                        "id": "⟦integrations:id:1⟧",
+                        "name": "main",
+                        "created_at": "⟦integrations:date:1⟧"
+                      }
+                    ]
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 640
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "settings-read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "full_name": "o/r"
+                    }
+                  }
+                },
+                "elapsed_ms": 40
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "settings-write",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "api",
+                    "-X",
+                    "PUT",
+                    "repos/o/r/rulesets/⟦integrations:id:1⟧",
+                    "--input",
+                    "-"
+                  ],
+                  "input": {
+                    "json": {
+                      "name": "new",
+                      "id": "⟦integrations:id:1⟧"
+                    }
+                  },
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "json": {
+                      "id": "⟦integrations:id:1⟧",
+                      "name": "new"
+                    }
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 20
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "release-read",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "release",
+                    "view",
+                    "v1",
+                    "--repo",
+                    "o/r"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 1,
+                  "stdout": {
+                    "text": ""
+                  },
+                  "stderr": {
+                    "text": "gh: Not Found (HTTP 404) at o/r"
+                  }
+                },
+                "elapsed_ms": 0
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "repo-read",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "pr",
+                    "view",
+                    "7"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": null,
+                  "error": "timeout"
+                },
+                "elapsed_ms": 0
+              },
+              {
+                "kind": "program",
+                "plugin": "github.repo-ops",
+                "operation": "repo-read",
+                "request": {
+                  "argv": [
+                    "gh",
+                    "repo",
+                    "view"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "base64": "/wD+"
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 0
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      },
+      {
+        "replayed": true
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "json": [
+            {
+              "id": 7000001319,
+              "name": "main",
+              "created_at": "2000-01-02T02:37:06Z"
+            }
+          ]
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "full_name": "o/r"
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "json": {
+            "id": 7000001319,
+            "name": "new"
+          }
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "gh: Not Found (HTTP 404) at o/r"
+        }
+      },
+      {
+        "error": "timeout"
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "base64": "/wD+"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "closed": true
+      }
+    ]
+  }
+}

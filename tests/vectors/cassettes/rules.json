@@ -43,7 +43,7 @@
             ],
             "values": {
               "sha": "\\b[0-9a-f]{40}\\b",
-          "raw-token": "(?<=[?&]token=)[A-Za-z0-9._~%-]{8,}"
+              "raw-token": "(?<=[?&]token=)[A-Za-z0-9._~%-]{8,}"
             }
           },
           "secret": {
@@ -60,14 +60,16 @@
             ],
             "query": [
               "access_token"
-            ]
+            ],
+            "env": []
           },
           "match": {
             "url": "scheme+host+path+sorted-query",
             "body": "json",
             "graphql": "query-name+variables"
           },
-          "customers": "github.test"
+          "customers": "github.test",
+          "env": []
         }
       },
       {
@@ -86,14 +88,16 @@
               "Set-Cookie"
             ],
             "json": [],
-            "query": []
+            "query": [],
+            "env": []
           },
           "match": {
             "url": "scheme+host+path+sorted-query",
             "body": "json",
             "graphql": null
           },
-          "customers": null
+          "customers": null,
+          "env": []
         }
       }
     ]

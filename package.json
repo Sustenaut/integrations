@@ -12,6 +12,9 @@
     "./transports.js": "./clients/js/transports.js",
     "./testing/github.js": "./clients/js/testing-github.js"
   },
+  "bin": {
+    "integrations-shim": "clients/js/integrations-shim.js"
+  },
   "files": [
     "clients/js/*.js"
   ],

@@ -1,0 +1,5 @@
+[
+  {"name": "integrations' own transports", "package": "pubint", "paths": ["src/integrations/calls.py", "src/integrations/transports.py", "src/integrations/shim.py", "clients/js/src/transports.js", "clients/js/transports.js", "clients/js/integrations-shim.js"]},
+  {"name": "pubtest's stand-ins", "package": "pubtestrules", "paths": ["src/pubtest/steps/standins.py", "src/pubtest/steps/programs.py", "js/steps.js"]},
+  {"name": "pubtest record-branch", "package": "pubtestrules", "paths": ["src/pubtest/record_branch.py"]}
+]

@@ -1,0 +1,290 @@
+{
+  "id": "local.tools",
+  "provider": "Local tools",
+  "use": "Programs that answer from the machine's own files (git, cargo, npm, pip, uv, kustomize), and the calls each makes to a remote or a registry",
+  "operations": [
+    {
+      "name": "git-local",
+      "class": "E",
+      "route": "reported",
+      "local": true
+    },
+    {
+      "name": "git-ls-remote",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
+      "name": "git-push",
+      "class": "E",
+      "route": "reported"
+    },
+    {
+      "name": "git-fetch",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
+      "name": "cargo-local",
+      "class": "E",
+      "route": "reported",
+      "timeout": 1800,
+      "local": true
+    },
+    {
+      "name": "cargo-resolve",
+      "class": "E",
+      "route": "reported",
+      "timeout": 600
+    },
+    {
+      "name": "npm-local",
+      "class": "E",
+      "route": "reported",
+      "timeout": 1800,
+      "local": true
+    },
+    {
+      "name": "npm-resolve",
+      "class": "E",
+      "route": "reported",
+      "timeout": 600
+    },
+    {
+      "name": "pip-local",
+      "class": "E",
+      "route": "reported",
+      "local": true
+    },
+    {
+      "name": "pip-resolve",
+      "class": "E",
+      "route": "reported",
+      "timeout": 600
+    },
+    {
+      "name": "uv-local",
+      "class": "E",
+      "route": "reported",
+      "local": true
+    },
+    {
+      "name": "uv-resolve",
+      "class": "E",
+      "route": "reported",
+      "timeout": 600
+    },
+    {
+      "name": "kustomize-local",
+      "class": "E",
+      "route": "reported",
+      "local": true
+    },
+    {
+      "name": "kustomize-remote",
+      "class": "E",
+      "route": "reported"
+    }
+  ],
+  "setup": [
+    "Install the tool"
+  ],
+  "detect": {
+    "patterns": [
+      "[\\\"']local\\.tools[\\\"']"
+    ]
+  },
+  "program": [
+    {
+      "name": "git",
+      "options": [
+        "-C *",
+        "-c *",
+        "--no-pager",
+        "--git-dir=*",
+        "--work-tree=*"
+      ],
+      "operations": [
+        {
+          "argv": "ls-remote *",
+          "operation": "git-ls-remote"
+        },
+        {
+          "argv": "push *",
+          "operation": "git-push"
+        },
+        {
+          "argv": [
+            "(fetch|pull|clone) *",
+            "submodule update *",
+            "remote (update|show) *"
+          ],
+          "operation": "git-fetch"
+        },
+        {
+          "argv": [
+            "(--version|add|apply|archive|blame|branch|cat-file|check-ignore|checkout|cherry-pick|clean|commit|config|describe|diff|diff-tree|for-each-ref|grep|hash-object|init|log|ls-files|ls-tree|merge|merge-base|mv|name-rev|read-tree|rebase|reset|restore|rev-list|rev-parse|rm|show|show-ref|stash|status|switch|symbolic-ref|tag|update-index|update-ref|worktree|write-tree) *",
+            "remote",
+            "remote (-v|add|get-url|remove|rename|set-url) *"
+          ],
+          "operation": "git-local"
+        }
+      ],
+      "transient": {
+        "stderr": "Could not resolve host|Connection reset|early EOF|HTTP 5\\d\\d|returned error: 5\\d\\d"
+      },
+      "unreachable": {
+        "exit": 128,
+        "stderr": "fatal: unable to access the remote: Could not resolve host"
+      }
+    },
+    {
+      "name": "cargo",
+      "options": [
+        "+*"
+      ],
+      "operations": [
+        {
+          "argv": [
+            "(update|search|fetch|add|install|publish|vet|deny|audit|generate-lockfile|info) *"
+          ],
+          "operation": "cargo-resolve"
+        },
+        {
+          "argv": [
+            "metadata ** (--locked|--frozen|--offline|--no-deps) *",
+            "(--version|bench|build|check|clean|clippy|doc|fmt|locate-project|package|pkgid|run|semver-checks|test|tree|verify-project) *"
+          ],
+          "operation": "cargo-local"
+        },
+        {
+          "argv": "metadata *",
+          "operation": "cargo-resolve"
+        }
+      ],
+      "transient": {
+        "stderr": "ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"
+      },
+      "unreachable": {
+        "exit": 101,
+        "stderr": "error: failed to get the registry index: Could not resolve host"
+      }
+    },
+    {
+      "name": "npm",
+      "options": [
+        "--prefix *",
+        "--silent"
+      ],
+      "operations": [
+        {
+          "argv": "(--version|config|explain|ls|pack|pkg|prefix|root|run|run-script|start|test|version) *",
+          "operation": "npm-local"
+        },
+        {
+          "argv": "(audit|ci|exec|install|outdated|publish|search|update|view) *",
+          "operation": "npm-resolve"
+        }
+      ],
+      "transient": {
+        "stderr": "ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"
+      },
+      "unreachable": {
+        "exit": 1,
+        "stderr": "npm error code ENOTFOUND"
+      }
+    },
+    {
+      "name": "pip",
+      "options": [
+        "--quiet",
+        "-q"
+      ],
+      "operations": [
+        {
+          "argv": [
+            "(--version|cache|check|config|debug|freeze|hash|inspect|list|show|uninstall) *",
+            "(install|download|wheel) ** --no-index *"
+          ],
+          "operation": "pip-local"
+        },
+        {
+          "argv": "(download|index|install|wheel) *",
+          "operation": "pip-resolve"
+        }
+      ],
+      "transient": {
+        "stderr": "ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"
+      },
+      "unreachable": {
+        "exit": 1,
+        "stderr": "ERROR: Could not find a version that satisfies the requirement"
+      }
+    },
+    {
+      "name": "uv",
+      "options": [
+        "--quiet",
+        "-q",
+        "--directory *",
+        "--project *"
+      ],
+      "operations": [
+        {
+          "argv": [
+            "** (--offline|--no-index) *",
+            "(--version|venv|version|cache|export) *",
+            "pip (check|freeze|list|show|tree|uninstall) *"
+          ],
+          "operation": "uv-local"
+        },
+        {
+          "argv": [
+            "pip (compile|install|sync) *",
+            "(add|build|lock|publish|remove|run|sync|tool|tree) *"
+          ],
+          "operation": "uv-resolve"
+        }
+      ],
+      "transient": {
+        "stderr": "ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"
+      },
+      "unreachable": {
+        "exit": 2,
+        "stderr": "error: Failed to fetch: no route to the index"
+      }
+    },
+    {
+      "name": "kustomize",
+      "operations": [
+        {
+          "argv": "** (http://*|https://*|git@*|github.com/*) *",
+          "operation": "kustomize-remote"
+        },
+        {
+          "argv": "(build|cfg|create|edit|version) *",
+          "operation": "kustomize-local"
+        }
+      ]
+    }
+  ],
+  "record": {
+    "volatile": {
+      "values": {
+        "sha": "\\b[0-9a-f]{40}\\b"
+      }
+    },
+    "secret": {
+      "env": [
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "CARGO_REGISTRY_TOKEN",
+        "NODE_AUTH_TOKEN",
+        "NPM_TOKEN",
+        "UV_PUBLISH_TOKEN"
+      ]
+    }
+  }
+}

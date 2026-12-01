@@ -44,7 +44,7 @@
 // ./with-secrets exports from Bitwarden. The client id (Iv, then letters, digits and .) is
 // the JWT's issuer, which GitHub takes in place of the app's id.
 
-import { Caller } from "./caller.js";
+import { Caller, Unavailable } from "./caller.js";
 import { LIVE, MARKER, MODE, NAMES, label, namesFrom } from "./transports.js";
 
 export const CUSTOMER = "github.test";
@@ -230,18 +230,20 @@ function ownerAndName(name) {
 
 // The repository under test's name: its origin's, else its checkout's directory's.
 export async function consumerName(root) {
-  const { execFileSync } = await import("node:child_process");
   const path = await import("node:path");
-  const git = (...args) => {
+  const caller = new Caller("integrations", "testing", { run: LIVE.run });
+  const git = async (...args) => {
     try {
-      return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    } catch {
-      return "";
+      const done = await caller.run("local.tools", "git-local", ["git", "-C", root, ...args]);
+      return done.ok ? done.text().trim() : "";
+    } catch (err) {
+      if (err instanceof Unavailable) return "";
+      throw err;
     }
   };
-  const origin = git("remote", "get-url", "origin");
+  const origin = await git("remote", "get-url", "origin");
   if (origin) return origin.replace(/\/+$/, "").split("/").pop().split(":").pop().replace(/\.git$/, "");
-  const top = git("rev-parse", "--show-toplevel");
+  const top = await git("rev-parse", "--show-toplevel");
   return path.basename(top || root);
 }
 

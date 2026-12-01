@@ -34,6 +34,9 @@ what is in it; `test_vectors.py` reads it with `integrations.avrofile`. Rewrite 
   result N), `save` and `promote` (the file, less `recorded`, and which of `absent`'s texts
   leaked into it), `replay` (a Cassette of what was saved), `unused`, `close`, or `rules`
   (a plugin's record rules).
+- A program's step is `{"run": {...}}` (argv, input as a body, env, secret_input, timeout), or
+  `{"argv": [...]}`, which only says the operation it is; a recorded program's answer is its
+  `exit`, `stdout` and `stderr`, or its `error`. `close` may be given its programs' `reports`.
 - `expect.results` has one entry a step: an answer (`status`, `headers` in lower case and
   the body) or `{"error": ...}`; a refusal is its class and which of the expected
   `mentions` its message holds.
