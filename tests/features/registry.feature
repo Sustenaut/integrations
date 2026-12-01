@@ -26,16 +26,16 @@ Feature: The registry and the consumer format, held to their JSON schemas
       """
     And a file "plugins/x.y.json" holding:
       """
-      {"record": {"extends": "_base", "keep_headers": ["Link", "ETag"], "secret": {"json": ["$.token"]}, "customers": "x.test"}}
+      {"record": {"extends": "_base", "keep_headers": ["Link", "ETag"], "secret": {"json": ["$.token"], "env": ["TOKEN"]}, "customers": "x.test", "env": ["REPO"]}}
       """
     When I read the record rules of "x.y" from the plugins in "plugins"
     Then the result is:
       """
       {"keep_headers": ["ETag", "Link"],
        "volatile": {"headers": [], "json": [], "values": {}},
-       "secret": {"headers": ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"], "json": ["$.token"], "query": ["key"]},
+       "secret": {"headers": ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"], "json": ["$.token"], "query": ["key"], "env": ["TOKEN"]},
        "match": {"url": "scheme+host+path+sorted-query", "body": "text", "graphql": null},
-       "customers": "x.test"}
+       "customers": "x.test", "env": ["REPO"]}
       """
 
   Scenario: A record block extending nothing there is refused

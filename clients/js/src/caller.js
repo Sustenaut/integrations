@@ -16,11 +16,14 @@
 //   const answer = await caller.call("github.repo-ops", "check-push",
 //     { method: "GET", url: `https://api.github.com/repos/${repo}`, headers });
 //
+// caller.run(plugin, operation, argv) runs a program a plugin declares, in Node, with the
+// same policy, record and transport.
+//
 // A Caller given no fetch calls through currentTransport() (transports.js): globalThis.fetch,
 // unless a test harness says otherwise. caller.fetch(plugin, operation) is a fetch for code
 // that takes one, each of its requests a call.
 
-import { checkMode, currentClock, currentTransport, NoSnapshot, readRequest } from "./transports.js";
+import { checkMode, currentClock, currentTransport, NoSnapshot, programRequest, readRequest, transient, UndeclaredProgram } from "./transports.js";
 
 const IDEMPOTENT = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
@@ -91,7 +94,8 @@ export function readModes(data) {
 }
 
 export class Caller {
-  // fetch is the only thing that reaches the network: the one given, else the current
+  // fetch is the only thing that reaches the network, and run(request, timeout) the only
+  // thing that runs a program: the one given, else the current
   // transport's, looked up at each call, so a harness's use() reaches a caller made before
   // it. clock() is in milliseconds, sleep() takes seconds, as calls.py's do; random() is
   // the jitter's, from 0 to 1. Each defaults to the current one (currentClock(): the
@@ -101,8 +105,8 @@ export class Caller {
   #sleep;
   #random;
 
-  constructor(repo, app = "", { sink = new NullSink(), fetch = null, modes = {}, clock = null, sleep = null, newId = () => crypto.randomUUID().replaceAll("-", ""), random = null } = {}) {
-    Object.assign(this, { repo, app, sink, fetcher: fetch, modes, newId });
+  constructor(repo, app = "", { sink = new NullSink(), fetch = null, run = null, modes = {}, clock = null, sleep = null, newId = () => crypto.randomUUID().replaceAll("-", ""), random = null } = {}) {
+    Object.assign(this, { repo, app, sink, fetcher: fetch, runner: run, modes, newId });
     [this.#clock, this.#sleep, this.#random] = [clock, sleep, random];
   }
 
@@ -132,8 +136,8 @@ export class Caller {
 
   // The same caller, on behalf of a project, so its records are that project's.
   forRepo(repo) {
-    const { app, sink, fetcher, modes, newId } = this;
-    return new this.constructor(repo, app, { sink, fetch: fetcher, modes, clock: this.#clock, sleep: this.#sleep, newId, random: this.#random });
+    const { app, sink, fetcher, runner, modes, newId } = this;
+    return new this.constructor(repo, app, { sink, fetch: fetcher, run: runner, modes, clock: this.#clock, sleep: this.#sleep, newId, random: this.#random });
   }
 
   // A fetch(url, init) for code that takes one in place of making its own requests, such as
@@ -196,6 +200,50 @@ export class Caller {
     }));
     if (failed) throw new Unavailable(plugin, operation, answer.error ?? `HTTP ${answer.status}`, answer.status === null ? null : answer);
     return answer;
+  }
+
+  // Runs a program a plugin declares and writes its record, whose status is its exit;
+  // answers { exit, stdout, stderr }, with text(), errorText() and json(). An exit other
+  // than 0 is its answer, for the client to read. Throws Unavailable when it is not
+  // installed or ran out of time in every try, UndeclaredProgram when the plugin's program
+  // block does not give argv to this operation, and SecretInArgv when an argument is a
+  // secret's value. Only an operation the plugin marks repeatable is tried again, and only
+  // when it ran out of time or its exit is one the plugin names as transient. secretInput
+  // is for an input that is a secret's value; refused(result) as in call.
+  async run(plugin, operation, argv, { input = null, env = {}, cwd = null, secretInput = false, refused, requestId } = {}) {
+    const registered = registeredOperation(plugin, operation);
+    checkMode();
+    const [request, row] = programRequest(argv, { input, env, cwd, secretInput });
+    if (request.plugin !== plugin || request.operation !== operation) {
+      throw new UndeclaredProgram(`${request.argv.join(" ")} is ${request.plugin} ${request.operation}, not ${plugin} ${operation}`);
+    }
+    const run = this.runner ?? currentTransport().run;
+    if (!run) throw new TypeError("the transport runs no programs: it needs run() beside fetch()");
+    const policy = POLICIES[registered.class];
+    const timeout = row.timeout ?? policy.timeout;
+    const tries = row.repeatable ? policy.tries : 1;
+    const started = this.clock();
+    const deadline = started + timeout * tries * 1000;
+    let result = await run(request, timeout);
+    let retries = 0;
+    while (retries + 1 < tries && transient(request, result)) {
+      const wait = this.random() * 2 ** retries;
+      const left = (deadline - this.clock()) / 1000 - wait;
+      if (left <= 0) break;
+      await this.sleep(wait);
+      retries += 1;
+      result = await run(request, Math.min(timeout, left));
+    }
+    const failed = result.exit === null;
+    let outcome = "refused";
+    if (failed) outcome = "unavailable";
+    else if (result.ok && !saysNo(result, refused)) outcome = "ok";
+    this.#keep(this.#record(plugin, operation, registered, {
+      request_id: requestId ?? this.newId(), latency_ms: Math.trunc(this.clock() - started), status: result.exit, outcome, retries,
+      bytes_in: result.stdout.length + result.stderr.length, bytes_out: request.input?.length ?? 0,
+    }));
+    if (failed) throw new Unavailable(plugin, operation, `${request.name}: ${result.error ?? "no answer"}`);
+    return result;
   }
 
   // A record of time that wasn't a call to a provider: how long a request took the

@@ -29,6 +29,8 @@ Repository = "https://github.com/Sustenaut/integrations"
 
 [project.scripts]
 integrations = "integrations.cli:main"
+# A harness links it under the names of the programs a scenario records or replays.
+integrations-shim = "integrations.shim:main"
 
 # The record/replay test harness, for a suite that sets integrations_testing = true
 # (integrations.testing): inert in every other.

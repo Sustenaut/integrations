@@ -60,7 +60,7 @@ cassettes.network = Network
 
 @when(phrase('the inner client gets "{url}"'))
 def gets(ctx, url):
-    ctx.attempt(lambda: Caller("inner", "suite").call("github.repo-ops", "call", Request("GET", url)).json())
+    ctx.attempt(lambda: Caller("inner", "suite").call("github.repo-ops", "settings-read", Request("GET", url)).json())
 """
 
 # The same suite with a test customer, inner.watched, whose cleanup, and the cleanup its
@@ -101,7 +101,7 @@ class Watched:
     @staticmethod
     def cleanup(tape, names):
         url = f"https://api.github.com/repos/o/{names['the repository']}"
-        answer = Caller("inner", "cleanup").call("github.repo-ops", "call", Request("DELETE", url)).json()
+        answer = Caller("inner", "cleanup").call("github.repo-ops", "settings-write", Request("DELETE", url)).json()
         log(f"the customer's cleanup of {answer['name']}, {sees(tape)}")
         if Watched.breaks:
             raise RuntimeError("the watched cleanup broke")
@@ -138,7 +138,7 @@ import sys
 
 from integrations.calls import Caller, Request
 
-print(json.dumps(Caller("inner", "program").call("github.repo-ops", "call", Request("GET", sys.argv[1])).json()))
+print(json.dumps(Caller("inner", "program").call("github.repo-ops", "settings-read", Request("GET", sys.argv[1])).json()))
 """
 
 # What a harness sets for the programs it runs, which an inner suite must not inherit.
@@ -181,7 +181,7 @@ EXAMPLE = """
 def gets_example(ctx, logical):
     real = ctx.tape.names_of("pubtest.example")[logical]
     url = f"https://api.github.com/repos/pubtest-example/{real}"
-    ctx.attempt(lambda: Caller("inner", "suite").call("github.repo-ops", "call", Request("GET", url)).json())
+    ctx.attempt(lambda: Caller("inner", "suite").call("github.repo-ops", "settings-read", Request("GET", url)).json())
 """
 
 # A test customer found as a package's would be, by its pubtest.customers entry point: the

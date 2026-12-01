@@ -30,7 +30,7 @@ const network = {
   fetch: async (url) => new Response(JSON.stringify({ name: String(url).split("/").pop(), updated_at: new Date().toISOString().replace(/\\.\\d+Z$/, "Z") }),
     { status: 200, headers: { "content-type": "application/json" } }),
 };
-const get = (world, url) => world.attempt(async () => (await new Caller("inner", "suite", callerOptions(world.pubtest)).call("github.repo-ops", "call", { method: "GET", url })).json());
+const get = (world, url) => world.attempt(async () => (await new Caller("inner", "suite", callerOptions(world.pubtest)).call("github.repo-ops", "settings-read", { method: "GET", url })).json());
 register(cucumber, { network });
 cucumber.When("the inner client gets {string}", function (url) { return get(this, url); });
 `;
@@ -52,7 +52,7 @@ const watched = {
   name: "inner.watched",
   setup: () => ({ "the repository": "watched-1" }),
   async cleanup(tape, names) {
-    const answer = await new Caller("inner", "cleanup").call("github.repo-ops", "call", { method: "DELETE", url: \`https://api.github.com/repos/o/\${names["the repository"]}\` });
+    const answer = await new Caller("inner", "cleanup").call("github.repo-ops", "settings-write", { method: "DELETE", url: \`https://api.github.com/repos/o/\${names["the repository"]}\` });
     log(\`the customer's cleanup of \${answer.json().name}, \${sees(tape)}\`);
     if (breaks) throw new Error("the watched cleanup broke");
   },
@@ -87,7 +87,7 @@ cucumber.When("the inner client gets the example customer's repository {string}"
 });
 `;
 const INNER_CLIENT = `import { Caller } from "@sustenaut/integrations/caller.js";
-const answer = await new Caller("inner", "program").call("github.repo-ops", "call", { method: "GET", url: process.argv[2] });
+const answer = await new Caller("inner", "program").call("github.repo-ops", "settings-read", { method: "GET", url: process.argv[2] });
 console.log(JSON.stringify(answer.json()));
 `;
 // What a harness sets for the programs it runs, which an inner suite must not inherit.

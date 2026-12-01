@@ -28,7 +28,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=b.bin",
         "body": {
@@ -39,7 +39,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://api.github.com/markdown/raw",
         "body": {
@@ -50,7 +50,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "DELETE",
         "url": "https://api.github.com/repos/o/r/git/refs/heads/x"
       }
@@ -64,7 +64,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=b.bin",
         "body": {
@@ -75,7 +75,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "POST",
         "url": "https://api.github.com/markdown/raw",
         "body": {
@@ -86,7 +86,7 @@
     {
       "call": {
         "plugin": "github.repo-ops",
-        "operation": "call",
+        "operation": "settings-read",
         "method": "DELETE",
         "url": "https://api.github.com/repos/o/r/git/refs/heads/x"
       }
@@ -126,7 +126,7 @@
               {
                 "kind": "http",
                 "plugin": "github.repo-ops",
-                "operation": "call",
+                "operation": "settings-read",
                 "request": {
                   "method": "POST",
                   "url": "https://uploads.github.com/repos/o/r/releases/1/assets?name=b.bin",
@@ -149,7 +149,7 @@
               {
                 "kind": "http",
                 "plugin": "github.repo-ops",
-                "operation": "call",
+                "operation": "settings-read",
                 "request": {
                   "method": "POST",
                   "url": "https://api.github.com/markdown/raw",
@@ -172,7 +172,7 @@
               {
                 "kind": "http",
                 "plugin": "github.repo-ops",
-                "operation": "call",
+                "operation": "settings-read",
                 "request": {
                   "method": "DELETE",
                   "url": "https://api.github.com/repos/o/r/git/refs/heads/x",

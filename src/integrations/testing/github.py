@@ -64,7 +64,6 @@ import itertools
 import json
 import os
 import re
-import subprocess
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,7 +71,7 @@ from typing import Any
 
 from pytest_bdd import given, parsers
 
-from ..calls import Caller, Network, Transport
+from ..calls import Caller, IntegrationError, Network, Programs, Transport
 from ..clients.github_test_org import GitHubTestOrg, NameTaken, org_name, token_from_env
 from ..transports import LABEL, MARKER, MODE, NAMES, label, names_from
 
@@ -130,11 +129,11 @@ def consumer_name(root: Path) -> str:
     """The repository under test's name: its origin's, else its checkout's directory's."""
     def git(*args: str) -> str:
         try:
-            done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False,
-                                  timeout=30)
-        except OSError:
+            done = Caller("integrations", "testing", transport=Programs()).run(
+                "local.tools", "git-local", ["git", "-C", str(root), *args])
+        except IntegrationError:
             return ""
-        return done.stdout.strip() if done.returncode == 0 else ""
+        return done.text().strip() if done.ok else ""
 
     origin = git("remote", "get-url", "origin")
     if origin:
