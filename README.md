@@ -288,11 +288,15 @@ A shell script posts to Slack with a command, which takes the token from
 integrations slack post --channel "$USER_ID" --text "the nightly finished"
 ```
 
-Install it from a release's wheel, pinned by URL and hash:
+Install it from PyPI, where its distribution is `pubint` (PyPI's `integrations` is another
+project; `import integrations` and the `integrations` command keep their names), pinned by version
+and hash:
 
 ```
-integrations[github-app] @ https://github.com/Sustenaut/integrations/releases/download/v0.12.2/integrations-0.12.2-py3-none-any.whl
+pubint[github-app]==0.20.0
 ```
+
+Each release also carries the same wheel, `pubint-X.Y.Z-py3-none-any.whl`, for pins by URL.
 
 ### Programs
 
