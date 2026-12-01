@@ -404,7 +404,8 @@ Feature: Comparing a repository's calls with its integrations.json
       | pubtestrules | src/pubtest/record_branch.py | 0    |
       | another      | src/pubtest/record_branch.py | 1    |
       | pubtestrules | src/pubtest/other.py         | 1    |
-      | integrations | src/integrations/calls.py    | 0    |
+      | pubint       | src/integrations/calls.py    | 0    |
+      | integrations | src/integrations/calls.py    | 1    |
 
   Scenario: Migrating writes the newest version, and excepts what is run outside Caller.run
     Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
