@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The Python distribution is pubint, its PyPI name (PyPI's integrations is another project): the wheel is pubint-X-py3-none-any.whl, uploaded to PyPI by trusted publishing as well as attached to the release; `import integrations`, the integrations command and the JS package @sustenaut/integrations keep their names. A pin by URL moves to the new file name with the release"
-}

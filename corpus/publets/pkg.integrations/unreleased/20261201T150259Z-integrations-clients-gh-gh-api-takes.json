@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "integrations.clients.gh: gh_api takes operation=, so a release read is recorded as release-read or a contents read as repo-read, and gh_set sets an organization's secret or variable (org=), or with store=False gives back the secret sealed (gh secret set --no-store); a program block's row may name the other operations a caller may say its argv is (also)"
-}
