@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "caller.js's StorageSink writes the sender's heartbeat metric in Node, as storage_sink.py does: with CALL_LOG_METRIC_SECONDS, Heartbeat writes a point for each of its datasets' projects (metricDatasets names its own) as the account an external_account credential acts as; start: true starts it, close() stops it, and a sink into a bucket has none"
+}

@@ -112,6 +112,9 @@
     {
       "plugin": "google.cloud",
       "paths": [
+        "clients/js/caller.js",
+        "clients/js/src/caller.js",
+        "clients/js/test/heartbeat.steps.mjs",
         "k8s/google-credential.yaml",
         "k8s/heartbeat-credential.yaml",
         "src/integrations/heartbeat.py",
@@ -123,6 +126,8 @@
     {
       "plugin": "google.monitoring",
       "paths": [
+        "clients/js/caller.js",
+        "clients/js/src/caller.js",
         "src/integrations/heartbeat.py"
       ],
       "mode": "required"

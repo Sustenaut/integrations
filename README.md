@@ -831,7 +831,11 @@ SLA tier's window. A sender that holds other projects' datasets names its own
 writes through the Caller as `google.monitoring write`, with a Google
 token for the account `CALL_LOG_METRIC_CREDENTIAL_FILE` (else `GOOGLE_APPLICATION_CREDENTIALS`)
 gives, a key or an external_account credential, which needs `roles/monitoring.metricWriter`.
-A beat that fails is counted and logged, never raised. Unset, nothing is written.
+A beat that fails is counted and logged, never raised. Unset, nothing is written. In JS,
+`caller.js`'s `StorageSink` does the same in Node (`metricDatasets` names its own datasets),
+except that its credential is an external_account's only, read at the first beat: a file
+that can't be read is a failed beat, where Python's sink refuses to start. A sink into a
+bucket, as a Worker's is, has no heartbeat.
 
 Every sender writes a file every two minutes, even with no calls in it, and the file's
 metadata is its report: who it is, its version, the cycle, its calls, drops, buffer size and
