@@ -97,7 +97,7 @@ globalThis.fetch = async (url, init) => {
 cucumber.When("code that uses the global fetch gets {string}", function (url) {
   const atStart = globalThis.fetch;
   this.pubtest.cleanup(() => { globalThis.fetch = atStart; });
-  globalThis.fetch = new Caller("inner", "suite").fetch("github.repo-ops", "call");
+  globalThis.fetch = new Caller("inner", "suite").fetch("github.repo-ops", "settings-read");
   return this.attempt(async () => (await fetch(url)).json());
 });
 `;
