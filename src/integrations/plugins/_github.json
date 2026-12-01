@@ -25,7 +25,10 @@
         "$..merged_at",
         "$..expires_at",
         "$..node_id",
-        "$..id"
+        "$..id",
+        "$..verification.signature",
+        "$..verification.payload",
+        "$..verification.verified_at"
       ],
       "values": {
         "sha": "\\b[0-9a-f]{40}\\b"

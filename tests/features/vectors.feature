@@ -64,13 +64,14 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
       | secret-leak.json | A secret the recorder saw that would still be written, here echoed in a body, stops the save |
       | secret.json | A secret is never written: the Authorization header dropped, a secret query parameter and JSON path replaced; replay answers a stand-in token |
       | unused.json | A recorded call never made is listed, and closing the cassette fails on it |
+      | verification.json | GitHub's signature on a commit, with what it signs and when it checked it, is volatile, so a re-recording differs in none of it; whether it is verified, and why, stays, and so does an unsigned commit's null |
       | volatile.json | Volatile values are written as placeholders in requests and answers, replayed as stand-ins, and a stand-in sent back matches; a value the code sent first (the tree) is answered as it sent it |
 
   Scenario: Every cassette vector is run above
     When I list the vectors of cassettes
     Then the result is:
       """
-      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "volatile.json"]
+      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
       """
 
   Scenario: A file the JS sink wrote reads as its records and report
