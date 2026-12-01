@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "Harness scenarios for programs recorded and replayed through pubtest 0.6.0 (harness-programs.feature), under pytest-bdd and cucumber-js"
+}

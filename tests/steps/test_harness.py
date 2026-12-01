@@ -19,7 +19,7 @@ from pytest_bdd import given, scenarios, then, when
 
 import integrations
 
-scenarios("harness-recording.feature", "harness-replay.feature")
+scenarios("harness-recording.feature", "harness-replay.feature", "harness-programs.feature")
 
 # `the program under test is "pubtest"` runs the pubtest this suite installed.
 os.environ.setdefault("PUBTEST_BIN_DIR", str(Path(sys.executable).parent))
@@ -61,7 +61,31 @@ cassettes.network = Network
 @when(phrase('the inner client gets "{url}"'))
 def gets(ctx, url):
     ctx.attempt(lambda: Caller("inner", "suite").call("github.repo-ops", "settings-read", Request("GET", url)).json())
+
+
+@when(phrase('the inner client runs "{argv}"'))
+def runs(ctx, argv):
+    from integrations.registry import program_call
+    for name, real in ctx.tape.organisations.items():
+        argv = argv.replace("{" + name + "}", real)
+    words = argv.split()
+    plugin, row = program_call(words)
+    ctx.attempt(lambda: Caller("inner", "suite").run(plugin, row["operation"], words).json())
 """
+
+GH = """#!/bin/sh
+echo "$*|$(stat -c %a "$INTEGRATIONS_SHARED")|$GH_TOKEN|$GITHUB_TOKEN|$GH_NO_UPDATE_NOTIFIER $GH_PROMPT_DISABLED $GH_PAGER $NO_COLOR $TERM|$(ls "$GH_CONFIG_DIR" | wc -l | tr -d ' ')" >> "$(dirname "$0")/../gh.txt"
+echo "{\\"id\\": 81234567, \\"asked\\": \\"$*\\"}"
+"""
+
+
+@given("the inner suite has a gh")
+def inner_gh(ctx):
+    (ctx.directory / "bin").mkdir(exist_ok=True)
+    gh = ctx.directory / "bin" / "gh"
+    gh.write_text(GH, encoding="utf-8")
+    gh.chmod(0o755)
+
 
 # The same suite with a test customer, inner.watched, whose cleanup, and the cleanup its
 # step gives the scenario, each write to cleanups.txt what they see: the mode, whether
@@ -148,6 +172,7 @@ HARNESS = (
     "INTEGRATIONS_CASSETTE",
     "INTEGRATIONS_CASSETTES",
     "INTEGRATIONS_CASSETTE_REPORT",
+    "INTEGRATIONS_SHARED",
     "PUBTEST_ONLY",
     "PUBTEST_PLAN",
     "PUBTEST_RECORD",

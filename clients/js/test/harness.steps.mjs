@@ -22,6 +22,7 @@ process.env.PUBTEST_BIN_DIR ??= path.join(modules, ".bin");
 // suite's, linked, where @sustenaut/integrations is this checkout).
 const INNER_STEPS = `import * as cucumber from "@cucumber/cucumber";
 import { Caller } from "@sustenaut/integrations/caller.js";
+import { programCall } from "@sustenaut/integrations/transports.js";
 import { register } from "@sustenaut/pubtest";
 
 process.env.PATH = \`\${new URL("../bin", import.meta.url).pathname}:\${process.env.PATH}\`;
@@ -32,7 +33,21 @@ const network = {
 const get = (world, url) => world.attempt(async () => (await new Caller("inner", "suite").call("github.repo-ops", "settings-read", { method: "GET", url })).json());
 register(cucumber, { network });
 cucumber.When("the inner client gets {string}", function (url) { return get(this, url); });
+cucumber.When("the inner client runs {string}", function (argv) {
+  for (const [name, real] of Object.entries(this.pubtest.tape.organisations)) argv = argv.replace("{" + name + "}", real);
+  const words = argv.split(" ");
+  const [plugin, row] = programCall(words);
+  return this.attempt(async () => (await new Caller("inner", "suite").run(plugin, row.operation, words)).json());
+});
 `;
+const GH = `#!/bin/sh
+echo "$*|$(stat -c %a "$INTEGRATIONS_SHARED")|$GH_TOKEN|$GITHUB_TOKEN|$GH_NO_UPDATE_NOTIFIER $GH_PROMPT_DISABLED $GH_PAGER $NO_COLOR $TERM|$(ls "$GH_CONFIG_DIR" | wc -l | tr -d ' ')" >> "$(dirname "$0")/../gh.txt"
+echo "{\\"id\\": 81234567, \\"asked\\": \\"$*\\"}"
+`;
+cucumber.Given("the inner suite has a gh", function () {
+  fs.mkdirSync(path.join(this.pubtest.directory, "bin"), { recursive: true });
+  fs.writeFileSync(path.join(this.pubtest.directory, "bin", "gh"), GH, { mode: 0o755 });
+});
 // The same suite with a test customer, inner.watched, whose cleanup, and the cleanup its
 // step gives the scenario, each write to cleanups.txt what they see: the mode, whether
 // INTEGRATIONS_CASSETTE is the one the scenario's step saw, and whether it failed. The
@@ -105,7 +120,7 @@ const answer = await new Caller("inner", "program").call("github.repo-ops", "set
 console.log(JSON.stringify(answer.json()));
 `;
 // What a harness sets for the programs it runs, which an inner suite must not inherit.
-const HARNESS = ["PUBTEST_RUN", "INTEGRATIONS_MODE", "INTEGRATIONS_CASSETTE", "INTEGRATIONS_CASSETTES", "INTEGRATIONS_CASSETTE_REPORT", "PUBTEST_ONLY", "PUBTEST_PLAN", "PUBTEST_RECORD", "PUBTEST_CASSETTES"];
+const HARNESS = ["PUBTEST_RUN", "INTEGRATIONS_MODE", "INTEGRATIONS_CASSETTE", "INTEGRATIONS_CASSETTES", "INTEGRATIONS_CASSETTE_REPORT", "INTEGRATIONS_SHARED", "PUBTEST_ONLY", "PUBTEST_PLAN", "PUBTEST_RECORD", "PUBTEST_CASSETTES"];
 
 const withCustomers = (extra, customers) => INNER_STEPS.replace("register(cucumber, { network });", `${extra}register(cucumber, { network, customers: [${customers}] });`);
 
