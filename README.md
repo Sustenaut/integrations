@@ -379,7 +379,7 @@ placeholders so far. A secret is in it only as its length and a salted hash, wit
 leak check finds it in what a later process would write. The salt lies beside the hashes, so
 the directory is as private as the secrets: a harness makes one for each scenario, a
 temporary directory only its user can read (mode 700), removes it when the scenario closes,
-and never shares it between scenarios that run in parallel. pubtest does so from 0.5.0. A shim adds what it replayed to
+and never shares it between scenarios that run in parallel. pubtest does so from 0.6.0. A shim adds what it replayed to
 `INTEGRATIONS_CASSETTE_REPORT` (`write_report()`); `child_reports()` reads them, and
 `Cassette.close(reports, cassette)` merges them before it looks for calls never made.
 
