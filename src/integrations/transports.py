@@ -14,6 +14,9 @@ process gets when it is given none.
   test harness installed with `use()`, else the one `INTEGRATIONS_MODE` names,
   under the faults `INTEGRATIONS_FAULTS` names; `cassette_reports()` says which
   recorded calls the cassettes it made answered, for a harness to check at exit.
+- Each takes programs too (`run()` beside `send()`): a program call is one of the
+  cassette's calls, in order with the others. A local operation (its plugin's
+  `local`) is never recorded: a replay runs it for real, with the network shut.
 - `use_clock()` is the clock, sleep and jitter a `Caller` given none of them uses.
 
 The same in clients/js/src/transports.js, and the vectors in tests/vectors/cassettes/
@@ -28,6 +31,19 @@ directory is `INTEGRATIONS_CASSETTES` when it is set, else the directory holding
 (to the `Recorder` when it is made, or to `promote()` and `write_cassette()`), each
 resolved. So `../outside.json` under `INTEGRATIONS_CASSETTES`, or a cassette that is
 a symlink out of its directory, is refused.
+
+Programs. A program call's key is its plugin, operation, argv (its program by name),
+input and the variables the plugin's `record.env` names; its names and record rules
+apply to argv, input and output. A `record.secret.env` variable is written as present
+or absent; an input that is a secret is written as the secret placeholder, matches
+whatever is sent in its place, and is looked for in everything else written. Where it
+ran is not recorded.
+
+Several processes, one scenario. Each integrations-shim is a process of its own, so the
+processes of a scenario share its cassette through the directory INTEGRATIONS_SHARED
+names (a harness's own, made for one scenario and removed after it): which calls are
+answered, which values are bound, how often a fault was met, and, when recording, the
+calls and the placeholders so far. Without it each process keeps its own count.
 
 Placeholders. A value that changes between two recordings of the same calls (a
 sha, a date, an id, an ETag) is written `⟦integrations:KIND:N⟧`, the same
@@ -69,17 +85,17 @@ import re
 import sys
 import time
 import warnings
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import quote
 
 from . import __version__, registry
-from .calls import Network, Request, Response, Transport
+from .calls import MIN_SECRET, Network, Programs, ProgramRequest, ProgramResult, Request, Response, Transport
 
 FORMAT = "integrations.cassette/1"
 # A request body over this many bytes is kept as its digest, and matched by it.
@@ -90,8 +106,11 @@ CASSETTES = "INTEGRATIONS_CASSETTES"
 MARKER = "PUBTEST_RUN"
 NAMES = "INTEGRATIONS_NAMES"
 FAULTS = "INTEGRATIONS_FAULTS"
+REPORT = "INTEGRATIONS_CASSETTE_REPORT"
+SHARED = "INTEGRATIONS_SHARED"
 MODES = ("live", "replay", "record")
 
+RUN = "run"  # a program call's method, in its key: no HTTP method is in lower case
 PREFIX = "⟦integrations:"
 ESCAPE = "⟦integrations:escape⟧"
 SECRET = "⟦integrations:secret⟧"
@@ -103,8 +122,13 @@ PLACEHOLDER = re.compile(rf"⟦integrations:(?:escape|secret|([a-z][a-z0-9-]*):(
 # long, and inside other text from MIN_INSIDE, so a short one can't hit by chance.
 MIN_WHOLE = 4
 MIN_INSIDE = 8
-# A secret shorter than this is not looked for in what would be written.
-MIN_SECRET = 4
+# The port nothing listens on (discard's), where a local operation's proxies point.
+DEAD = "http://127.0.0.1:9"
+# What shuts the network for a local operation in replay: one that reaches out fails.
+OFFLINE = {"CARGO_NET_OFFLINE": "true", "npm_config_offline": "true", "UV_OFFLINE": "1", "PIP_NO_INDEX": "1",
+           **{name: DEAD for proxy in ("http_proxy", "https_proxy", "all_proxy") for name in (proxy, proxy.upper())},
+           "NO_PROXY": "", "no_proxy": "", "GIT_ALLOW_PROTOCOL": "file", "GIT_SSH_COMMAND": "false",
+           "GIT_TERMINAL_PROMPT": "0"}
 
 URL = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#.*)?$")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
@@ -301,6 +325,44 @@ class _Writer(_Map):
         self.entries: dict[str, dict[str, str]] = {}
         self.counts: dict[str, int] = {}
         self.secrets: dict[str, str] = {}  # a secret value -> where it was seen
+        self.salt = os.urandom(16).hex()
+        self.hidden: dict[str, str] = {}  # another process's secret, salted and hashed -> its placeholder
+        self.seen: list[dict] = []  # the secrets other processes saw: length, digest, where
+
+    def _hash(self, text: str) -> str:
+        return hashlib.sha256((self.salt + text).encode()).hexdigest()
+
+    def state(self) -> dict:
+        """What the next process of the scenario needs to go on with this map. It is kept
+        in the harness's own directory, never in a cassette; a secret is in it only as
+        its length and a salted hash."""
+        values = [[json.loads(k), name] for k, name in self.by_value.items() if self.entries[name]["kind"] != "secret"]
+        hidden = {self._hash(canonical(json.loads(k))): name for k, name in self.by_value.items() if self.entries[name]["kind"] == "secret"}
+        seen = [{"length": len(v), "digest": self._hash(v), "where": where} for v, where in self.secrets.items()]
+        return {"salt": self.salt, "entries": self.entries, "counts": self.counts, "values": values,
+                "hidden": {**self.hidden, **hidden}, "seen": self.seen + [e for e in seen if e not in self.seen]}
+
+    def restore(self, state: dict) -> None:
+        self.salt, self.entries, self.counts = state["salt"], dict(state["entries"]), dict(state["counts"])
+        self.hidden, self.seen = dict(state["hidden"]), list(state["seen"])
+        for value, name in state["values"]:
+            self.by_value[json.dumps(value)] = name
+            self.known.setdefault(text_of(value), name)
+        self._learnt()
+
+    def told(self, value: str) -> bool:
+        """Whether `value` is a secret, one seen here or in another process."""
+        return value in self.secrets or self._hash(value) in {e["digest"] for e in self.seen}
+
+    def leaked(self, text: str) -> str | None:
+        """Where a secret another process saw was seen, if it is in `text`."""
+        for length in sorted({e["length"] for e in self.seen}):
+            found = {e["digest"]: e["where"] for e in self.seen if e["length"] == length}
+            for at in range(len(text) - length + 1):
+                where = found.get(self._hash(text[at:at + length]))
+                if where:
+                    return where
+        return None
 
     def labelled(self, text: str, where: str) -> None:
         """Each label in `text` is in the cassette's map, first seen at `where`."""
@@ -310,6 +372,10 @@ class _Writer(_Map):
 
     def volatile(self, value: Any, kind: str, where: str) -> str:
         key = json.dumps(value)
+        if key not in self.by_value and kind == "secret" and self.hidden:
+            told = self.hidden.get(self._hash(canonical(value)))
+            if told:
+                self.by_value[key] = told
         if key not in self.by_value:
             self.counts[kind] = self.counts.get(kind, 0) + 1
             name = _placeholder(kind, self.counts[kind])
@@ -453,6 +519,7 @@ class _Normaliser:
         self.volatile_headers = {h.lower() for h in rules["volatile"]["headers"]}
         self.secret_headers = {h.lower() for h in rules["secret"]["headers"]}
         self.secret_query = set(rules["secret"]["query"])
+        self.secret_pairs = [re.compile(rf"(?<=[?&]{re.escape(n)}=)[^&#]+") for n in rules["secret"]["query"]]
 
     def text(self, text: str, where: str) -> str:
         text = _escape(text, self.map.labels)
@@ -531,7 +598,7 @@ class _Normaliser:
             return self.map.known_text(json.dumps(value)) or value
         return value
 
-    def body(self, raw: bytes | None, side: str, where: str) -> dict | None:
+    def body(self, raw: bytes | None, side: str, where: str, name: str = "body") -> dict | None:
         if not raw:
             return None
         try:
@@ -540,10 +607,57 @@ class _Normaliser:
             return {"base64": base64.b64encode(raw).decode("ascii")}
         if self.rules["match"].get("body", "json") == "json" and text.lstrip()[:1] in ("{", "["):
             try:
-                return {"json": self.json(json.loads(text), side, f"{where}.body", [])}
+                return {"json": self.json(json.loads(text), side, f"{where}.{name}", [])}
             except ValueError:
                 pass
-        return {"text": self.text(text, f"{where}.body")}
+        return {"text": self.text(text, f"{where}.{name}")}
+
+    def argument(self, arg: str, where: str) -> str:
+        """One of a program's arguments: JSON by its paths, else text, and each part of
+        a path that is a known value as its placeholder, as in a URL."""
+        if arg[:1] in ("{", "["):
+            try:
+                return canonical(self.json(json.loads(arg), "request", where, []))
+            except ValueError:
+                pass
+        for pattern in self.secret_pairs:
+            arg = pattern.sub(lambda m: self.map.secret(m.group(0), "request", where), arg)
+        if SECRET in arg:  # replaced above: the rest is text
+            return SECRET.join(self.argument(p, where) if p else "" for p in arg.split(SECRET))
+        text = self.text(arg, where)
+        if "/" not in text:
+            return text
+        return "/".join(self.map.known_text(p) or p for p in text.split("/"))
+
+    def program_request(self, request: ProgramRequest, where: str) -> dict:
+        """`request.env` is what the program saw of the plugin's variables (`_seen_by`)."""
+        argv = [request.name, *(self.argument(a, f"{where}.argv.{i}") for i, a in enumerate(request.argv[1:], 1))]
+        env = {}
+        for name in self.rules["env"]:
+            if name in request.env:
+                env[name] = self.text(request.env[name], f"{where}.env.{name}")
+        for name in self.rules["secret"]["env"]:
+            env[name] = "present" if request.env.get(name) else "absent"
+            if isinstance(self.map, _Writer) and request.env.get(name):
+                self.map.saw_secret(request.env[name], f"{where}.env.{name}")
+        sent = None
+        if request.input and request.secret_input:
+            sent = {"text": SECRET}
+            if isinstance(self.map, _Writer):
+                text = request.input.decode("utf-8", "replace")
+                self.map.saw_secret(text, f"{where}.input")
+                self.map.saw_secret(text.strip(), f"{where}.input")
+        elif request.input:
+            sent = self.body(request.input, "request", where, "input")
+            if len(request.input) > DIGEST_OVER:
+                sent = digest(sent)
+        return {"argv": argv, "input": sent, "env": env}
+
+    def program_result(self, result: ProgramResult, where: str) -> dict:
+        if result.exit is None:
+            return {"exit": None, "error": result.error or "no answer"}
+        return {"exit": result.exit, **{name: self.body(raw, "response", where, name) or {"text": ""}
+                                        for name, raw in (("stdout", result.stdout), ("stderr", result.stderr))}}
 
     def request(self, request: Request, where: str) -> dict:
         body = self.body(request.body, "request", where)
@@ -567,6 +681,13 @@ def _headers_of(response: Response) -> dict[str, str]:
     if response.retry_after and "retry-after" not in lower:
         headers["Retry-After"] = response.retry_after
     return headers
+
+
+def _seen_by(request: ProgramRequest, rules: dict) -> ProgramRequest:
+    """The request, its variables those of the plugin's rules, as the program sees them:
+    its own over this process's."""
+    merged = {**os.environ, **request.env}
+    return replace(request, env={n: merged[n] for n in (*rules["env"], *rules["secret"]["env"]) if n in merged})
 
 
 def canonical(value: Any) -> str:
@@ -611,6 +732,8 @@ class _Call:
     response: dict
     sticky: bool = False  # an old-format answer that answers again once the others are used
     used: int = 0
+    kind: str = "http"
+    taken: bool = False  # answered in another process of the scenario, or a child's report says so
 
 
 def _old_answer(found: dict) -> dict:
@@ -628,6 +751,68 @@ def _load(source: Path | str | dict) -> tuple[dict, str]:
     return data, data.get("scenario") or path.stem
 
 
+class Shared:
+    """What the processes of one scenario tell each other, in a harness's directory: a
+    log of entries, each a JSON line, under one lock. `with shared:` holds the lock."""
+
+    LOG, LOCK, STATE = "calls.jsonl", "lock", "recording.json"
+    WAIT = 20.0
+
+    def __init__(self, directory: Path | str):
+        self.directory = Path(directory).resolve(strict=True)
+        self.read_to, self.depth = 0, 0
+
+    def __enter__(self) -> Shared:
+        if self.depth == 0:
+            until = time.monotonic() + self.WAIT
+            while True:
+                try:
+                    (self.directory / self.LOCK).mkdir(mode=0o700)
+                    break
+                except FileExistsError:
+                    if time.monotonic() > until:
+                        raise ModeError(f"{SHARED}: another process has held {self.LOCK} for {self.WAIT:g} s") from None
+                    time.sleep(0.01)
+        self.depth += 1
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.depth -= 1
+        if self.depth == 0:
+            (self.directory / self.LOCK).rmdir()
+
+    def news(self) -> list[dict]:
+        """The entries since the last time, this process's own among them."""
+        try:
+            with (self.directory / self.LOG).open("rb") as log:
+                log.seek(self.read_to)
+                new = log.read()
+        except FileNotFoundError:
+            return []
+        self.read_to += len(new)
+        return [json.loads(line) for line in new.splitlines() if line.strip()]
+
+    def tell(self, entry: dict) -> None:
+        with (self.directory / self.LOG).open("a", encoding="utf-8") as log:
+            log.write(json.dumps({"pid": os.getpid(), **entry}) + "\n")
+
+    def recorded(self) -> dict | None:
+        """The recording so far, as the last process to save left it."""
+        try:
+            return json.loads((self.directory / self.STATE).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+
+    def keep_state(self, state: dict) -> None:
+        (self.directory / self.STATE).write_text(json.dumps(state), encoding="utf-8")
+
+
+def shared_from(env: dict[str, str] | None = None) -> Shared | None:
+    """The scenario's shared directory, INTEGRATIONS_SHARED; None when it is not set."""
+    env = os.environ if env is None else env
+    return Shared(env[SHARED]) if env.get(SHARED) else None
+
+
 class Cassette:
     """A Transport that answers from a recording: `path` (or the data itself), in
     `integrations.cassette/1`, or the `{"responses": {"METHOD URL": answer}}` files
@@ -638,20 +823,27 @@ class Cassette:
     say, and is answered with the first such call not answered yet. Each is answered
     once; an old-format list answers in turn, its last one for good. With none left,
     it raises `NoSnapshot`. `mode` is the INTEGRATIONS_MODE it runs under: in
-    record mode `close()` only warns."""
+    record mode `close()` only warns.
 
-    def __init__(self, path: Path | str | dict, plugins: Any = registry, *, mode: str | None = None):
+    A program call finds its by plugin, operation, argv, input and variables, the same
+    way; a local one is run by `programs`, the network shut, and never looked for.
+    `shared` is what it shares with the scenario's other processes."""
+
+    def __init__(self, path: Path | str | dict, plugins: Any = registry, *, mode: str | None = None,
+                 programs: Any = None, shared: Shared | None = None):
         data, self.scenario = _load(path)
         self.plugins = plugins
         self.mode = mode if mode is not None else os.environ.get(MODE, "live")
-        self.sent: list[Request] = []
+        self.programs, self.shared = programs or Programs(), shared
+        self.sent: list[Request | ProgramRequest] = []
         if "responses" in data:
             self.calls = self._old(data["responses"])
             volatile: dict = {}
         elif data.get("format") == FORMAT:
             current = data.get("current") or {}
             volatile = current.get("volatile", {})
-            self.calls = [_Call(c.get("plugin"), c.get("operation"), c["request"], c["response"])
+            self.calls = [_Call(c.get("plugin"), c.get("operation"), c["request"],
+                                c["result" if c.get("kind") == "program" else "response"], kind=c.get("kind", "http"))
                           for c in current.get("calls", [])]
         else:
             raise ValueError(f"{self.scenario} is not a cassette: no format {FORMAT} and no responses")
@@ -675,10 +867,25 @@ class Cassette:
 
     def _recorded_key(self, call: _Call, rules: dict) -> tuple:
         request = call.request
+        if call.kind == "program":
+            return self._program_key(request, rules)
         if call.plugin is None:  # an old-format answer: its URL as a request's would read
             return request["method"].upper(), _Normaliser(rules, _Reader({})).url(request["url"], "url"), "*"
         return request["method"].upper(), self._loosen(request["url"]), self._body_key(request["url"],
                                                                                         request.get("body"), rules)
+
+    def _program_key(self, request: dict, rules: dict) -> tuple:
+        """A program call's argv, and its input and variables, as it is matched by."""
+        argv, rest = self._program_texts(request, rules)
+        sent = request.get("input")
+        if sent is None or "sha256" not in sent:
+            rest = self._loosen(rest)
+        return RUN, self._loosen(argv), rest
+
+    @staticmethod
+    def _program_texts(request: dict, rules: dict) -> tuple[str, str]:
+        env = {n: v for n, v in (request.get("env") or {}).items() if n in rules["env"]}
+        return canonical(request["argv"]), canonical({"env": env, "input": request.get("input")})
 
     def _loosen(self, text: str) -> str:
         """A placeholder first seen in a request, and not yet bound, is a value the code
@@ -695,37 +902,67 @@ class Cassette:
         normaliser = _Normaliser(rules, self.reader)
         asked = normaliser.request(request, "calls.?.request")
         asked["url"] = self._loosen(asked["url"])
-        return asked["method"], asked["url"], self._body_key(asked["url"], asked["body"], rules), asked
+        return asked["method"], asked["url"], self._body_key(asked["url"], asked["body"], rules)
 
     def send(self, request: Request, timeout: float) -> Response:
         self.sent.append(request)
         rules = self._rules(request.plugin)
-        method, url, body, asked = self._live_key(request, rules)
+        key = self._live_key(request, rules)
+        return self._answer(self._find(request, key, rules).response)
+
+    def run(self, request: ProgramRequest, timeout: float) -> ProgramResult:
+        if request.local:
+            return self.programs.run(replace(request, env={**request.env, **OFFLINE}), timeout)
+        self.sent.append(request)
+        rules = self._rules(request.plugin)
+        request = _seen_by(request, rules)
+        asked = _Normaliser(rules, self.reader).program_request(request, "calls.?.request")
+        found = self._find(request, self._program_key(asked, rules), rules)
+        return self._program_answer(found.response)
+
+    def _find(self, request: Request | ProgramRequest, key: tuple, rules: dict) -> _Call:
+        """The recorded call that answers `request`, counted as used."""
+        with self.shared or nullcontext():
+            self._hear()
+            found, bound = self._match(request, key, rules)
+            if found is None:
+                raise NoSnapshot(self._no_snapshot(request, key, rules))
+            for name, value in bound.items():
+                self.reader.bind(name, value)
+                self.loose.discard(name)
+            found.used += 1
+            if self.shared is not None:
+                self.shared.tell({"cassette": self.scenario, "call": self.calls.index(found), "bound": bound})
+        return found
+
+    def _match(self, request: Request | ProgramRequest, key: tuple, rules: dict) -> tuple[_Call | None, dict]:
         found = None
         for call in self.calls:
             if call.plugin is not None and request.plugin and (call.plugin, call.operation) != (
                     request.plugin, request.operation):
                 continue
             want = self._recorded_key(call, rules)
-            if want[:2] != (method, url) or want[2] not in ("*", body):
+            if want[:2] != key[:2] or want[2] not in ("*", key[2]):
                 continue
-            if not call.used:
+            if not call.used and not call.taken:
                 bound = self._bindings(call, request, rules)
                 if bound is None:
                     continue
-                for name, value in bound.items():
-                    self.reader.bind(name, value)
-                    self.loose.discard(name)
-                found = call
-                break
+                return call, bound
             if call.sticky and found is None:
                 found = call
-        if found is None:
-            raise NoSnapshot(self._no_snapshot(request, asked, body, rules))
-        found.used += 1
-        return self._answer(found.response)
+        return found, {}
 
-    def _bindings(self, call: _Call, request: Request, rules: dict) -> dict[str, Any] | None:
+    def _hear(self) -> None:
+        """What the scenario's other processes answered and bound since the last call."""
+        for entry in self.shared.news() if self.shared is not None else ():
+            if entry.get("cassette") == self.scenario and entry["pid"] != os.getpid():
+                self.calls[entry["call"]].taken = True
+                for name, value in entry["bound"].items():
+                    self.reader.bind(name, value)
+                    self.loose.discard(name)
+
+    def _bindings(self, call: _Call, request: Request | ProgramRequest, rules: dict) -> dict[str, Any] | None:
         """The values `request` sends where `call`'s recorded request holds a loose
         placeholder: each one binds it. {} when there is none; None when they do not
         fit the map: one placeholder sent as two values, or a value that is already
@@ -733,17 +970,23 @@ class Cassette:
         if call.plugin is None or not self.loose:
             return {}
         recorded = call.request
-        body = recorded.get("body")
+        program = call.kind == "program"
+        body = recorded.get("input" if program else "body")
         if body is not None and "sha256" in body:
             return {}
-        texts = [recorded["url"], canonical(_graphql(recorded["url"], body, rules))]
+        texts = (list(self._program_texts(recorded, rules)) if program
+                 else [recorded["url"], canonical(_graphql(recorded["url"], body, rules))])
         if not any(m.group(0) in self.loose for t in texts for m in PLACEHOLDER.finditer(t)):
             return {}
-        raw = _Normaliser(rules, self.reader.raw_copy()).request(request, "calls.?.request")
-        sent = [raw["url"], canonical(_graphql(raw["url"], raw["body"], rules))]
+        normaliser = _Normaliser(rules, self.reader.raw_copy())
+        if program:
+            sent = list(self._program_texts(normaliser.program_request(request, "calls.?.request"), rules))
+        else:
+            raw = normaliser.request(request, "calls.?.request")
+            sent = [raw["url"], canonical(_graphql(raw["url"], raw["body"], rules))]
         found: dict[str, Any] = {}
         for i, (text, live) in enumerate(zip(texts, sent)):
-            pattern, groups = _binding_pattern(text, self.loose, json_text=i == 1)
+            pattern, groups = _binding_pattern(text, self.loose, json_text=program or i == 1)
             m = pattern.fullmatch(live)
             if m is None:
                 return {}
@@ -768,31 +1011,38 @@ class Cassette:
         if recorded.get("status") is None:
             return Response(None, error=recorded.get("error") or "no answer")
         headers = {k: self.reader.fill_text(v) for k, v in (recorded.get("headers") or {}).items()}
-        body = recorded.get("body")
-        if body is None:
-            data = b""
-        elif "json" in body:
-            data = json.dumps(self.reader.fill(body["json"])).encode("utf-8")
-        elif "text" in body:
-            data = self.reader.fill_text(body["text"]).encode("utf-8")
-        else:
-            data = base64.b64decode(body["base64"])
+        data = self._bytes(recorded.get("body"))
         lower = {k.lower(): v for k, v in headers.items()}
         return Response(recorded["status"], data, etag=lower.get("etag"), retry_after=lower.get("retry-after"),
                         headers=headers)
 
-    def _describe(self, plugin: str | None, operation: str | None, method: str, url: str) -> str:
-        return f"{plugin or '*'} {operation or '*'} {method} {url}"
+    def _bytes(self, body: dict | None) -> bytes:
+        if body is None:
+            return b""
+        if "json" in body:
+            return json.dumps(self.reader.fill(body["json"])).encode("utf-8")
+        if "text" in body:
+            return self.reader.fill_text(body["text"]).encode("utf-8")
+        return base64.b64decode(body["base64"])
 
-    def _no_snapshot(self, request: Request, asked: dict, body: str, rules: dict) -> str:
+    def _program_answer(self, recorded: dict) -> ProgramResult:
+        if recorded.get("exit") is None:
+            return ProgramResult(None, error=recorded.get("error") or "no answer")
+        return ProgramResult(recorded["exit"], self._bytes(recorded.get("stdout")), self._bytes(recorded.get("stderr")))
+
+    def _describe(self, plugin: str | None, operation: str | None, key: tuple) -> str:
+        what = " ".join(json.loads(key[1])) if key[0] == RUN else f"{key[0]} {key[1]}"
+        return f"{plugin or '*'} {operation or '*'} {what}"
+
+    def _no_snapshot(self, request: Request | ProgramRequest, key: tuple, rules: dict) -> str:
         lines = [f"no recorded call in {self.scenario} for "
-                 f"{self._describe(request.plugin, request.operation, asked['method'], asked['url'])}"]
+                 f"{self._describe(request.plugin, request.operation, key)}"]
         best, best_score = None, -1
         for i, call in enumerate(self.calls):
             want = self._recorded_key(call, rules)
             score = (4 * (call.plugin in (None, request.plugin) and call.operation in (None, request.operation))
-                     + 2 * (want[0] == asked["method"]) + 3 * (want[1] == asked["url"]) + (want[2] in ("*", body)))
-            score = 2 * score + (not call.used)
+                     + 2 * (want[0] == key[0]) + 3 * (want[1] == key[1]) + (want[2] in ("*", key[2])))
+            score = 2 * score + (not call.used and not call.taken)
             if score > best_score:
                 best, best_score = (i, call, want), score
         if best is None:
@@ -800,9 +1050,9 @@ class Cassette:
         else:
             i, call, want = best
             used = f", already answered {call.used} time{'s' * (call.used != 1)}" if call.used else ""
-            lines.append(f"nearest: call {i}, "
-                         f"{self._describe(call.plugin, call.operation, want[0], want[1])}{used}")
-            lines += _differences(want, (asked["method"], asked["url"], body))
+            used = used or (", already answered in another process" if call.taken else "")
+            lines.append(f"nearest: call {i}, {self._describe(call.plugin, call.operation, want)}{used}")
+            lines += _differences(want, key)
         lines.append(f'record it: pubtest record "{self.scenario}"')
         return "\n".join(lines)
 
@@ -812,14 +1062,41 @@ class Cassette:
         return {"calls": len(self.calls), "used": [i for i, c in enumerate(self.calls) if c.used],
                 "sent": len(self.sent), "answered": sum(c.used for c in self.calls)}
 
-    def unused(self) -> list[str]:
-        """The recorded calls never made, as "plugin operation METHOD url"."""
-        return [self._describe(c.plugin, c.operation, c.request["method"].upper(), c.request["url"])
-                for c in self.calls if not c.used]
+    def describe(self, call: _Call) -> str:
+        """A recorded call as "plugin operation METHOD url", or its argv."""
+        if call.kind == "program":
+            return self._describe(call.plugin, call.operation, (RUN, canonical(call.request["argv"])))
+        return self._describe(call.plugin, call.operation, (call.request["method"].upper(), call.request["url"]))
 
-    def close(self) -> None:
+    def unused(self) -> list[str]:
+        """The recorded calls never made, here or in a process `merge()` heard of, each
+        as `describe()` says it."""
+        return [self.describe(c) for c in self.calls if not c.used and not c.taken]
+
+    def merge(self, reports: Iterable[dict], cassette: str) -> int:
+        """Takes in what the programs a scenario ran answered from this cassette, from
+        their reports (`cassette_reports()`, `child_reports()`): a call one of them used
+        is used. `cassette` is the INTEGRATIONS_CASSETTE they were given. Returns how many
+        calls they made that no recording answered."""
+        missed = 0
+        for report in reports:
+            missed += max(0, report.get("sent", 0) - report.get("answered", 0))
+            if report.get("cassette") == cassette:
+                for i in report.get("used", []):
+                    if 0 <= i < len(self.calls):
+                        self.calls[i].taken = True
+        return missed
+
+    def close(self, reports: Iterable[dict] = (), cassette: str | None = None) -> None:
         """Raises `UnusedCalls` when a recorded call was never made; in record mode it
-        only warns, as the recording being made replaces this one."""
+        only warns, as the recording being made replaces this one. `reports`, the
+        scenario's programs' for INTEGRATIONS_CASSETTE `cassette`, are merged first, and
+        it raises `NoSnapshot` when one of them made a call with no recording."""
+        missed = self.merge(reports, cassette or "")
+        self._hear()
+        if missed and self.mode != "record":
+            raise NoSnapshot(f"{missed} call{'s' * (missed != 1)} a program made had no recording in {self.scenario}\n"
+                             f'record it: pubtest record "{self.scenario}"')
         left = self.unused()
         if not left:
             return
@@ -898,7 +1175,20 @@ def _sized(body: Any) -> str:
     return _short(canonical(body))
 
 
+def _program_differences(want: tuple, got: tuple) -> list[str]:
+    out = []
+    if want[1] != got[1]:
+        out.append(f"argv: recorded {_short(want[1], 200)}, sent {_short(got[1], 200)}")
+    w, g = json.loads(want[2]), json.loads(got[2])
+    for part in ("env", "input"):
+        if w[part] != g[part]:
+            out.append(f"{part}: recorded {_sized(w[part])}, sent {_sized(g[part])}")
+    return out
+
+
 def _differences(want: tuple, got: tuple) -> list[str]:
+    if want[0] == got[0] == RUN:
+        return _program_differences(want, got)
     out = []
     if want[0] != got[0]:
         out.append(f"method: recorded {want[0]}, sent {got[0]}")
@@ -906,6 +1196,8 @@ def _differences(want: tuple, got: tuple) -> list[str]:
         out.append(f"url: recorded {want[1]}, sent {got[1]}")
     if want[2] not in ("*", got[2]):
         w, g = json.loads(want[2]), json.loads(got[2])
+        if RUN in (want[0], got[0]):
+            return out
         if isinstance(w, dict) and "sha256" in w or isinstance(g, dict) and "sha256" in g:
             out.append(f"body: recorded {_sized(w)}, sent {_sized(g)}")
             return out
@@ -946,13 +1238,13 @@ class Recorder:
     def __init__(self, inner: Transport, path: Path | str | None = None, plugins: Any = registry, *,
                  scenario: str | None = None, consumer: str | None = None,
                  clock: Callable[[], float] = time.monotonic, now: Callable[[], datetime] | None = None,
-                 names: dict[str, str] | None = None):
+                 names: dict[str, str] | None = None, shared: Shared | None = None):
         self.inner, self.path, self.plugins = inner, Path(path) if path else None, plugins
-        self.names = dict(names or {})
+        self.names, self.shared = dict(names or {}), shared
         self.root = cassettes_dir(self.path)
         self.scenario, self.consumer, self.clock = scenario, consumer, clock
         self.now = now or (lambda: datetime.now(timezone.utc))
-        self.calls: list[tuple[Request, Response, int]] = []
+        self.calls: list[tuple[Any, Any, int]] = []  # request, answer, milliseconds
 
     def send(self, request: Request, timeout: float) -> Response:
         started = self.clock()
@@ -960,24 +1252,61 @@ class Recorder:
         self.calls.append((request, response, int(round((self.clock() - started) * 1000))))
         return response
 
+    def run(self, request: ProgramRequest, timeout: float) -> ProgramResult:
+        """Runs it through `inner` and keeps it, unless it is local."""
+        if request.local:
+            return self.inner.run(request, timeout)
+        started = self.clock()
+        result = self.inner.run(request, timeout)
+        seen = _seen_by(request, self.plugins.record(request.plugin or None))
+        self.calls.append((seen, result, int(round((self.clock() - started) * 1000))))
+        return result
+
+    def is_secret(self, value: str) -> bool:
+        """Whether `value` is a secret this recording has seen, in this process's calls or
+        in those of the scenario's others."""
+        values = _Writer()
+        self._normalised(values, [])
+        if values.told(value):
+            return True
+        state = self.shared.recorded() if self.shared is not None else None
+        if state is None:
+            return False
+        values.restore(state["values"])
+        return values.told(value)
+
     def recording(self) -> dict:
         """The calls kept so far, normalised: a cassette's `current`. Raises
         `SecretInRecording` when a secret would be in it."""
-        values = _Writer({**names_from(), **self.names})
+        return self._recording(_Writer({**names_from(), **self.names}), [])
+
+    def _recording(self, values: _Writer, before: list[dict]) -> dict:
+        """The calls kept so far after `before`, the scenario's other processes'."""
         calls: list[dict] = []
         for _ in range(2):  # the second time, every value the first met is known everywhere
-            calls = []
-            for i, (request, response, elapsed) in enumerate(self.calls):
-                normaliser = _Normaliser(self.plugins.record(request.plugin or None), values)
-                calls.append({"kind": "http", "plugin": request.plugin or None, "operation": request.operation or None,
-                              "request": normaliser.request(request, f"calls.{i}.request"),
-                              "response": normaliser.response(response, f"calls.{i}.response"),
-                              "elapsed_ms": elapsed})
+            calls = self._normalised(values, before)
         current = {"recorded": {"at": self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), "integrations": __version__,
                                 "consumer": self.consumer},
                    "volatile": values.entries, "calls": calls}
-        _no_secrets(current, values.secrets)
+        _no_secrets(current, values)
         return current
+
+    def _normalised(self, values: _Writer, before: list[dict]) -> list[dict]:
+        calls = list(before)
+        for i, (request, response, elapsed) in enumerate(self.calls, len(before)):
+            normaliser = _Normaliser(self.plugins.record(request.plugin or None), values)
+            who = {"plugin": request.plugin or None, "operation": request.operation or None}
+            if isinstance(request, ProgramRequest):
+                calls.append({"kind": "program", **who,
+                              "request": normaliser.program_request(request, f"calls.{i}.request"),
+                              "result": normaliser.program_result(response, f"calls.{i}.result"),
+                              "elapsed_ms": elapsed})
+                continue
+            calls.append({"kind": "http", **who,
+                          "request": normaliser.request(request, f"calls.{i}.request"),
+                          "response": normaliser.response(response, f"calls.{i}.response"),
+                          "elapsed_ms": elapsed})
+        return calls
 
     def save(self, path: Path | str | None = None) -> Path:
         """Writes the recording to `path`. Into an existing cassette it goes as the
@@ -989,26 +1318,56 @@ class Recorder:
             raise ValueError("a recording needs a path to be saved to")
         root = self.root if self.root is not None else cassettes_dir(given)
         target = cassette_path(given, root)
-        current = self.recording()
+        if self.shared is None:
+            return self._save(given, target, root, None)
+        with self.shared:
+            state = self.shared.recorded()
+            return self._save(given, target, root, state if state and state["cassette"] == str(target) else None)
+
+    def _save(self, given: Path, target: Path, root: Path | None, state: dict | None) -> Path:
+        """`state` is the scenario's other processes', when one has recorded into the
+        cassette already: this one's calls go after theirs."""
         old: dict = {}
         if target.exists():
             old = json.loads(target.read_text(encoding="utf-8"))
+        if state is None:
+            values, before = _Writer({**names_from(), **self.names}), []
+        else:
+            values, before = _Writer({**names_from(), **self.names}), old["current"]["calls"]
+            values.restore(state["values"])
+        current = self._recording(values, before)
+        if self.shared is not None:
+            self.shared.keep_state({"cassette": str(target), "values": values.state()})
         baseline = None
-        if old.get("format") == FORMAT:
+        if state is not None:
+            baseline = old.get("baseline")
+        elif old.get("format") == FORMAT:
             baseline = old.get("baseline") if old.get("baseline") is not None else old.get("current")
         scenario = self.scenario or old.get("scenario") or given.stem
         return write_cassette(target, {"format": FORMAT, "scenario": scenario, "current": current, "baseline": baseline},
                               root)
 
 
-def _no_secrets(current: dict, secrets: dict[str, str]) -> None:
+def secrets_of(transport: Any) -> Callable[[str], bool]:
+    """Whether a value is a secret the recording under `transport` has seen; of one that
+    records nothing, never."""
+    while transport is not None and not hasattr(transport, "is_secret"):
+        transport = getattr(transport, "inner", None)
+    return transport.is_secret if transport is not None else lambda value: False
+
+
+def _no_secrets(current: dict, values: _Writer) -> None:
     for i, call in enumerate(current["calls"]):
-        for side in ("request", "response"):
+        for side in ("request", "response", "result"):
+            if side not in call:
+                continue
             written = json.dumps(call[side], ensure_ascii=False)
-            for secret, seen in secrets.items():
-                if secret in written or json.dumps(secret, ensure_ascii=False)[1:-1] in written:
-                    raise SecretInRecording(f"a secret seen at {seen} would be written in calls.{i}.{side}: "
-                                            "the recording is not saved")
+            seen = [where for secret, where in values.secrets.items()
+                    if secret in written or json.dumps(secret, ensure_ascii=False)[1:-1] in written]
+            where = seen[0] if seen else values.leaked(written)
+            if where:
+                raise SecretInRecording(f"a secret seen at {where} would be written in calls.{i}.{side}: "
+                                        "the recording is not saved")
 
 
 def cassettes_dir(given: Path | str | None = None) -> Path | None:
@@ -1073,9 +1432,15 @@ def _glob(pattern: str) -> re.Pattern:
     return re.compile("^" + ".*".join(re.escape(p) for p in pattern.split("*")) + "$")
 
 
+MALFORMED = "⟦malformed".encode("utf-8")
+EFFECTS = ("no-answer", "status", "slow", "malformed", "then-recorded")
+PROGRAM_EFFECTS = ("not-installed", "timeout", "exit")
+
+
 class Fault:
-    """One rule of `Faulty`: which calls (`match`), which of them (`nth`) and what
-    happens to them (`effect`), with a `body` and `headers` for a status."""
+    """One rule of `Faulty`: which calls (`match`, or `program` and `argv`), which of
+    them (`nth`) and what happens to them (`effect`), with a `body` and `headers` for a
+    status, `stdout` and `stderr` for an exit."""
 
     def __init__(self, rule: dict):
         self.rule = rule
@@ -1086,19 +1451,26 @@ class Fault:
             self.operation, at = words[at], at + 1
         self.method = words[at] if len(words) > at else None
         self.path = _glob(words[at + 1]) if len(words) > at + 1 else None
+        self.program, self.argv = rule.get("program"), rule.get("argv")
         self.nth = str(rule.get("nth", "*"))
         self.effect, _, self.argument = str(rule["effect"]).partition(" ")
-        if self.effect not in ("no-answer", "status", "slow", "malformed", "then-recorded"):
-            raise ValueError(f"no fault {rule['effect']!r}: no-answer, status N, slow S, malformed or then-recorded")
+        if self.effect not in EFFECTS + PROGRAM_EFFECTS:
+            raise ValueError(f"no fault {rule['effect']!r}: no-answer, status N, slow S, malformed or then-recorded, "
+                             "or a program's not-installed, timeout or exit N")
+        if (self.effect in PROGRAM_EFFECTS or self.argv) and not self.program:
+            raise ValueError(f"the fault {rule['effect']!r} needs the program it is of")
         self.seen = 0
 
-    def matches(self, request: Request) -> bool:
+    def matches(self, request: Request | ProgramRequest) -> bool:
         plugin = request.plugin or ""
         if self.plugin != "*" and plugin != self.plugin and not plugin.startswith(self.plugin + "."):
             return False
         if self.operation and self.operation != request.operation:
             return False
-        if self.method and self.method != request.method.upper():
+        if isinstance(request, ProgramRequest):
+            return (not self.method and self.program in (None, request.name)
+                    and (not self.argv or registry.argv_matches(self.argv, request.argv[1:])))
+        if self.program or (self.method and self.method != request.method.upper()):
             return False
         m = URL.match(request.url)
         return not self.path or bool(self.path.match(m.group(3) or "/" if m else request.url))
@@ -1129,22 +1501,76 @@ class Faulty:
       "malformed", the answer with half its body and then text no parser reads; or
       "then-recorded", which passes the call through.
 
-    The first rule that matches a call and whose `nth` it is decides; a call no rule
-    decides passes through. Only no-answer and status keep the call from `inner`, so a
-    cassette under it still holds the recorded call."""
+    A program call meets the rules with no METHOD PATH too: no-answer is its program's
+    `unreachable` answer, status N an exit of 1 saying "HTTP N", malformed half its
+    output. A rule of a program alone says `program` ("gh"), and maybe `argv`, a pattern
+    of its arguments ("api -X PUT *"), in place of METHOD PATH; its effects are those,
+    and "not-installed", "timeout" (it does not finish in time) and "exit N", with the
+    rule's `stdout` and `stderr`.
 
-    def __init__(self, inner: Transport, rules: list[dict], *, advance: Callable[[float], None] | None = None):
-        self.inner, self.rules = inner, [Fault(r) for r in rules]
+    The first rule that matches a call and whose `nth` it is decides; a call no rule
+    decides passes through. Only slow, malformed and then-recorded reach `inner`, so a
+    cassette under it still holds the recorded call. With `shared`, `nth` counts the
+    calls of every process of the scenario."""
+
+    def __init__(self, inner: Transport, rules: list[dict], *, advance: Callable[[float], None] | None = None,
+                 shared: Shared | None = None):
+        self.inner, self.rules, self.shared = inner, [Fault(r) for r in rules], shared
         self.advance = advance or (lambda seconds: None)
         self.slept = 0.0
 
-    def send(self, request: Request, timeout: float) -> Response:
+    def _choose(self, request: Request | ProgramRequest) -> Fault | None:
         chosen = None
-        for fault in self.rules:
-            if fault.matches(request):
-                fault.seen += 1
-                if chosen is None and fault.applies():
-                    chosen = fault
+        with self.shared or nullcontext():
+            for entry in self.shared.news() if self.shared is not None else ():
+                if "fault" in entry and entry["pid"] != os.getpid():
+                    self.rules[entry["fault"]].seen += 1
+            for i, fault in enumerate(self.rules):
+                if fault.matches(request):
+                    fault.seen += 1
+                    if self.shared is not None:
+                        self.shared.tell({"fault": i})
+                    if chosen is None and fault.applies():
+                        chosen = fault
+        return chosen
+
+    def _slow(self, seconds: float, timeout: float) -> float | None:
+        """The time left after a slow answer's `seconds`; None when there is none."""
+        spent = min(seconds, timeout)
+        self.advance(spent)
+        self.slept += spent
+        return timeout - seconds if seconds < timeout else None
+
+    def run(self, request: ProgramRequest, timeout: float) -> ProgramResult:
+        chosen = self._choose(request)
+        if chosen is None or chosen.effect == "then-recorded":
+            return self.inner.run(request, timeout)
+        if chosen.effect == "not-installed":
+            return ProgramResult(None, error="not installed")
+        if chosen.effect == "timeout":
+            self._slow(timeout, timeout)
+            return ProgramResult(None, error="timeout")
+        if chosen.effect == "exit":
+            return ProgramResult(int(chosen.argument), *(str(chosen.rule.get(n, "")).encode("utf-8")
+                                                         for n in ("stdout", "stderr")))
+        if chosen.effect == "no-answer":
+            owner = registry.programs().get(request.name)
+            said = (owner[1].get("unreachable") if owner else None) or {"exit": 1, "stderr": "no answer: fault injected"}
+            return ProgramResult(said["exit"], *(said.get(n, "").encode("utf-8") for n in ("stdout", "stderr")))
+        if chosen.effect == "status":
+            body = chosen.rule.get("body")
+            data = b"" if body is None else (body if isinstance(body, str) else json.dumps(body)).encode("utf-8")
+            return ProgramResult(1, data, f"{request.name}: HTTP {chosen.argument}".encode("utf-8"))
+        if chosen.effect == "slow":
+            left = self._slow(float(chosen.argument), timeout)
+            return ProgramResult(None, error="timeout") if left is None else self.inner.run(request, left)
+        result = self.inner.run(request, timeout)  # malformed
+        if result.exit is None:
+            return result
+        return replace(result, stdout=result.stdout[:len(result.stdout) // 2] + MALFORMED)
+
+    def send(self, request: Request, timeout: float) -> Response:
+        chosen = self._choose(request)
         if chosen is None or chosen.effect == "then-recorded":
             return self.inner.send(request, timeout)
         if chosen.effect == "no-answer":
@@ -1157,18 +1583,14 @@ class Faulty:
             return Response(int(chosen.argument), data, etag=lower.get("etag"), retry_after=lower.get("retry-after"),
                             headers=headers)
         if chosen.effect == "slow":
-            seconds = float(chosen.argument)
-            if seconds >= timeout:
-                self.advance(timeout)
-                self.slept += timeout
+            left = self._slow(float(chosen.argument), timeout)
+            if left is None:
                 return Response(None, error=f"no answer: timed out after {timeout:g} s")
-            self.advance(seconds)
-            self.slept += seconds
-            return self.inner.send(request, timeout - seconds)
+            return self.inner.send(request, left)
         answer = self.inner.send(request, timeout)  # malformed
         if answer.status is None:
             return answer
-        return replace(answer, body=answer.body[:len(answer.body) // 2] + "⟦malformed".encode("utf-8"))
+        return replace(answer, body=answer.body[:len(answer.body) // 2] + MALFORMED)
 
 
 # --- the current transport --------------------------------------------------------
@@ -1240,17 +1662,17 @@ def current_transport() -> Transport:
         if mode == "live":
             _by_mode[key] = Network()
         elif mode == "replay":
-            _by_mode[key] = Cassette(path, mode="replay")
+            _by_mode[key] = Cassette(path, mode="replay", shared=shared_from())
             _named[key] = os.environ[CASSETTE]
         else:
-            recorder = Recorder(Network(), path)
+            recorder = Recorder(Network(), path, shared=shared_from())
             atexit.register(_save_at_exit, recorder)
             _by_mode[key] = recorder
     if not rules:
         return _by_mode[key]
     faulted = (mode, path, os.environ[FAULTS])
     if faulted not in _faulty:
-        _faulty[faulted] = Faulty(_by_mode[key], rules)
+        _faulty[faulted] = Faulty(_by_mode[key], rules, shared=shared_from())
     return _faulty[faulted]
 
 
@@ -1261,6 +1683,29 @@ def cassette_reports() -> list[dict]:
     `Cassette.report()`."""
     return [{"cassette": _named[key], **transport.report()} for key, transport in list(_by_mode.items())
             if isinstance(transport, Cassette) and key in _named]
+
+
+def write_report(path: Path | str | None = None) -> None:
+    """What this process replayed (`cassette_reports()`), a JSON line each, at the end of
+    the file `path`, by default INTEGRATIONS_CASSETTE_REPORT: a harness's hook for the
+    programs a scenario runs. Nothing without either."""
+    target = path or os.environ.get(REPORT)
+    if not target:
+        return
+    with open(target, "a", encoding="utf-8") as out:
+        for report in cassette_reports():
+            out.write(json.dumps({"pid": os.getpid(), "language": "python", **report}) + "\n")
+
+
+def child_reports(path: Path | str | None = None) -> list[dict]:
+    """What the programs a scenario ran replayed, from their reports (`write_report()`)
+    in `path`, by default INTEGRATIONS_CASSETTE_REPORT; [] when there is none. A harness
+    gives them to the scenario's `Cassette.close()`, so a call only a program made is not
+    taken for one never made."""
+    target = path or os.environ.get(REPORT)
+    if not target or not Path(target).is_file():
+        return []
+    return [json.loads(line) for line in Path(target).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _save_at_exit(recorder: Recorder) -> None:

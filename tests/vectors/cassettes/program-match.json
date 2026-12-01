@@ -1,0 +1,370 @@
+{
+  "description": "A program call is matched by argv, input and the plugin's variables, in recorded order; a miss names the nearest and the difference",
+  "cassette": {
+    "format": "integrations.cassette/1",
+    "scenario": "s",
+    "current": {
+      "recorded": {},
+      "volatile": {},
+      "calls": [
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "a"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "one"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "a"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "two"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-write",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "PUT",
+              "a",
+              "--input",
+              "-"
+            ],
+            "input": {
+              "json": {
+                "a": 1,
+                "b": [
+                  2
+                ]
+              }
+            },
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": ""
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "e"
+            ],
+            "input": null,
+            "env": {
+              "GH_REPO": "o/r",
+              "GH_TOKEN": "present"
+            }
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "env"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "repo-read",
+          "request": {
+            "argv": [
+              "gh",
+              "repo",
+              "view"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "never"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        }
+      ]
+    },
+    "baseline": null
+  },
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "a"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "a"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "a"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "a",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "a": 1,
+            "b": [
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "a",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "text": "{\"b\": [2],  \"a\": 1}"
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "e"
+        ],
+        "env": {
+          "GH_REPO": "o/other"
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "e"
+        ],
+        "env": {
+          "GH_REPO": "o/r",
+          "GH_TOKEN": "another"
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "b"
+        ]
+      }
+    },
+    {
+      "unused": true
+    },
+    {
+      "close": true
+    },
+    {
+      "close": true,
+      "cassette": "c.json",
+      "reports": [
+        {
+          "cassette": "c.json",
+          "calls": 5,
+          "used": [
+            4
+          ],
+          "sent": 1,
+          "answered": 1
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "one"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "two"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "github.repo-ops settings-read gh api -X GET a",
+          "nearest: call",
+          "already answered 1 time"
+        ]
+      },
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "input: recorded {\"json\":{\"a\":1,\"b\":[2]}}, sent {\"json\":{\"a\":1,\"b\":[3]}}"
+        ]
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "env: recorded {\"GH_REPO\":\"o/r\"}, sent {\"GH_REPO\":\"o/other\"}"
+        ]
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "env"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "argv: recorded",
+          "sent [\"gh\",\"api\",\"-X\",\"GET\",\"b\"]",
+          "pubtest record \"s\""
+        ]
+      },
+      {
+        "unused": [
+          "github.repo-ops repo-read gh repo view"
+        ]
+      },
+      {
+        "raises": "UnusedCalls",
+        "mentions": [
+          "1 recorded call in s never made",
+          "github.repo-ops repo-read gh repo view"
+        ]
+      },
+      {
+        "closed": true
+      }
+    ]
+  }
+}

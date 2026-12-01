@@ -6,6 +6,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {"type": "string"},
+    "version": {"const": 2, "description": "The file's version. One that names none is version 1, which `integrations migrate` brings here"},
     "uses": {
       "type": "array",
       "items": {
@@ -15,7 +16,24 @@
         "properties": {
           "plugin": {"type": "string", "minLength": 1},
           "paths": {"$ref": "#/$defs/strings", "description": "Path patterns: ** crosses directories; a trailing / means everything under it. Empty only for a manual plugin or an advisory use"},
-          "mode": {"$ref": "#/$defs/mode"}
+          "mode": {"$ref": "#/$defs/mode"},
+          "operations": {"$ref": "#/$defs/strings", "description": "The plugin's operations it uses; any, when it names none"},
+          "route": {"const": "shim", "description": "Its program is run by code with no Caller, and reaches a recording through integrations-shim only"}
+        }
+      }
+    },
+    "outside_caller": {
+      "type": "array",
+      "description": "Programs these files still run outside Caller.run, each until a day, 2026-12-31 at the latest, with the reason",
+      "items": {
+        "type": "object",
+        "required": ["path", "program", "until", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "description": "One file, not a pattern"},
+          "program": {"type": "string", "minLength": 1},
+          "until": {"type": "string", "pattern": "^(20[01]\\d|202[0-6])-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"},
+          "reason": {"type": "string", "minLength": 1}
         }
       }
     },
@@ -57,6 +75,8 @@
       }
     }
   },
+  "if": {"not": {"required": ["version"]}},
+  "then": {"properties": {"outside_caller": false, "uses": {"items": {"properties": {"route": false}}}}},
   "$defs": {
     "mode": {"enum": ["required", "advisory"], "default": "required", "description": "advisory: a stale declaration warns and does not fail the scan. An undeclared hit always fails"},
     "strings": {"type": "array", "items": {"type": "string", "minLength": 1}},

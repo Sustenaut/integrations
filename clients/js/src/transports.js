@@ -3,7 +3,8 @@
 // Workers, with no dependencies; the vectors in tests/vectors/cassettes/ run on both.
 //
 // A transport is an object with a fetch(url, init) that answers a Response, as
-// globalThis.fetch does. A Caller tells it the call's plugin, operation and timeout in
+// globalThis.fetch does, and a run(request, timeout) that answers a ProgramResult, for a
+// program (Node only). A Caller tells it the call's plugin, operation and timeout in
 // init.integrations.
 //
 // - new Cassette(pathOrData) answers from a recording (integrations.cassette/1, or the
@@ -16,6 +17,9 @@
 // - currentTransport() is the one use() installed, else the one INTEGRATIONS_MODE picks,
 //   under the faults INTEGRATIONS_FAULTS names; cassetteReports() says which recorded
 //   calls the cassettes it made answered, for a harness to check at exit.
+// - A local operation (its plugin's local) is never recorded: a replay runs it for real,
+//   with the network shut. A scenario's processes share its cassette through the directory
+//   INTEGRATIONS_SHARED names, as transports.py says.
 // - useClock() sets the clock, sleep and jitter a Caller given none of them uses.
 //
 // Placeholders: a volatile value is written ⟦integrations:KIND:N⟧, the same one wherever
@@ -59,8 +63,20 @@ export const CASSETTES = "INTEGRATIONS_CASSETTES";
 export const MARKER = "PUBTEST_RUN";
 export const NAMES = "INTEGRATIONS_NAMES";
 export const FAULTS = "INTEGRATIONS_FAULTS";
+export const REPORT = "INTEGRATIONS_CASSETTE_REPORT";
+export const SHARED = "INTEGRATIONS_SHARED";
 const MODES = ["live", "replay", "record"];
 
+// The port nothing listens on (discard's), where a local operation's proxies point.
+const DEAD = "http://127.0.0.1:9";
+// What shuts the network for a local operation in replay: one that reaches out fails.
+export const OFFLINE = Object.freeze({
+  CARGO_NET_OFFLINE: "true", npm_config_offline: "true", UV_OFFLINE: "1", PIP_NO_INDEX: "1",
+  ...Object.fromEntries(["http_proxy", "https_proxy", "all_proxy"].flatMap((p) => [[p, DEAD], [p.toUpperCase(), DEAD]])),
+  NO_PROXY: "", no_proxy: "", GIT_ALLOW_PROTOCOL: "file", GIT_SSH_COMMAND: "false", GIT_TERMINAL_PROMPT: "0",
+});
+
+const RUN = "run"; // a program call's method, in its key: no HTTP method is in lower case
 const PREFIX = "⟦integrations:";
 const ESCAPE = "⟦integrations:escape⟧";
 const SECRET = "⟦integrations:secret⟧";
@@ -126,6 +142,22 @@ export class ModeError extends Error {
   }
 }
 
+// A program, or an argv of one, no plugin's program block declares.
+export class UndeclaredProgram extends Error {
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+// An argument is a secret's value, which any process on the machine can read.
+export class SecretInArgv extends Error {
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
 // --- record rules -------------------------------------------------------------------
 
 const SECRET_HEADERS = ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"];
@@ -158,13 +190,194 @@ function recordBlock(name, seen = []) {
 export function record(pluginId) {
   let rules = {
     keep_headers: [], volatile: { headers: [], json: [], values: {} },
-    secret: { headers: [...SECRET_HEADERS], json: [], query: [] }, match: { ...MATCH }, customers: null,
+    secret: { headers: [...SECRET_HEADERS], json: [], query: [], env: [] }, match: { ...MATCH }, customers: null, env: [],
   };
   if (pluginId && !pluginId.startsWith("_") && RECORD[pluginId]) rules = merge(rules, recordBlock(pluginId));
   return rules;
 }
 
 export const registry = Object.freeze({ record });
+
+// --- programs ------------------------------------------------------------------------
+
+// One word of an argv pattern as a regex for one argument: * is any text in it, (a|b)
+// either, each of them a pattern too; anything else is itself.
+function wordSource(token) {
+  return (token.match(/\([^()]*\)|\*|[^()*]+|[()]/g) ?? []).map((part) => {
+    if (part === "*") return "[^\\0]*";
+    if (part.startsWith("(") && part.endsWith(")") && part.length > 1) return `(?:${part.slice(1, -1).split("|").map(wordSource).join("|")})`;
+    return escapeRegExp(part);
+  }).join("");
+}
+
+const argvRegexes = new Map();
+
+// An argv pattern, such as "api -X (PUT|POST) *", as a regex for the arguments each
+// followed by a NUL. ** is any arguments, and so is a last *. Not whole: a pattern the
+// arguments start with, whose last * is one argument.
+function argvRegex(pattern, whole = true) {
+  const key = `${whole} ${pattern}`;
+  if (!argvRegexes.has(key)) {
+    const tokens = pattern.split(/\s+/).filter(Boolean);
+    const source = tokens.map((token, i) => (token === "**" || (whole && token === "*" && i === tokens.length - 1) ? "(?:[^\\0]*\\0)*" : `${wordSource(token)}\\0`)).join("");
+    argvRegexes.set(key, new RegExp(`^${source}${whole ? "$" : ""}`));
+  }
+  return argvRegexes.get(key);
+}
+
+const nulled = (words) => words.map((w) => `${w}\0`).join("");
+export const argvMatches = (pattern, words) => argvRegex(pattern).test(nulled(words));
+
+// A program's name, from argv[0] however it was written.
+export const programName = (argv0) => argv0.split("/").at(-1);
+
+// Every variable some plugin's record.secret.env names: one plugin's secret is no argument
+// of another's program.
+export const secretEnv = () => [...new Set(Object.values(RECORD).flatMap((r) => r.secret?.env ?? []))].sort();
+
+// Whether a value is a secret the recording under transport has seen; of one that records
+// nothing, never.
+export function secretsOf(transport) {
+  let at = transport;
+  while (at && !at.isSecret) at = at.inner;
+  return at ? (value) => at.isSecret(value) : () => false;
+}
+
+// The plugin an argv is a call of, and the first row of its program's operations that
+// matches; null when none does: it is undeclared. operation is what the caller says it is,
+// taken where the row names it in also.
+export function programCall(argv, operation = null) {
+  const program = argv.length ? PROGRAMS[programName(argv[0])] : undefined;
+  if (!program) return null;
+  let text = nulled(argv.slice(1));
+  for (let left = true; left;) {
+    left = false;
+    for (const pattern of program.options ?? []) {
+      const m = argvRegex(pattern, false).exec(text);
+      if (m?.[0]) {
+        text = text.slice(m[0].length);
+        left = true;
+      }
+    }
+  }
+  const row = program.operations.find((o) => o.argv.some((p) => argvRegex(p).test(text)));
+  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row] : null;
+}
+
+// How a program ended: its exit (a signal's number, negative) and what it wrote, or the
+// error that stopped it, "timeout" or "not installed".
+export class ProgramResult {
+  constructor(exit, stdout = new Uint8Array(), stderr = new Uint8Array(), error = null) {
+    Object.assign(this, { exit, stdout, stderr, error });
+  }
+
+  get ok() {
+    return this.exit === 0;
+  }
+
+  text() {
+    return new TextDecoder().decode(this.stdout);
+  }
+
+  errorText() {
+    return new TextDecoder().decode(this.stderr);
+  }
+
+  json() {
+    const text = this.text();
+    return text.trim() ? JSON.parse(text) : null;
+  }
+}
+
+// A run of argv as its plugin's program block declares it, and the block's row for it.
+// operation is what the caller says it is, where the row allows it.
+// An argument may be no secret's value: of a variable any plugin's record.secret.env names,
+// of a secret input, or one known(value) says a recording has seen (secretsOf).
+// Throws SecretInArgv, then UndeclaredProgram; neither says a value.
+export function programRequest(argv, { input = null, env: vars = {}, cwd = null, secretInput = false, operation = null, known = () => false } = {}) {
+  if (!Array.isArray(argv) || !argv.length || !argv.every((a) => typeof a === "string")) throw new TypeError("argv is a program's name and its arguments, each text");
+  const name = programName(argv[0]);
+  const called = programCall(argv, operation);
+  const secret = secretInput || Boolean(called?.[1].secret_input);
+  const data = typeof input === "string" ? utf8(input) : input;
+  // The caller's own variables, and this process's: a value set over another is still one.
+  const secrets = new Set([env(), vars].flatMap((given) => secretEnv().map((n) => given[n])).filter(Boolean));
+  if (secret && data?.length) for (const v of [textFrom(data), textFrom(data).trim()]) secrets.add(v);
+  argv.forEach((arg, i) => {
+    for (const value of [arg, arg.slice(arg.indexOf("=") + 1)]) {
+      if (value.length >= MIN_SECRET && (secrets.has(value) || known(value))) throw new SecretInArgv(`argument ${i} of ${name} is a secret's value: pass it on standard input`);
+    }
+  });
+  if (!called) throw new UndeclaredProgram(`no plugin declares the program call: ${argv.join(" ")}`);
+  const [plugin, row] = called;
+  return [{ argv: [...argv], name, input: data, env: { ...vars }, cwd, secretInput: secret, plugin, operation: row.operation, local: row.local }, row];
+}
+
+const textFrom = (bytes) => new TextDecoder().decode(bytes);
+const isProgram = (request) => Array.isArray(request.argv);
+
+// Whether a try's end is one another try may not meet: it ran out of time, or its program
+// names the exit, or what it said, as transient.
+export function transient(request, result) {
+  if (result.error === "timeout") return true;
+  const rule = PROGRAMS[request.name]?.transient ?? {};
+  if (result.exit === null || result.exit === 0) return false;
+  return Boolean(rule.exits?.includes(result.exit) || (rule.stderr && new RegExp(rule.stderr).test(result.errorText())));
+}
+
+const SHIMS = new Set(["integrations-shim", "integrations-shim.js"]);
+
+function isShim(file) {
+  try {
+    return SHIMS.has(nodePath().basename(nodeFs().realpathSync(file)));
+  } catch {
+    return false;
+  }
+}
+
+function executable(file) {
+  const fs = nodeFs();
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The file argv[0] is, on search (or under cwd, when it names a directory), and search
+// without the directories in which it is integrations-shim: what runs is the real program,
+// and what that runs is not recorded a second time.
+export function findProgram(name, search, cwd = null) {
+  const path = nodePath();
+  if (name.includes("/")) {
+    const file = path.resolve(cwd ?? globalThis.process.cwd(), name);
+    return [executable(file) ? file : null, search];
+  }
+  const kept = search.split(path.delimiter).filter((d) => !isShim(path.join(d || ".", name)));
+  const dir = kept.find((d) => executable(path.resolve(d || ".", name)));
+  return [dir === undefined ? null : path.resolve(dir || ".", name), kept.join(path.delimiter)];
+}
+
+// Runs programs (Node): no shell, the program found on PATH here and nowhere else, its
+// environment this process's with the request's variables over it. With no input it reads
+// an empty one.
+export function runProgram(request, timeout) {
+  const vars = { ...env(), ...request.env };
+  const [found, search] = findProgram(request.argv[0], vars.PATH ?? "/usr/bin:/bin", request.cwd);
+  if (found === null) return new ProgramResult(null, undefined, undefined, "not installed");
+  // The argv is a declared program's (programCall), and no shell reads it.
+  const done = nodeModule("node:child_process").spawnSync(found, request.argv.slice(1), {
+    input: request.input ?? "", cwd: request.cwd ?? undefined, env: { ...vars, PATH: search }, shell: false, maxBuffer: Infinity,
+    ...(Number.isFinite(timeout) ? { timeout: Math.max(1, Math.ceil(timeout * 1000)) } : {}), killSignal: "SIGKILL",
+  });
+  if (done.error?.code === "ETIMEDOUT") return new ProgramResult(null, undefined, undefined, "timeout");
+  if (done.error?.code === "EACCES") return new ProgramResult(null, undefined, undefined, "not installed");
+  if (done.error && done.error.code !== "EPIPE") throw done.error;
+  const exit = done.status ?? -(nodeModule("node:os").constants.signals[done.signal] ?? 1);
+  return new ProgramResult(exit, new Uint8Array(done.stdout), new Uint8Array(done.stderr));
+}
 
 // --- values and placeholders --------------------------------------------------------
 
@@ -299,6 +512,55 @@ class Writer extends ValueMap {
   entries = {};
   counts = {};
   secrets = new Map(); // a secret value -> where it was seen
+  salt = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  hidden = {}; // another process's secret, salted and hashed -> its placeholder
+  seen = []; // the secrets other processes saw: length, digest, where
+
+  #hash(text) {
+    return sha256Hex(utf8(this.salt + text));
+  }
+
+  // What the next process of the scenario needs to go on with this map. It is kept in the
+  // harness's own directory, never in a cassette; a secret is in it only as its length and
+  // a salted hash.
+  state() {
+    const values = [];
+    const hidden = { ...this.hidden };
+    for (const [key, name] of this.byValue) {
+      if (this.entries[name].kind === "secret") hidden[this.#hash(canonical(JSON.parse(key)))] = name;
+      else values.push([JSON.parse(key), name]);
+    }
+    const seen = [...this.secrets].map(([v, where]) => ({ length: [...v].length, digest: this.#hash(v), where }));
+    const told = new Set(this.seen.map((e) => e.digest));
+    return { salt: this.salt, entries: this.entries, counts: this.counts, values, hidden, seen: [...this.seen, ...seen.filter((e) => !told.has(e.digest))] };
+  }
+
+  restore(state) {
+    Object.assign(this, { salt: state.salt, entries: { ...state.entries }, counts: { ...state.counts }, hidden: { ...state.hidden }, seen: [...state.seen] });
+    for (const [value, name] of state.values) {
+      this.byValue.set(JSON.stringify(value), name);
+      if (!this.known.has(textOf(value))) this.known.set(textOf(value), name);
+    }
+    this.learnt();
+  }
+
+  // Whether value is a secret, one seen here or in another process.
+  told(value) {
+    return this.secrets.has(value) || this.seen.some((e) => e.digest === this.#hash(value));
+  }
+
+  // Where a secret another process saw was seen, if it is in text.
+  leaked(text) {
+    const chars = [...text];
+    for (const length of new Set(this.seen.map((e) => e.length))) {
+      const found = new Map(this.seen.filter((e) => e.length === length).map((e) => [e.digest, e.where]));
+      for (let at = 0; at + length <= chars.length; at++) {
+        const where = found.get(this.#hash(chars.slice(at, at + length).join("")));
+        if (where) return where;
+      }
+    }
+    return null;
+  }
 
   constructor(names = {}) {
     super();
@@ -315,6 +577,10 @@ class Writer extends ValueMap {
 
   volatile(value, kind, where) {
     const key = JSON.stringify(value);
+    if (!this.byValue.has(key) && kind === "secret" && Object.keys(this.hidden).length) {
+      const told = this.hidden[this.#hash(canonical(value))];
+      if (told) this.byValue.set(key, told);
+    }
     if (!this.byValue.has(key)) {
       this.counts[kind] = (this.counts[kind] ?? 0) + 1;
       const name = placeholder(kind, this.counts[kind]);
@@ -439,6 +705,7 @@ class Normaliser {
     this.volatileHeaders = new Set(rules.volatile.headers.map((h) => h.toLowerCase()));
     this.secretHeaders = new Set(rules.secret.headers.map((h) => h.toLowerCase()));
     this.secretQuery = new Set(rules.secret.query);
+    this.secretPairs = rules.secret.query.map((n) => new RegExp(`(?<=[?&]${escapeRegExp(n)}=)[^&#]+`, "g"));
   }
 
   text(text, where) {
@@ -513,7 +780,7 @@ class Normaliser {
     return value;
   }
 
-  body(raw, side, where) {
+  body(raw, side, where, name = "body") {
     if (!raw?.length) return null;
     let text;
     try {
@@ -523,12 +790,55 @@ class Normaliser {
     }
     if ((this.rules.match.body ?? "json") === "json" && ["{", "["].includes(text.trimStart()[0])) {
       try {
-        return { json: this.json(JSON.parse(text), side, `${where}.body`, []) };
+        return { json: this.json(JSON.parse(text), side, `${where}.${name}`, []) };
       } catch (err) {
         if (!(err instanceof SyntaxError)) throw err;
       }
     }
-    return { text: this.text(text, `${where}.body`) };
+    return { text: this.text(text, `${where}.${name}`) };
+  }
+
+  // One of a program's arguments: JSON by its paths, else text, and each part of a path
+  // that is a known value as its placeholder, as in a URL.
+  argument(arg, where) {
+    if (arg.startsWith("{") || arg.startsWith("[")) {
+      try {
+        return canonical(this.json(JSON.parse(arg), "request", where, []));
+      } catch (err) {
+        if (!(err instanceof SyntaxError)) throw err;
+      }
+    }
+    for (const pattern of this.secretPairs) arg = arg.replace(pattern, (m) => this.map.secret(m, "request", where));
+    if (arg.includes(SECRET)) return arg.split(SECRET).map((p) => (p ? this.argument(p, where) : "")).join(SECRET); // the rest is text
+    const text = this.text(arg, where);
+    if (!text.includes("/")) return text;
+    return text.split("/").map((p) => this.map.knownText(p) ?? p).join("/");
+  }
+
+  // request.env is what the program saw of the plugin's variables (seenBy).
+  programRequest(request, where) {
+    const argv = [request.name, ...request.argv.slice(1).map((a, i) => this.argument(a, `${where}.argv.${i + 1}`))];
+    const vars = {};
+    for (const name of this.rules.env) if (name in request.env) vars[name] = this.text(request.env[name], `${where}.env.${name}`);
+    for (const name of this.rules.secret.env) {
+      vars[name] = request.env[name] ? "present" : "absent";
+      if (this.map instanceof Writer && request.env[name]) this.map.sawSecret(request.env[name], `${where}.env.${name}`);
+    }
+    let sent = null;
+    if (request.input?.length && request.secretInput) {
+      sent = { text: SECRET };
+      if (this.map instanceof Writer) for (const text of [textFrom(request.input), textFrom(request.input).trim()]) this.map.sawSecret(text, `${where}.input`);
+    } else if (request.input?.length) {
+      sent = this.body(request.input, "request", where, "input");
+      if (request.input.length > DIGEST_OVER) sent = digest(sent);
+    }
+    return { argv, input: sent, env: vars };
+  }
+
+  programResult(result, where) {
+    if (result.exit === null) return { exit: null, error: result.error || "no answer" };
+    const [stdout, stderr] = [["stdout", result.stdout], ["stderr", result.stderr]].map(([name, raw]) => this.body(raw, "response", where, name) ?? { text: "" });
+    return { exit: result.exit, stdout, stderr };
   }
 
   request(request, where) {
@@ -541,6 +851,13 @@ class Normaliser {
     if (response.status === null) return { status: null, headers: {}, body: null, error: response.error || "no answer" };
     return { status: response.status, headers: this.headers(response.headers, "response", `${where}.headers`), body: this.body(response.body, "response", where) };
   }
+}
+
+// The request, its variables those of the plugin's rules, as the program sees them: its
+// own over this process's.
+function seenBy(request, rules) {
+  const merged = { ...env(), ...request.env };
+  return { ...request, env: Object.fromEntries([...rules.env, ...rules.secret.env].filter((n) => n in merged).map((n) => [n, merged[n]])) };
 }
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -702,6 +1019,75 @@ function load(source) {
   return [data, data.scenario || source.split("/").pop().replace(/\.[^.]*$/, "")];
 }
 
+// What the processes of one scenario tell each other, in a harness's directory: a log of
+// entries, each a JSON line, under one lock (hold(fn)). As transports.py's Shared, which
+// reads and writes the same files.
+export class Shared {
+  static WAIT_MS = 20_000;
+
+  constructor(directory) {
+    this.directory = nodeFs().realpathSync(directory);
+    this.readTo = 0;
+    this.depth = 0;
+  }
+
+  #file(name) {
+    return nodePath().join(this.directory, name);
+  }
+
+  hold(fn) {
+    const fs = nodeFs();
+    if (this.depth === 0) {
+      const until = Date.now() + Shared.WAIT_MS;
+      for (;;) {
+        try {
+          fs.mkdirSync(this.#file("lock"), { mode: 0o700 });
+          break;
+        } catch (err) {
+          if (err?.code !== "EEXIST") throw err;
+          if (Date.now() > until) throw new ModeError(`${SHARED}: another process has held lock for ${Shared.WAIT_MS / 1000} s`);
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        }
+      }
+    }
+    this.depth += 1;
+    try {
+      return fn();
+    } finally {
+      this.depth -= 1;
+      if (this.depth === 0) fs.rmdirSync(this.#file("lock"));
+    }
+  }
+
+  // The entries since the last time, this process's own among them.
+  news() {
+    const fs = nodeFs();
+    if (!fs.existsSync(this.#file("calls.jsonl"))) return [];
+    const all = fs.readFileSync(this.#file("calls.jsonl"));
+    const fresh = all.subarray(this.readTo).toString("utf8");
+    this.readTo = all.length;
+    return fresh.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  }
+
+  tell(entry) {
+    nodeFs().appendFileSync(this.#file("calls.jsonl"), `${JSON.stringify({ pid: globalThis.process.pid, ...entry })}\n`);
+  }
+
+  state() {
+    const fs = nodeFs();
+    return fs.existsSync(this.#file("recording.json")) ? JSON.parse(fs.readFileSync(this.#file("recording.json"), "utf8")) : null;
+  }
+
+  keepState(state) {
+    nodeFs().writeFileSync(this.#file("recording.json"), JSON.stringify(state));
+  }
+}
+
+// The scenario's shared directory, INTEGRATIONS_SHARED; null when it is not set.
+export const sharedFrom = (vars = env()) => (vars[SHARED] ? new Shared(vars[SHARED]) : null);
+const holding = (shared, fn) => (shared ? shared.hold(fn) : fn());
+const others = (shared) => (shared ? shared.news().filter((e) => e.pid !== globalThis.process.pid) : []);
+
 const env = () => globalThis.process?.env ?? {};
 
 // A transport that answers from a recording: path (or the data itself), in
@@ -711,18 +1097,21 @@ const env = () => globalThis.process?.env ?? {};
 // say, and is answered with the first such call not answered yet; an old-format list
 // answers in turn, its last one for good. With none left, it throws NoSnapshot. mode is
 // the INTEGRATIONS_MODE it runs under: in record mode close() only warns.
+// A program call finds its by plugin, operation, argv, input and variables, the same way; a
+// local one is run by run, the network shut, and never looked for. shared is what it shares
+// with the scenario's other processes.
 export class Cassette {
   sent = [];
 
-  constructor(path, { plugins = registry, mode } = {}) {
+  constructor(path, { plugins = registry, mode, run = runProgram, shared = null } = {}) {
     const [data, scenario] = load(path);
-    Object.assign(this, { scenario, plugins, mode: mode ?? env()[MODE] ?? "live" });
+    Object.assign(this, { runner: run, shared, scenario, plugins, mode: mode ?? env()[MODE] ?? "live" });
     let volatile = {};
     if (data.responses) this.calls = Cassette.#old(data.responses);
     else if (data.format === FORMAT) {
       const current = data.current ?? {};
       volatile = current.volatile ?? {};
-      this.calls = (current.calls ?? []).map((c) => ({ plugin: c.plugin ?? null, operation: c.operation ?? null, request: c.request, response: c.response, sticky: false, used: 0 }));
+      this.calls = (current.calls ?? []).map((c) => ({ plugin: c.plugin ?? null, operation: c.operation ?? null, kind: c.kind ?? "http", request: c.request, response: c.kind === "program" ? c.result : c.response, sticky: false, used: 0, taken: false }));
     } else throw new Error(`${scenario} is not a cassette: no format ${FORMAT} and no responses`);
     this.reader = new Reader(volatile);
     this.loose = new Set(Object.entries(volatile).filter(([n, e]) => (e.first ?? "").split(".")[2] === "request" && !isLabel(n)).map(([n]) => n));
@@ -734,7 +1123,7 @@ export class Cassette {
       const at = key.indexOf(" ");
       const [method, url] = at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at + 1)];
       const answers = Array.isArray(found) ? found : [found];
-      answers.forEach((a, i) => calls.push({ plugin: null, operation: null, request: { method, url, body: "*" }, response: oldAnswer(a), sticky: i === answers.length - 1, used: 0 }));
+      answers.forEach((a, i) => calls.push({ plugin: null, operation: null, kind: "http", taken: false, request: { method, url, body: "*" }, response: oldAnswer(a), sticky: i === answers.length - 1, used: 0 }));
     }
     return calls;
   }
@@ -752,42 +1141,91 @@ export class Cassette {
 
   #recordedKey(call, rules) {
     const { request } = call;
+    if (call.kind === "program") return this.#programKey(request, rules);
     if (call.plugin === null) return [request.method.toUpperCase(), new Normaliser(rules, new Reader({})).url(request.url, "url"), "*"];
     return [request.method.toUpperCase(), this.#loosen(request.url), this.#bodyKey(request.body ?? null, rules)];
+  }
+
+  // A program call's argv, and its input and variables, as it is matched by.
+  #programKey(request, rules) {
+    const [argv, rest] = Cassette.#programTexts(request, rules);
+    const digested = request.input && "sha256" in request.input;
+    return [RUN, this.#loosen(argv), digested ? rest : this.#loosen(rest)];
+  }
+
+  static #programTexts(request, rules) {
+    const vars = Object.fromEntries(Object.entries(request.env ?? {}).filter(([n]) => rules.env.includes(n)));
+    return [canonical(request.argv), canonical({ env: vars, input: request.input ?? null })];
   }
 
   #liveKey(request, rules) {
     const asked = new Normaliser(rules, this.reader).request(request, "calls.?.request");
     asked.url = this.#loosen(asked.url);
-    return [asked.method, asked.url, this.#bodyKey(asked.body, rules), asked];
+    return [asked.method, asked.url, this.#bodyKey(asked.body, rules)];
   }
 
   fetch = async (url, init = {}) => {
     const request = await readRequest(url, init);
     this.sent.push(request);
     const rules = this.plugins.record(request.plugin);
-    const [method, normalUrl, body, asked] = this.#liveKey(request, rules);
+    return this.#answer(this.#find(request, this.#liveKey(request, rules), rules).response);
+  };
+
+  run = async (request, timeout) => {
+    if (request.local) return this.runner({ ...request, env: { ...request.env, ...OFFLINE } }, timeout);
+    this.sent.push(request);
+    const rules = this.plugins.record(request.plugin);
+    const seen = seenBy(request, rules);
+    const asked = new Normaliser(rules, this.reader).programRequest(seen, "calls.?.request");
+    const recorded = this.#find(seen, this.#programKey(asked, rules), rules).response;
+    if (recorded.exit === null || recorded.exit === undefined) return new ProgramResult(null, undefined, undefined, recorded.error || "no answer");
+    return new ProgramResult(recorded.exit, this.#bytes(recorded.stdout), this.#bytes(recorded.stderr));
+  };
+
+  // The recorded call that answers request, counted as used.
+  #find(request, key, rules) {
+    return holding(this.shared, () => {
+      this.#hear();
+      const [found, bound] = this.#match(request, key, rules);
+      if (found === null) throw new NoSnapshot(this.#noSnapshot(request, key, rules));
+      this.#bind(bound);
+      found.used += 1;
+      this.shared?.tell({ cassette: this.scenario, call: this.calls.indexOf(found), bound: Object.fromEntries(bound) });
+      return found;
+    });
+  }
+
+  #match(request, key, rules) {
     let found = null;
     for (const call of this.calls) {
       if (call.plugin !== null && request.plugin && (call.plugin !== request.plugin || call.operation !== request.operation)) continue;
       const want = this.#recordedKey(call, rules);
-      if (want[0] !== method || want[1] !== normalUrl || (want[2] !== "*" && want[2] !== body)) continue;
-      if (!call.used) {
+      if (want[0] !== key[0] || want[1] !== key[1] || (want[2] !== "*" && want[2] !== key[2])) continue;
+      if (!call.used && !call.taken) {
         const bound = this.#bindings(call, request, rules);
         if (bound === null) continue;
-        for (const [name, value] of bound) {
-          this.reader.bind(name, value);
-          this.loose.delete(name);
-        }
-        found = call;
-        break;
+        return [call, bound];
       }
       if (call.sticky && found === null) found = call;
     }
-    if (found === null) throw new NoSnapshot(this.#noSnapshot(request, asked, body, rules));
-    found.used += 1;
-    return this.#answer(found.response);
-  };
+    return [found, new Map()];
+  }
+
+  #bind(bound) {
+    for (const [name, value] of bound) {
+      this.reader.bind(name, value);
+      this.loose.delete(name);
+    }
+  }
+
+  // What the scenario's other processes answered and bound since the last call.
+  #hear() {
+    for (const entry of others(this.shared)) {
+      if (entry.cassette !== this.scenario) continue;
+      this.calls[entry.call].taken = true;
+      this.#bind(Object.entries(entry.bound));
+    }
+  }
 
   // The values request sends where call's recorded request holds a loose placeholder:
   // each one binds it. Empty when there is none; null when they do not fit the map: one
@@ -796,14 +1234,16 @@ export class Cassette {
     const found = new Map();
     if (call.plugin === null || !this.loose.size) return found;
     const recorded = call.request;
-    const body = recorded.body ?? null;
+    const program = call.kind === "program";
+    const body = (program ? recorded.input : recorded.body) ?? null;
     if (body !== null && "sha256" in body) return found;
-    const texts = [recorded.url, canonical(graphql(body, rules))];
+    const texts = program ? Cassette.#programTexts(recorded, rules) : [recorded.url, canonical(graphql(body, rules))];
     if (!texts.some((t) => [...t.matchAll(placeholders())].some((m) => this.loose.has(m[0])))) return found;
-    const raw = new Normaliser(rules, this.reader.rawCopy()).request(request, "calls.?.request");
-    const sent = [raw.url, canonical(graphql(raw.body, rules))];
+    const normaliser = new Normaliser(rules, this.reader.rawCopy());
+    const raw = program ? normaliser.programRequest(request, "calls.?.request") : normaliser.request(request, "calls.?.request");
+    const sent = program ? Cassette.#programTexts(raw, rules) : [raw.url, canonical(graphql(raw.body, rules))];
     for (const [i, text] of texts.entries()) {
-      const [pattern, groups] = bindingPattern(text, this.loose, i === 1);
+      const [pattern, groups] = bindingPattern(text, this.loose, program || i === 1);
       const m = pattern.exec(sent[i]);
       if (m === null) return new Map();
       for (const [group, [name, how]] of Object.entries(groups)) {
@@ -834,44 +1274,72 @@ export class Cassette {
   #answer(recorded) {
     if (recorded.status === null || recorded.status === undefined) throw noAnswer(recorded.error);
     const headers = Object.fromEntries(Object.entries(recorded.headers ?? {}).map(([k, v]) => [k, this.reader.fillText(v)]));
-    const { body } = recorded;
-    let data = "";
-    if (body && "json" in body) data = pythonJson(this.reader.fill(body.json));
-    else if (body && "text" in body) data = this.reader.fillText(body.text);
-    else if (body && "base64" in body) data = fromBase64(body.base64);
-    return answer(recorded.status, data, headers);
+    return answer(recorded.status, this.#bytes(recorded.body), headers);
   }
 
-  #noSnapshot(request, asked, body, rules) {
-    const lines = [`no recorded call in ${this.scenario} for ${describe(request.plugin, request.operation, asked.method, asked.url)}`];
+  #bytes(body) {
+    if (body && "json" in body) return utf8(pythonJson(this.reader.fill(body.json)));
+    if (body && "text" in body) return utf8(this.reader.fillText(body.text));
+    return body && "base64" in body ? fromBase64(body.base64) : new Uint8Array();
+  }
+
+  #noSnapshot(request, key, rules) {
+    const lines = [`no recorded call in ${this.scenario} for ${describe(request.plugin, request.operation, key)}`];
     let best = null;
     let bestScore = -1;
     this.calls.forEach((call, i) => {
       const want = this.#recordedKey(call, rules);
       const same = [null, request.plugin].includes(call.plugin) && [null, request.operation].includes(call.operation);
-      let score = 4 * same + 2 * (want[0] === asked.method) + 3 * (want[1] === asked.url) + (want[2] === "*" || want[2] === body);
-      score = 2 * score + !call.used;
+      let score = 4 * same + 2 * (want[0] === key[0]) + 3 * (want[1] === key[1]) + (want[2] === "*" || want[2] === key[2]);
+      score = 2 * score + (!call.used && !call.taken);
       if (score > bestScore) [best, bestScore] = [[i, call, want], score];
     });
     if (best === null) lines.push("nearest: none, the cassette has no calls");
     else {
       const [i, call, want] = best;
-      const used = call.used ? `, already answered ${call.used} time${call.used !== 1 ? "s" : ""}` : "";
-      lines.push(`nearest: call ${i}, ${describe(call.plugin, call.operation, want[0], want[1])}${used}`);
-      lines.push(...differences(want, [asked.method, asked.url, body]));
+      let used = call.taken ? ", already answered in another process" : "";
+      if (call.used) used = `, already answered ${call.used} time${call.used !== 1 ? "s" : ""}`;
+      lines.push(`nearest: call ${i}, ${describe(call.plugin, call.operation, want)}${used}`);
+      lines.push(...differences(want, key));
     }
     lines.push(`record it: pubtest record "${this.scenario}"`);
     return lines.join("\n");
   }
 
-  // The recorded calls never made, as "plugin operation METHOD url".
+  // A recorded call as "plugin operation METHOD url", or its argv.
+  describe(call) {
+    const key = call.kind === "program" ? [RUN, canonical(call.request.argv)] : [call.request.method.toUpperCase(), call.request.url];
+    return describe(call.plugin, call.operation, key);
+  }
+
+  // The recorded calls never made, here or in a process merge() heard of, each as
+  // describe() says it.
   unused() {
-    return this.calls.filter((c) => !c.used).map((c) => describe(c.plugin, c.operation, c.request.method.toUpperCase(), c.request.url));
+    return this.calls.filter((c) => !c.used && !c.taken).map((c) => this.describe(c));
+  }
+
+  // Takes in what the programs a scenario ran answered from this cassette, from their
+  // reports (cassetteReports(), childReports()): a call one of them used is used. cassette
+  // is the INTEGRATIONS_CASSETTE they were given. Answers how many calls they made that no
+  // recording answered.
+  merge(reports, cassette) {
+    let missed = 0;
+    for (const report of reports) {
+      missed += Math.max(0, (report.sent ?? 0) - (report.answered ?? 0));
+      if (report.cassette !== cassette) continue;
+      for (const i of report.used ?? []) if (this.calls[i]) this.calls[i].taken = true;
+    }
+    return missed;
   }
 
   // Throws UnusedCalls when a recorded call was never made; in record mode it only warns,
-  // as the recording being made replaces this one.
-  close() {
+  // as the recording being made replaces this one. reports, the scenario's programs' for
+  // INTEGRATIONS_CASSETTE cassette, are merged first, and it throws NoSnapshot when one of
+  // them made a call with no recording.
+  close(reports = [], cassette = "") {
+    const missed = this.merge(reports, cassette);
+    this.#hear();
+    if (missed && this.mode !== "record") throw new NoSnapshot(`${missed} call${missed !== 1 ? "s" : ""} a program made had no recording in ${this.scenario}\nrecord it: pubtest record "${this.scenario}"`);
     const left = this.unused();
     if (!left.length) return;
     const message = [`${left.length} recorded call${left.length !== 1 ? "s" : ""} in ${this.scenario} never made:`, ...left.map((c) => `  ${c}`), `record it: pubtest record "${this.scenario}"`].join("\n");
@@ -919,7 +1387,7 @@ function boundValue(text, how) {
   return text;
 }
 
-const describe = (plugin, operation, method, url) => `${plugin || "*"} ${operation || "*"} ${method} ${url}`;
+const describe = (plugin, operation, key) => `${plugin || "*"} ${operation || "*"} ${key[0] === RUN ? JSON.parse(key[1]).join(" ") : `${key[0]} ${key[1]}`}`;
 const short = (text, limit = 60) => (text.length <= limit ? text : `${text.slice(0, limit - 1)}…`);
 
 function jsonDifferences(want, got, path, out) {
@@ -940,11 +1408,21 @@ function jsonDifferences(want, got, path, out) {
 
 const sized = (body) => (isObject(body) && "sha256" in body ? `${body.length} bytes, sha256 ${body.sha256.slice(0, 12)}` : short(canonical(body)));
 
+function programDifferences(want, got) {
+  const out = [];
+  if (want[1] !== got[1]) out.push(`argv: recorded ${short(want[1], 200)}, sent ${short(got[1], 200)}`);
+  const w = JSON.parse(want[2]);
+  const g = JSON.parse(got[2]);
+  for (const part of ["env", "input"]) if (canonical(w[part]) !== canonical(g[part])) out.push(`${part}: recorded ${sized(w[part])}, sent ${sized(g[part])}`);
+  return out;
+}
+
 function differences(want, got) {
+  if (want[0] === RUN && got[0] === RUN) return programDifferences(want, got);
   const out = [];
   if (want[0] !== got[0]) out.push(`method: recorded ${want[0]}, sent ${got[0]}`);
   if (want[1] !== got[1]) out.push(`url: recorded ${want[1]}, sent ${got[1]}`);
-  if (want[2] !== "*" && want[2] !== got[2]) {
+  if (want[2] !== "*" && want[2] !== got[2] && want[0] !== RUN && got[0] !== RUN) {
     const w = JSON.parse(want[2]);
     const g = JSON.parse(got[2]);
     if ((isObject(w) && "sha256" in w) || (isObject(g) && "sha256" in g)) return [...out, `body: recorded ${sized(w)}, sent ${sized(g)}`];
@@ -982,8 +1460,8 @@ const monotonic = globalThis.performance?.now ? () => performance.now() : () => 
 export class Recorder {
   calls = [];
 
-  constructor(inner, path = null, { plugins = registry, scenario = null, consumer = null, clock = monotonic, now = () => new Date(), names = {} } = {}) {
-    Object.assign(this, { inner: asTransport(inner), path, plugins, scenario, consumer, clock, now, names: { ...names } });
+  constructor(inner, path = null, { plugins = registry, scenario = null, consumer = null, clock = monotonic, now = () => new Date(), names = {}, shared = null } = {}) {
+    Object.assign(this, { inner: asTransport(inner), shared, path, plugins, scenario, consumer, clock, now, names: { ...names } });
     this.root = cassettesDir(path);
   }
 
@@ -1003,22 +1481,60 @@ export class Recorder {
     return answer(got.status, got.body, got.headers);
   };
 
+  // Runs it through inner and keeps it, unless it is local.
+  run = async (request, timeout) => {
+    if (request.local) return this.inner.run(request, timeout);
+    const started = this.clock();
+    const result = await this.inner.run(request, timeout);
+    const seen = seenBy(request, this.plugins.record(request.plugin));
+    this.calls.push([seen, result, Math.floor(this.clock() - started + 0.5)]);
+    return result;
+  };
+
+  #normalised(values, before) {
+    return this.calls.map(([request, response, elapsed], n) => {
+      const i = before.length + n;
+      const normaliser = new Normaliser(this.plugins.record(request.plugin), values);
+      const who = { plugin: request.plugin || null, operation: request.operation || null };
+      if (isProgram(request)) {
+        return {
+          kind: "program", ...who, request: normaliser.programRequest(request, `calls.${i}.request`),
+          result: normaliser.programResult(response, `calls.${i}.result`), elapsed_ms: elapsed,
+        };
+      }
+      return {
+        kind: "http", ...who,
+        request: normaliser.request(request, `calls.${i}.request`), response: normaliser.response(response, `calls.${i}.response`), elapsed_ms: elapsed,
+      };
+    });
+  }
+
+  // Whether value is a secret this recording has seen, in this process's calls or in those
+  // of the scenario's others.
+  isSecret(value) {
+    const values = new Writer();
+    this.#normalised(values, []);
+    if (values.told(value)) return true;
+    const state = this.shared?.state() ?? null;
+    if (state === null) return false;
+    values.restore(state.values);
+    return values.told(value);
+  }
+
   // The calls kept so far, normalised: a cassette's current. Throws SecretInRecording
   // when a secret would be in it.
   recording() {
-    const values = new Writer({ ...namesFrom(), ...this.names });
+    return this.#recording(new Writer({ ...namesFrom(), ...this.names }), []);
+  }
+
+  // The calls kept so far after before, the scenario's other processes'.
+  #recording(values, before) {
     let calls = [];
     for (let pass = 0; pass < 2; pass++) { // the second time, every value the first met is known everywhere
-      calls = this.calls.map(([request, response, elapsed], i) => {
-        const normaliser = new Normaliser(this.plugins.record(request.plugin), values);
-        return {
-          kind: "http", plugin: request.plugin || null, operation: request.operation || null,
-          request: normaliser.request(request, `calls.${i}.request`), response: normaliser.response(response, `calls.${i}.response`), elapsed_ms: elapsed,
-        };
-      });
+      calls = this.#normalised(values, before);
     }
-    const current = { recorded: { at: timestamp(this.now()), integrations: "js", consumer: this.consumer }, volatile: values.entries, calls };
-    noSecrets(current, values.secrets);
+    const current = { recorded: { at: timestamp(this.now()), integrations: "js", consumer: this.consumer }, volatile: values.entries, calls: [...before, ...calls] };
+    noSecrets(current, values);
     return current;
   }
 
@@ -1028,28 +1544,40 @@ export class Recorder {
   // overwrites and only promote() moves.
   save(path = this.path) {
     if (!path) throw new Error("a recording needs a path to be saved to");
-    const fs = nodeFs();
     const root = this.root ?? cassettesDir(path);
     const target = cassettePath(path, root);
-    const current = this.recording();
+    holding(this.shared, () => {
+      const state = this.shared?.state() ?? null;
+      this.#save(path, target, root, state?.cassette === target ? state : null);
+    });
+    return path;
+  }
+
+  // state is the scenario's other processes', when one has recorded into the cassette
+  // already: this one's calls go after theirs.
+  #save(path, target, root, state) {
+    const fs = nodeFs();
     const old = fs.existsSync(target) ? JSON.parse(fs.readFileSync(target, "utf8")) : {};
+    const values = new Writer({ ...namesFrom(), ...this.names });
+    if (state) values.restore(state.values);
+    const current = this.#recording(values, state ? old.current.calls : []);
+    this.shared?.keepState({ cassette: target, values: values.state() });
     let baseline = null;
-    if (old.format === FORMAT) baseline = old.baseline ?? old.current ?? null;
+    if (state) baseline = old.baseline ?? null;
+    else if (old.format === FORMAT) baseline = old.baseline ?? old.current ?? null;
     const scenario = this.scenario || old.scenario || String(path).split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
     writeCassette(target, { format: FORMAT, scenario, current, baseline }, root);
-    return path;
   }
 }
 
-function noSecrets(current, secrets) {
+function noSecrets(current, values) {
   current.calls.forEach((call, i) => {
-    for (const side of ["request", "response"]) {
+    for (const side of ["request", "response", "result"]) {
+      if (!(side in call)) continue;
       const written = JSON.stringify(call[side]);
-      for (const [secret, seen] of secrets) {
-        if (written.includes(secret) || written.includes(JSON.stringify(secret).slice(1, -1))) {
-          throw new SecretInRecording(`a secret seen at ${seen} would be written in calls.${i}.${side}: the recording is not saved`);
-        }
-      }
+      const seen = [...values.secrets].find(([secret]) => written.includes(secret) || written.includes(JSON.stringify(secret).slice(1, -1)));
+      const where = seen ? seen[1] : values.leaked(written);
+      if (where) throw new SecretInRecording(`a secret seen at ${where} would be written in calls.${i}.${side}: the recording is not saved`);
     }
   });
 }
@@ -1084,8 +1612,10 @@ export function promote(path) {
 const glob = (pattern) => new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`);
 const isUpper = (w) => w === w.toUpperCase() && w !== w.toLowerCase();
 const EFFECTS = new Set(["no-answer", "status", "slow", "malformed", "then-recorded"]);
+const PROGRAM_EFFECTS = new Set(["not-installed", "timeout", "exit"]);
 
-// One rule of Faulty: which calls (match), which of them (nth), what happens (effect).
+// One rule of Faulty: which calls (match, or program and argv), which of them (nth), what
+// happens (effect).
 export class Fault {
   seen = 0;
 
@@ -1098,17 +1628,24 @@ export class Fault {
     if (words.length > at && !isUpper(words[at])) this.operation = words[at++];
     this.method = words[at] ?? null;
     this.path = words.length > at + 1 ? glob(words[at + 1]) : null;
+    this.program = rule.program ?? null;
+    this.argv = rule.argv ?? null;
     this.nth = String(rule.nth ?? "*");
     const effect = String(rule.effect);
     const space = effect.indexOf(" ");
     [this.effect, this.argument] = space < 0 ? [effect, ""] : [effect.slice(0, space), effect.slice(space + 1)];
-    if (!EFFECTS.has(this.effect)) throw new Error(`no fault "${rule.effect}": no-answer, status N, slow S, malformed or then-recorded`);
+    if (!EFFECTS.has(this.effect) && !PROGRAM_EFFECTS.has(this.effect)) throw new Error(`no fault "${rule.effect}": no-answer, status N, slow S, malformed or then-recorded, or a program's not-installed, timeout or exit N`);
+    if ((PROGRAM_EFFECTS.has(this.effect) || this.argv) && !this.program) throw new Error(`the fault "${rule.effect}" needs the program it is of`);
   }
 
   matches(request) {
     const plugin = request.plugin ?? "";
     if (this.plugin !== "*" && plugin !== this.plugin && !plugin.startsWith(`${this.plugin}.`)) return false;
     if (this.operation && this.operation !== request.operation) return false;
+    if (isProgram(request)) {
+      return !this.method && (this.program === null || this.program === request.name) && (!this.argv || argvMatches(this.argv, request.argv.slice(1)));
+    }
+    if (this.program) return false;
     if (this.method && this.method !== request.method.toUpperCase()) return false;
     const m = URL_PARTS.exec(request.url);
     return !this.path || this.path.test(m ? m[3] || "/" : request.url);
@@ -1132,23 +1669,73 @@ export class Fault {
 //   "slow S", which advances advance(S), a test's clock, and never sleeps, then answers,
 //   or gives no answer when S is past the call's timeout; "malformed", the answer with
 //   half its body and then text no parser reads; or "then-recorded", which passes it through.
+// A program call meets the rules with no METHOD PATH too: no-answer is its program's
+// unreachable answer, status N an exit of 1 saying "HTTP N", malformed half its output. A
+// rule of a program alone says program ("gh"), and maybe argv, a pattern of its arguments
+// ("api -X PUT *"), in place of METHOD PATH; its effects are those, and "not-installed",
+// "timeout" and "exit N", with the rule's stdout and stderr.
 // The first rule that matches a call and whose nth it is decides; a call no rule decides
-// passes through. Only no-answer and status keep the call from inner.
+// passes through. Only slow, malformed and then-recorded reach inner. With shared, nth
+// counts the calls of every process of the scenario.
 export class Faulty {
   slept = 0;
 
-  constructor(inner, rules, { advance = () => {} } = {}) {
-    Object.assign(this, { inner: asTransport(inner), rules: rules.map((r) => new Fault(r)), advance });
+  constructor(inner, rules, { advance = () => {}, shared = null } = {}) {
+    Object.assign(this, { inner: asTransport(inner), rules: rules.map((r) => new Fault(r)), advance, shared });
   }
+
+  #choose(request) {
+    return holding(this.shared, () => {
+      for (const entry of others(this.shared)) if ("fault" in entry) this.rules[entry.fault].seen += 1;
+      let chosen = null;
+      this.rules.forEach((fault, i) => {
+        if (!fault.matches(request)) return;
+        fault.seen += 1;
+        this.shared?.tell({ fault: i });
+        if (chosen === null && fault.applies()) chosen = fault;
+      });
+      return chosen;
+    });
+  }
+
+  // The time left after a slow answer's seconds; null when there is none.
+  #slow(seconds, timeout) {
+    const spent = Math.min(seconds, timeout);
+    this.advance(spent);
+    this.slept += spent;
+    return seconds < timeout ? timeout - seconds : null;
+  }
+
+  run = async (request, timeout) => {
+    const chosen = this.#choose(request);
+    const ended = (exit, stdout = "", stderr = "") => new ProgramResult(exit, utf8(String(stdout)), utf8(String(stderr)));
+    const stopped = (error) => new ProgramResult(null, undefined, undefined, error);
+    if (chosen === null || chosen.effect === "then-recorded") return this.inner.run(request, timeout);
+    if (chosen.effect === "not-installed") return stopped("not installed");
+    if (chosen.effect === "timeout") {
+      this.#slow(timeout, timeout);
+      return stopped("timeout");
+    }
+    if (chosen.effect === "exit") return ended(Number(chosen.argument), chosen.rule.stdout, chosen.rule.stderr);
+    if (chosen.effect === "no-answer") {
+      const said = PROGRAMS[request.name]?.unreachable ?? { exit: 1, stderr: "no answer: fault injected" };
+      return ended(said.exit, said.stdout, said.stderr);
+    }
+    if (chosen.effect === "status") {
+      const { body = null } = chosen.rule;
+      return ended(1, body === null ? "" : typeof body === "string" ? body : pythonJson(body), `${request.name}: HTTP ${chosen.argument}`);
+    }
+    if (chosen.effect === "slow") {
+      const left = this.#slow(Number(chosen.argument), timeout);
+      return left === null ? stopped("timeout") : this.inner.run(request, left);
+    }
+    const got = await this.inner.run(request, timeout); // malformed
+    return got.exit === null ? got : new ProgramResult(got.exit, malformed(got.stdout), got.stderr);
+  };
 
   fetch = async (url, init = {}) => {
     const request = await readRequest(url, init);
-    let chosen = null;
-    for (const fault of this.rules) {
-      if (!fault.matches(request)) continue;
-      fault.seen += 1;
-      if (chosen === null && fault.applies()) chosen = fault;
-    }
+    const chosen = this.#choose(request);
     if (chosen === null || chosen.effect === "then-recorded") return this.inner.fetch(url, init);
     if (chosen.effect === "no-answer") throw new TypeError("fault injected");
     if (chosen.effect === "status") {
@@ -1156,24 +1743,23 @@ export class Faulty {
       return answer(Number(chosen.argument), body === null ? "" : typeof body === "string" ? body : pythonJson(body), headers);
     }
     if (chosen.effect === "slow") {
-      const seconds = Number(chosen.argument);
-      if (seconds >= request.timeout) {
-        this.advance(request.timeout);
-        this.slept += request.timeout;
-        throw new TypeError(`timed out after ${request.timeout} s`);
-      }
-      this.advance(seconds);
-      this.slept += seconds;
-      return this.inner.fetch(url, { ...init, integrations: { ...(init.integrations ?? {}), timeout: request.timeout - seconds } });
+      const left = this.#slow(Number(chosen.argument), request.timeout);
+      if (left === null) throw new TypeError(`timed out after ${request.timeout} s`);
+      return this.inner.fetch(url, { ...init, integrations: { ...(init.integrations ?? {}), timeout: left } });
     }
     const got = await readAnswer(await this.inner.fetch(url, init)); // malformed
-    const half = got.body.slice(0, Math.floor(got.body.length / 2));
-    const tail = utf8("⟦malformed");
-    const body = new Uint8Array(half.length + tail.length);
-    body.set(half);
-    body.set(tail, half.length);
-    return answer(got.status, body, got.headers);
+    return answer(got.status, malformed(got.body), got.headers);
   };
+}
+
+// Half of it, then text no parser reads.
+function malformed(bytes) {
+  const half = bytes.slice(0, Math.floor(bytes.length / 2));
+  const tail = utf8("⟦malformed");
+  const out = new Uint8Array(half.length + tail.length);
+  out.set(half);
+  out.set(tail, half.length);
+  return out;
 }
 
 // --- the current transport --------------------------------------------------------
@@ -1183,7 +1769,7 @@ const byMode = new Map();
 const named = new Map(); // each cassette's INTEGRATIONS_CASSETTE, as it was given
 const faulty = new Map();
 const clocks = [];
-export const LIVE = Object.freeze({ fetch: (...a) => globalThis.fetch(...a) });
+export const LIVE = Object.freeze({ fetch: (...a) => globalThis.fetch(...a), run: async (request, timeout) => runProgram(request, timeout) });
 
 // INTEGRATIONS_MODE, checked: live (the default), replay or record. A mode other than
 // live needs PUBTEST_RUN, which only a test harness sets, so a process misconfigured into
@@ -1229,10 +1815,10 @@ export function currentTransport() {
   if (!byMode.has(key)) {
     if (mode === "live") byMode.set(key, LIVE);
     else if (mode === "replay") {
-      byMode.set(key, new Cassette(path, { mode }));
+      byMode.set(key, new Cassette(path, { mode, shared: sharedFrom() }));
       named.set(key, env()[CASSETTE]);
     } else {
-      const recorder = new Recorder(LIVE, path);
+      const recorder = new Recorder(LIVE, path, { shared: sharedFrom() });
       globalThis.process?.on?.("exit", () => {
         if (!recorder.calls.length) return;
         try {
@@ -1246,7 +1832,7 @@ export function currentTransport() {
   }
   if (!rules.length) return byMode.get(key);
   const faulted = `${key} ${env()[FAULTS]}`;
-  if (!faulty.has(faulted)) faulty.set(faulted, new Faulty(byMode.get(key), rules));
+  if (!faulty.has(faulted)) faulty.set(faulted, new Faulty(byMode.get(key), rules, { shared: sharedFrom() }));
   return faulty.get(faulted);
 }
 
@@ -1256,6 +1842,24 @@ export function currentTransport() {
 export function cassetteReports() {
   return [...byMode.entries()].filter(([key, t]) => t instanceof Cassette && named.has(key))
     .map(([key, t]) => ({ cassette: named.get(key), ...t.report() }));
+}
+
+// What this process replayed (cassetteReports()), a JSON line each, at the end of the file
+// path, by default INTEGRATIONS_CASSETTE_REPORT: a harness's hook for the programs a
+// scenario runs. Nothing without either.
+export function writeReport(path = env()[REPORT]) {
+  if (!path) return;
+  for (const report of cassetteReports()) {
+    nodeFs().appendFileSync(path, `${JSON.stringify({ pid: globalThis.process.pid, language: "node", ...report })}\n`);
+  }
+}
+
+// What the programs a scenario ran replayed, from their reports (writeReport()) in path, by
+// default INTEGRATIONS_CASSETTE_REPORT; [] when there is none. A harness gives them to the
+// scenario's Cassette.close(), so a call only a program made is not taken for one never made.
+export function childReports(path = env()[REPORT]) {
+  if (!path || !nodeFs().existsSync(path)) return [];
+  return nodeFs().readFileSync(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
 }
 
 const nap = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));

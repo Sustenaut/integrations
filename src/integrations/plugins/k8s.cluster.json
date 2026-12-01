@@ -1,0 +1,163 @@
+{
+  "id": "k8s.cluster",
+  "provider": "Kubernetes",
+  "use": "The k3s cluster through kubectl and k3s, and its server through ssh",
+  "operations": [
+    {
+      "name": "read",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
+      "name": "wait",
+      "class": "E",
+      "route": "reported"
+    },
+    {
+      "name": "write",
+      "class": "E",
+      "route": "reported"
+    },
+    {
+      "name": "render",
+      "class": "E",
+      "route": "reported",
+      "local": true
+    },
+    {
+      "name": "remote-run",
+      "class": "E",
+      "route": "reported"
+    }
+  ],
+  "setup": [
+    "Give the job a kubeconfig, or a service account in the cluster",
+    "For ssh: put the deploy key on the server"
+  ],
+  "detect": {
+    "patterns": [
+      "[\\\"']k8s\\.cluster[\\\"']"
+    ]
+  },
+  "program": [
+    {
+      "name": "kubectl",
+      "options": [
+        "-n *",
+        "--namespace *",
+        "--namespace=*",
+        "--context *",
+        "--context=*",
+        "--kubeconfig *",
+        "--kubeconfig=*"
+      ],
+      "operations": [
+        {
+          "argv": "kustomize *",
+          "operation": "render"
+        },
+        {
+          "argv": "(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *",
+          "operation": "read"
+        },
+        {
+          "argv": [
+            "wait *",
+            "rollout status *"
+          ],
+          "operation": "wait",
+          "timeout": 900
+        },
+        {
+          "argv": "(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *",
+          "operation": "write"
+        }
+      ],
+      "transient": {
+        "stderr": "connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"
+      },
+      "unreachable": {
+        "exit": 1,
+        "stderr": "The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"
+      }
+    },
+    {
+      "name": "k3s",
+      "options": [
+        "kubectl",
+        "-n *",
+        "--namespace *",
+        "--namespace=*",
+        "--context *",
+        "--context=*",
+        "--kubeconfig *",
+        "--kubeconfig=*"
+      ],
+      "operations": [
+        {
+          "argv": "kustomize *",
+          "operation": "render"
+        },
+        {
+          "argv": "(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *",
+          "operation": "read"
+        },
+        {
+          "argv": [
+            "wait *",
+            "rollout status *"
+          ],
+          "operation": "wait",
+          "timeout": 900
+        },
+        {
+          "argv": "(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *",
+          "operation": "write"
+        }
+      ],
+      "transient": {
+        "stderr": "connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"
+      },
+      "unreachable": {
+        "exit": 1,
+        "stderr": "The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"
+      }
+    },
+    {
+      "name": "ssh",
+      "operations": [
+        {
+          "argv": "*",
+          "operation": "remote-run"
+        }
+      ],
+      "transient": {
+        "exits": [
+          255
+        ]
+      },
+      "unreachable": {
+        "exit": 255,
+        "stderr": "ssh: connect to host: Connection timed out"
+      }
+    }
+  ],
+  "record": {
+    "volatile": {
+      "json": [
+        "$..creationTimestamp",
+        "$..uid",
+        "$..resourceVersion",
+        "$..generation"
+      ]
+    },
+    "secret": {
+      "json": [
+        "$..data",
+        "$..stringData",
+        "$..token"
+      ]
+    }
+  }
+}

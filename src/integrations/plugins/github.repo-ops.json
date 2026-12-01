@@ -1,12 +1,35 @@
 {
   "id": "github.repo-ops",
   "provider": "GitHub",
-  "use": "Releases, repository settings and other calls a job or tool makes with its own token; the repositories a recording makes in the GitHub test org, and the janitor that deletes them",
+  "use": "Releases, repository settings and other calls a job or tool makes with its own token, through gh or straight to the API; the repositories a recording makes in the GitHub test org, and the janitor that deletes them",
   "operations": [
     {
-      "name": "call",
+      "name": "settings-read",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
+      "name": "settings-write",
       "class": "E",
       "route": "reported"
+    },
+    {
+      "name": "secret-set",
+      "class": "E",
+      "route": "reported"
+    },
+    {
+      "name": "release-read",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
+      "name": "repo-read",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
     },
     {
       "name": "check-push",
@@ -37,9 +60,63 @@
     ],
     "env": [
       "GH_TOKEN"
+    ],
+    "patterns": [
+      "integrations\\.clients(?:\\.gh\\b| import gh\\b)"
     ]
   },
   "record": {
-    "extends": "_github"
+    "extends": "_github",
+    "env": [
+      "GH_REPO",
+      "GH_HOST"
+    ],
+    "secret": {
+      "env": [
+        "GH_TOKEN",
+        "GITHUB_TOKEN"
+      ]
+    }
+  },
+  "program": {
+    "name": "gh",
+    "operations": [
+      {
+        "argv": "api -X GET *",
+        "operation": "settings-read",
+        "also": [
+          "release-read",
+          "repo-read"
+        ]
+      },
+      {
+        "argv": "api -X (PUT|PATCH|POST|DELETE) *",
+        "operation": "settings-write"
+      },
+      {
+        "argv": "secret set *",
+        "operation": "secret-set",
+        "secret_input": true
+      },
+      {
+        "argv": "variable set *",
+        "operation": "secret-set"
+      },
+      {
+        "argv": "release view *",
+        "operation": "release-read"
+      },
+      {
+        "argv": "(repo|pr) view *",
+        "operation": "repo-read"
+      }
+    ],
+    "transient": {
+      "stderr": "HTTP 5\\d\\d|connection reset"
+    },
+    "unreachable": {
+      "exit": 1,
+      "stderr": "error connecting to api.github.com"
+    }
   }
 }

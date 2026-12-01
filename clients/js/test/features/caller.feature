@@ -340,7 +340,7 @@ Feature: clients/js/caller.js: what tests/vectors/ doesn't cover
     And its random source gives 1
     And its clock moves only as it sleeps and as each try takes its whole timeout
     And its fetch is a stand-in that times out
-    When it calls "github.repo-ops" "call" with:
+    When it calls "github.repo-ops" "settings-read" with:
       """
       {"method": "GET", "url": "https://api.example/x"}
       """

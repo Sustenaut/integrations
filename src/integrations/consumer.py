@@ -3,19 +3,35 @@
 The reusable workflow runs from a plain checkout with no packages installed,
 so this checks the file's shape by hand. tests/ holds it to
 schemas/consumer.schema.json, which is what editors and people read.
+
+The file has a version. Version 2 says so (`"version": 2`); one that names none is
+version 1. Every reader takes a file through `upgrade`, whose TRANSFORMS are one step a
+version, chained, so a released scan reads a file written for any earlier one, and
+`integrations migrate` writes the file at VERSION, which a repository's nightly runs.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Callable, Collection, Mapping
 
 FILE = "integrations.json"
 RUNS = {"laptop", "actions"}
 MODES = {"required", "advisory"}
-KEYS = {"$schema", "uses", "terraform", "own_hosts", "other_hosts", "other_secrets", "exclude"}
+ROUTES = {"shim"}
+VERSION = 2
+KEYS = {1: {"$schema", "uses", "terraform", "own_hosts", "other_hosts", "other_secrets", "exclude"}}
+KEYS[2] = KEYS[1] | {"version", "outside_caller"}
+USE_KEYS = {1: {"plugin", "paths", "mode", "operations"}, 2: {"plugin", "paths", "mode", "operations", "route"}}
+# The last day a repository's exception from the Caller.run rule may hold: by then every
+# consumer has moved its programs onto it.
+LAST_DAY = datetime.date(2026, 12, 31)
+# What github.repo-ops' one operation, `call`, became in version 2.
+REPO_OPS = ["settings-read", "settings-write", "secret-set", "release-read", "repo-read"]
 
 
 class BadConsumer(Exception):
@@ -42,11 +58,62 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
     return re.compile(out + r"\Z")
 
 
+def _v1_to_v2(data: dict) -> dict:
+    """Version 1 to 2: the version, and a github.repo-ops use that names the operation
+    `call` names what it became."""
+    uses = data.get("uses")
+    if isinstance(uses, list):
+        uses = [_repo_ops_to_v2(u) if isinstance(u, dict) and u.get("plugin") == "github.repo-ops" else u for u in uses]
+    return {**{k: v for k, v in data.items() if k == "$schema"}, "version": 2,
+            **{k: v for k, v in data.items() if k not in ("$schema", "version")},
+            **({"uses": uses} if uses is not None else {})}
+
+
+def _repo_ops_to_v2(use: dict) -> dict:
+    named = use.get("operations")
+    if not isinstance(named, list) or "call" not in named:
+        return use
+    moved = [op for name in named for op in (REPO_OPS if name == "call" else [name])]
+    return {**use, "operations": list(dict.fromkeys(moved))}
+
+
+# Each version's step to the next; a file chains them up to VERSION.
+TRANSFORMS: dict[int, Callable[[dict], dict]] = {1: _v1_to_v2}
+
+
+def version_of(data: dict) -> Any:
+    """A file's version: 1 when it names none."""
+    return data.get("version", 1)
+
+
+def upgrade(data: dict) -> dict:
+    """The file at VERSION, through each version's transformer in turn. One of a version
+    there is no step from comes back as it is, for `parse` to say."""
+    while type(version_of(data)) is int and version_of(data) in TRANSFORMS:
+        data = TRANSFORMS[version_of(data)](data)
+    return data
+
+
+@dataclass
+class OutsideCaller:
+    """A repository's exception: `program`, in the file `path`, may be run outside
+    `Caller.run` until the day `until`, for the reason it gives."""
+
+    path: str
+    program: str
+    until: datetime.date
+
+    def covers(self, path: str, program: str) -> bool:
+        return (self.path, self.program) == (path, program)
+
+
 @dataclass
 class Use:
     plugin: str
     paths: list[str]
     advisory: bool = False
+    shim: bool = False
+    operations: list[str] = field(default_factory=list)
     regexes: list[re.Pattern[str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -63,6 +130,7 @@ class Consumer:
     other_hosts: list[str]
     other_secrets: list[str]
     exclude: list[re.Pattern[str]]
+    outside_caller: list[OutsideCaller] = field(default_factory=list)
 
     def excluded(self, path: str) -> bool:
         return any(r.match(path) for r in self.exclude)
@@ -93,19 +161,65 @@ def _advisory(entry: dict, where: str) -> bool:
     return mode == "advisory"
 
 
-def parse(data: object, known: set[str]) -> Consumer:
+def _outside_caller(data: dict) -> list[OutsideCaller]:
+    entries = data.get("outside_caller", [])
+    if not isinstance(entries, list):
+        raise BadConsumer("outside_caller must be a list")
+    out = []
+    for i, entry in enumerate(entries):
+        if (not isinstance(entry, dict) or set(entry) != {"path", "program", "until", "reason"}
+                or not all(isinstance(v, str) and v for v in entry.values())):
+            raise BadConsumer(f'outside_caller[{i}] must be {{"path": ..., "program": ..., "until": ..., "reason": ...}}')
+        try:
+            until = datetime.date.fromisoformat(entry["until"])
+        except ValueError:
+            until = None
+        if until is None or len(entry["until"]) != 10:
+            raise BadConsumer(f"outside_caller[{i}].until must be a day, YYYY-MM-DD")
+        if until > LAST_DAY:
+            raise BadConsumer(f"outside_caller[{i}].until may be no later than {LAST_DAY}")
+        out.append(OutsideCaller(entry["path"], entry["program"], until))
+    return out
+
+
+def _use(use: object, i: int, version: int, known: Collection[str]) -> Use:
+    keys = USE_KEYS[version]
+    if not isinstance(use, dict) or not {"plugin", "paths"} <= set(use) <= keys:
+        optional = ", ".join(sorted(keys - {"plugin", "paths"}))
+        raise BadConsumer(f'uses[{i}] must be {{"plugin": ..., "paths": [...]}}, with optional {optional}')
+    if use.get("route", "shim") not in ROUTES:
+        raise BadConsumer(f"uses[{i}].route may be only shim")
+    made = Use(use["plugin"], _strings(use["paths"], f"uses[{i}].paths"), _advisory(use, f"uses[{i}]"),
+               "route" in use, _strings(use.get("operations", []), f"uses[{i}].operations"))
+    plugin = known.get(made.plugin) if isinstance(known, Mapping) else None
+    if plugin is not None:
+        registered = {o["name"] for o in plugin.operations}
+        if unknown := [o for o in made.operations if o not in registered]:
+            raise BadConsumer(f"uses[{i}]: {made.plugin} has no operation {', '.join(unknown)}")
+        if made.shim and not plugin.programs:
+            raise BadConsumer(f"uses[{i}]: {made.plugin} has no program for a shim to stand in for")
+    return made
+
+
+def parse(data: object, known: Collection[str]) -> Consumer:
+    """`known` is the registered plugins' ids, or the plugins by id, whose operations the
+    uses are then held to."""
     if not isinstance(data, dict):
         raise BadConsumer("it must be a JSON object")
-    if unknown := set(data) - KEYS:
-        raise BadConsumer(f"unknown keys: {', '.join(sorted(unknown))}")
+    version = version_of(data)
+    if type(version) is not int or version not in KEYS or ("version" in data and version != VERSION):
+        raise BadConsumer(f"version must be {VERSION}")
+    if unknown := set(data) - KEYS[version]:
+        raise BadConsumer(f"unknown keys: {', '.join(sorted(unknown))}"
+                          + (f" (version {VERSION}'s: run `integrations migrate`)"
+                             if unknown <= KEYS[VERSION] else ""))
     raw_uses = data.get("uses", [])
     if not isinstance(raw_uses, list):
         raise BadConsumer("uses must be a list")
-    uses = []
     for i, use in enumerate(raw_uses):
-        if not isinstance(use, dict) or not {"plugin", "paths"} <= set(use) <= {"plugin", "paths", "mode"}:
-            raise BadConsumer(f'uses[{i}] must be {{"plugin": ..., "paths": [...]}}, with an optional "mode"')
-        uses.append(Use(use["plugin"], _strings(use["paths"], f"uses[{i}].paths"), _advisory(use, f"uses[{i}]")))
+        _use(use, i, version, set())
+    data = upgrade(data)
+    uses = [_use(use, i, VERSION, known) for i, use in enumerate(data.get("uses", []))]
     raw_stacks = data.get("terraform", [])
     if not isinstance(raw_stacks, list):
         raise BadConsumer("terraform must be a list")
@@ -127,10 +241,11 @@ def parse(data: object, known: set[str]) -> Consumer:
         other_hosts=[e["host"] for e in _reasoned(data, "other_hosts", "host")],
         other_secrets=[e["name"] for e in _reasoned(data, "other_secrets", "name")],
         exclude=[glob_regex(e["path"]) for e in _reasoned(data, "exclude", "path")],
+        outside_caller=_outside_caller(data),
     )
 
 
-def read(root: Path, known: set[str]) -> Consumer:
+def read(root: Path, known: Collection[str]) -> Consumer:
     path = root / FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

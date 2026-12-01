@@ -1,7 +1,7 @@
 Feature: pubtest's replay of calls to outside services, broken on purpose
   Each scenario runs a small suite of its own with cassettes on (its own
   pubrules.json, "cassettes": "cassettes"), as harness-recording.feature does.
-  Its step `the inner client gets "URL"` calls github.repo-ops' "call"
+  Its step `the inner client gets "URL"` calls github.repo-ops' "settings-read"
   operation, which is tried up to four times, through a network that answers
   {"name": the URL's last part}. `pubtest record` records the scenario a fault
   scenario borrows; then the suite replays, with pubtest's fault steps put on

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from integrations import registry
 from integrations.avrofile import decode, file_name, file_status
-from integrations.calls import Caller, Request, Response, Unavailable
+from integrations.calls import Caller, ProgramResult, Request, Response, Unavailable, program_request
 from integrations.transports import Cassette, Faulty, Recorder, promote
 from pubtest.core import dig, show
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -88,6 +88,29 @@ class Scripted:
         return Response(answer["status"], body_bytes(answer.get("body")) or b"",
                         headers=dict(answer.get("headers", {})))
 
+    def run(self, request, timeout):
+        answer = self.answers.pop(0)
+        self.clock[0] += answer.get("elapsed_ms", 0) / 1000
+        if answer.get("exit") is None:
+            return ProgramResult(None, error=answer.get("error"))
+        return ProgramResult(answer["exit"], *(body_bytes(answer.get(n)) or b"" for n in ("stdout", "stderr")))
+
+
+def ended(result):
+    """How a program ended, as the vector expects it: its exit and what it wrote."""
+    if result.exit is None:
+        return {"error": result.error}
+    out = {"exit": result.exit}
+    for name, raw in (("stdout", result.stdout), ("stderr", result.stderr)):
+        try:
+            out[name] = {"json": json.loads(raw)}
+        except ValueError:
+            try:
+                out[name] = {"text": raw.decode("utf-8")}
+            except UnicodeDecodeError:
+                out[name] = {"base64": base64.b64encode(raw).decode("ascii")}
+    return out
+
 
 def body_bytes(body):
     if body is None:
@@ -137,10 +160,12 @@ def refused_as(error, wanted):
 
 
 @when("the transports run it")
-def run_cassette_vector(ctx):
+def run_cassette_vector(ctx, monkeypatch):
     """Each step of the vector on a Cassette, a Recorder or Faulty, as the vector says;
     what came of each, in the shape of the vector's "expect"."""
     vector = ctx.vector
+    for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_REPO", "GH_HOST"):  # what a machine has of its own
+        monkeypatch.delenv(name, raising=False)
 
     def run():
         clock, slept = [0.0], [0.0]
@@ -165,6 +190,16 @@ def run_cassette_vector(ctx):
                                       body_bytes(asked.get("body")), plugin=asked["plugin"],
                                       operation=asked["operation"])
                     results.append(answered(transport.send(request, asked.get("timeout", 10))))
+                elif "run" in step:
+                    asked = fill(step["run"], results)
+                    request, _ = program_request(asked["argv"], input=body_bytes(asked.get("input")),
+                                                 env=asked.get("env"), secret_input=asked.get("secret_input", False))
+                    results.append(ended(transport.run(request, asked.get("timeout", 10))))
+                elif "argv" in step:
+                    request, row = program_request(step["argv"])
+                    results.append({"operation": f"{request.plugin} {request.operation}", "local": request.local,
+                                    "repeatable": row["repeatable"], "timeout": row["timeout"],
+                                    "secret_input": request.secret_input})
                 elif "save" in step or "promote" in step:
                     path = ctx.directory / "cassette.json"
                     if saved is not None:
@@ -186,7 +221,7 @@ def run_cassette_vector(ctx):
                 elif "unused" in step:
                     results.append({"unused": cassette.unused()})
                 elif "close" in step:
-                    cassette.close()
+                    cassette.close(step.get("reports", []), step.get("cassette"))
                     results.append({"closed": True})
                 elif "rules" in step:
                     results.append({"rules": registry.record(step["rules"] or None)})
