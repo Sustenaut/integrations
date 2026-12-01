@@ -71,13 +71,13 @@
     "providers": [
       {
         "distribution": "pubdeploy",
-        "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.9.0/pubdeploy-0.9.0-py3-none-any.whl",
-        "sha256": "f17d4e31d93f151a0edecf1b13fdd2136fec8844d06e67e8b224e44ea2d8ee86"
+        "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.11.0/pubdeploy-0.11.0-py3-none-any.whl",
+        "sha256": "a97329dd27f976184b435331140e141746ec1f561f7d78a93578106be0d4f3b4"
       },
       {
         "distribution": "pubsec",
-        "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl",
-        "sha256": "49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53"
+        "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.5.0/pubsec-0.5.0-py3-none-any.whl",
+        "sha256": "f0ae33a4ab9a25e355b4a85da86c9d36768e785f51f5f73f35a0aea1f3a3a0e9"
       }
     ],
     "namespace": "integrations",
@@ -199,8 +199,7 @@
           "storage.tenant:ci-usage",
           "storage.tenant:ci-jobs"
         ]
-      },
-      {"type": "bitwarden.secret", "name": "integrations-executor-bws-token", "secret": {"name": "pubdeploy-executor", "key": "BWS_ACCESS_TOKEN"}}
+      }
     ]
   },
   "mirror": {
