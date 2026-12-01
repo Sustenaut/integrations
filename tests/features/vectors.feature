@@ -59,6 +59,15 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
       | names.json | A recording against the test org writes its real names as the scenario's, a whole name at a time, so the cassette and a replay only see o/r |
       | no-snapshot.json | A call with no recording raises NoSnapshot, naming the scenario, the call, the nearest recorded one and how they differ |
       | old-format.json | The old responses format reads as a cassette: answers by METHOD url, a list in turn and its last for good |
+      | program-argv.json | An argv is its plugin's operation by the first row that matches, leading options skipped; one no row matches is undeclared, and a secret's value is refused |
+      | program-env-leak.json | A secret variable's value that shows up in an answer stops the save |
+      | program-faulty.json | Faults of programs: a plugin that can't be reached answers as its program says; a program that is not installed, is slow, does not finish, exits, or says half |
+      | program-loose.json | A volatile value the code makes in an argument or an input binds what the answers and later arguments hold |
+      | program-match.json | A program call is matched by argv, input and the plugin's variables, in recorded order; a miss names the nearest and the difference |
+      | program-record.json | A program call is recorded by its plugin's rules: argv, input and output named and normalised, variables in the key, a secret only as present, and replays in order with HTTP calls |
+      | program-reports.json | A program's report of a call no recording answered fails the scenario that ran it |
+      | program-secret-leak.json | A secret input that shows up in an answer stops the save |
+      | program-secret.json | A secret input is written as the secret placeholder and matches any value; no value is in the cassette |
       | raw-token.json | The token GitHub puts in a private file's download_url is never written; the URL keeps its shape, and fetching it on replay matches |
       | repeats.json | A request made again is kept again, in order, each with how long it took, and replayed in that order |
       | rules.json | A plugin's record rules, its extends merged over the defaults; a plugin with none gets the defaults |
@@ -72,7 +81,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
     When I list the vectors of cassettes
     Then the result is:
       """
-      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
+      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "no-snapshot.json", "old-format.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
       """
 
   Scenario: A file the JS sink wrote reads as its records and report

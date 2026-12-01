@@ -1,0 +1,144 @@
+{
+  "description": "A volatile value the code makes in an argument or an input binds what the answers and later arguments hold",
+  "cassette": {
+    "format": "integrations.cassette/1",
+    "scenario": "s",
+    "current": {
+      "recorded": {},
+      "volatile": {
+        "⟦integrations:sha:1⟧": {
+          "kind": "sha",
+          "first": "calls.0.request.argv.4"
+        }
+      },
+      "calls": [
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-write",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "PUT",
+              "repos/o/r/git/⟦integrations:sha:1⟧"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "json": {
+                "sha": "⟦integrations:sha:1⟧"
+              }
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "commits/⟦integrations:sha:1⟧"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "found"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        }
+      ]
+    },
+    "baseline": null
+  },
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "repos/o/r/git/abababababababababababababababababababab"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "commits/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "commits/abababababababababababababababababababab"
+        ]
+      }
+    },
+    {
+      "close": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "exit": 0,
+        "stdout": {
+          "json": {
+            "sha": "abababababababababababababababababababab"
+          }
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "no recorded call"
+        ]
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "found"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "closed": true
+      }
+    ]
+  }
+}

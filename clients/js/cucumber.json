@@ -2,7 +2,8 @@
   "default": {
     "paths": [
       "test/features/*.feature",
-      "../../tests/features/harness-*.feature"
+      "../../tests/features/harness-*.feature",
+      "../../tests/features/programs.feature"
     ],
     "import": [
       "test/features/support.js",

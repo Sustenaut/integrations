@@ -296,3 +296,157 @@ Feature: Comparing a repository's calls with its integrations.json
     When I run "integrations slack post --channel U1 --text hi"
     Then the exit code is 2
     And stderr mentions "SLACK_TOKEN is not set"
+
+  Scenario Outline: A declared program run outside Caller.run fails, naming the file and line: <what>
+    Given a file "<file>" holding:
+      """
+      <text>
+      """
+    And its integrations.json declares nothing
+    When I run "integrations scan ."
+    Then it fails
+    And it prints "<file>:<line>: git is run outside Caller.run (local.tools)"
+    And stderr mentions "1 outside Caller.run"
+
+    Examples:
+      | what                  | file       | line | text                                                                  |
+      | a list                | src/a.py   | 1    | import subprocess; subprocess.run(["git", "status"])                   |
+      | a path                | src/a.py   | 1    | import subprocess; subprocess.run(["/usr/bin/git", "status"])          |
+      | text                  | src/a.py   | 1    | import subprocess; subprocess.check_output("git status", shell=True)   |
+      | an f-string           | src/a.py   | 1    | import subprocess; subprocess.run(f"git log {x}", shell=True)          |
+      | a name                | src/a.py   | 1    | import subprocess; argv = ["git"]; subprocess.Popen(argv + ["x"])      |
+      | the args keyword      | src/a.py   | 1    | import subprocess; subprocess.run(args=("git", "x"))                   |
+      | an imported name      | src/a.py   | 1    | from subprocess import run; run(["git"])                               |
+      | which                 | src/a.py   | 1    | import subprocess, shutil; subprocess.run([shutil.which("git") or "x"]) |
+      | os.system             | src/a.py   | 1    | import os; os.system("git status")                                     |
+      | JavaScript            | src/a.mjs  | 1    | import { spawnSync } from "node:child_process"; spawnSync("git", [])   |
+      | child_process.        | src/a.js   | 1    | child_process.execSync("git status")                                   |
+      | Rust                  | src/a.rs   | 1    | fn f() { Command::new("git"); }                                        |
+
+  Scenario Outline: What is no run of a declared program passes: <what>
+    Given a file "<file>" holding:
+      """
+      <text>
+      """
+    And its integrations.json declares nothing
+    When I run "integrations scan ."
+    Then it succeeds
+
+    Examples:
+      | what                       | file              | text                                                               |
+      | another program            | src/a.py          | import subprocess; subprocess.run(["ls"])                           |
+      | an argv handed in          | src/a.py          | import subprocess; run = lambda argv: subprocess.run(argv)          |
+      | an empty text              | src/a.py          | import subprocess; subprocess.run("")                               |
+      | another call               | src/a.py          | import subprocess; subprocess.DEVNULL; other.run(["git"])           |
+      | Python no parser reads     | src/a.py          | import subprocess; subprocess.run(["git"                            |
+      | a suite's file             | tests/steps/a.py  | import subprocess; subprocess.run(["git"])                          |
+      | a step file                | src/a.steps.mjs   | import "node:child_process"; spawnSync("git")                       |
+      | a regex's exec             | src/a.js          | "child_process"; /x/.exec("git status")                             |
+      | a comment                  | src/a.js          | // child_process: spawnSync("git")                                  |
+      | JavaScript with no runs    | src/a.js          | exec("git status")                                                  |
+      | a Rust crate's own tests   | src/a.rs          | #[cfg(test)] mod t { fn f() { Command::new("git"); } }              |
+
+  Scenario: An exception lets a program be run until its day
+    Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
+    And its integrations.json excepts "git" in "src/*.py" until "2026-12-31"
+    When the scan is run on "2026-12-31"
+    Then the result's "outside" is "[]"
+    And the result's "excepted" is "1"
+    And the result's "stale" is "[]"
+
+  Scenario: An exception past its day fails, saying so
+    Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
+    And its integrations.json excepts "git" in "src/*.py" until "2026-12-30"
+    When the scan is run on "2026-12-31"
+    Then the result's "outside" includes "src/a.py:1: git is run outside Caller.run (local.tools), and its exception ended on 2026-12-30"
+
+  Scenario: An exception that covers nothing is stale
+    Given a file "src/a.py" holding "print()"
+    And its integrations.json excepts "git" in "src/a.py" until "2026-12-31"
+    When the scan is run on "2026-12-01"
+    Then the result's "stale" includes "outside_caller: nothing in src/a.py runs git outside Caller.run"
+
+  Scenario: A use routed through the shim is a use, and its runs pass
+    Given a file "src/a.rs" holding "fn f() { Command::new("gh"); }"
+    And its integrations.json declares "github.repo-ops" in "src/a.rs" with the route "shim"
+    When I run "integrations scan ."
+    Then it succeeds
+
+  Scenario: A use routed through the shim covers its own plugin's programs only
+    Given a file "src/a.rs" holding "fn f() { Command::new("git"); Command::new("gh"); }"
+    And its integrations.json declares "github.repo-ops" in "src/a.rs" with the route "shim"
+    When I run "integrations scan ."
+    Then it fails
+    And it prints "src/a.rs:1: git is run outside Caller.run (local.tools)"
+    And it does not print "gh is run outside"
+
+  Scenario: A plugin with no program has nothing to route through the shim
+    Given its integrations.json declares "slack.post" in "a" with the route "shim"
+    When I run "integrations scan ."
+    Then it fails
+    And stderr mentions "slack.post has no program for a shim to stand in for"
+
+  Scenario: A use naming an operation its plugin does not have is an error
+    Given a file "integrations.json" holding "{"uses": [{"plugin": "slack.post", "paths": ["a"], "operations": ["nope"]}]}"
+    When I run "integrations scan ."
+    Then it fails
+    And stderr mentions "slack.post has no operation nope"
+
+  Scenario Outline: The named exceptions are their own repository's files: <name>, <file>
+    Given a file "pyproject.toml" holding "name = "<name>""
+    And a file "<file>" holding "import subprocess; subprocess.run(['git'])"
+    And its integrations.json declares nothing
+    When the scan is run on "2026-12-01"
+    Then the result's "count" is "<count>"
+
+    Examples:
+      | name         | file                        | count |
+      | pubtestrules | src/pubtest/record_branch.py | 0    |
+      | another      | src/pubtest/record_branch.py | 1    |
+      | pubtestrules | src/pubtest/other.py         | 1    |
+      | integrations | src/integrations/calls.py    | 0    |
+
+  Scenario: Migrating writes the newest version, and excepts what is run outside Caller.run
+    Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
+    And a file "integrations.json" holding "{"uses": [], "own_hosts": ["mine.example"]}"
+    When I run "integrations migrate . --except-until 2026-12-31 --reason later"
+    Then it succeeds
+    And it prints "integrations.json: brought to version 2"
+    And the JSON in "integrations.json" is:
+      """
+      {"version": 2, "uses": [], "own_hosts": ["mine.example"],
+       "outside_caller": [{"path": "src/a.py", "program": "git", "until": "2026-12-31", "reason": "later"}]}
+      """
+
+  Scenario: Migrating a file at the newest version changes nothing
+    Given a file "integrations.json" holding "{"version": 2, "uses": []}"
+    When I run "integrations migrate . --except-until 2026-12-31"
+    Then it succeeds
+    And it prints "nothing to change"
+    And the file "integrations.json" holds "{"version": 2, "uses": []}"
+
+  Scenario: Migrating with --check changes nothing, and fails when there is something to change
+    Given a file "integrations.json" holding "{"uses": []}"
+    When I run "integrations migrate --check ."
+    Then it fails
+    And stderr mentions "run `integrations migrate` to bring it to version 2"
+    And the file "integrations.json" holds "{"uses": []}"
+
+  Scenario Outline: What cannot be migrated is an error, and stays as it was: <why>
+    Given a file "integrations.json" holding "<text>"
+    When I run "integrations migrate . <flags>"
+    Then the exit code is 2
+    And stderr mentions "<says>"
+    And the file "integrations.json" holds "<text>"
+
+    Examples:
+      | why              | text           | flags                     | says                                |
+      | not JSON         | {              |                           | it is not JSON                      |
+      | not an object    | []             |                           | it must be a JSON object            |
+      | a later version  | {"version": 9} |                           | version must be 2                   |
+      | past the last day | {"uses": []}  | --except-until 2027-01-01 | may be no later than 2026-12-31     |
+
+  Scenario: No integrations.json to migrate is an error
+    When I run "integrations migrate ."
+    Then the exit code is 2
+    And stderr mentions "integrations.json is missing"

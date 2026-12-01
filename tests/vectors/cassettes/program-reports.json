@@ -1,0 +1,38 @@
+{
+  "description": "A program's report of a call no recording answered fails the scenario that ran it",
+  "cassette": {
+    "format": "integrations.cassette/1",
+    "scenario": "s",
+    "current": {
+      "recorded": {},
+      "volatile": {},
+      "calls": []
+    },
+    "baseline": null
+  },
+  "steps": [
+    {
+      "close": true,
+      "cassette": "c.json",
+      "reports": [
+        {
+          "cassette": "c.json",
+          "calls": 0,
+          "used": [],
+          "sent": 2,
+          "answered": 1
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "1 call a program made had no recording in s"
+        ]
+      }
+    ]
+  }
+}

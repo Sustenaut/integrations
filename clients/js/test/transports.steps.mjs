@@ -6,7 +6,7 @@ import { dig } from "@sustenaut/pubtest";
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Caller, MemorySink, pythonJson } from "../caller.js";
-import { Cassette, Faulty, LIVE, Recorder, cassetteReports, checkMode, currentTransport, promote, record, use, useClock } from "../transports.js";
+import { Cassette, Faulty, LIVE, ProgramResult, Recorder, cassetteReports, checkMode, currentTransport, programRequest, promote, record, use, useClock } from "../transports.js";
 import { repositoryJson } from "./helpers.mjs";
 
 const utf8 = (text) => new TextEncoder().encode(text);
@@ -28,6 +28,12 @@ function scripted(answers, clock) {
       clock.now += a.elapsed_ms ?? 0;
       if (a.status === null || a.status === undefined) throw new TypeError(String(a.error).replace(/^no answer: /, ""));
       return new Response(bodyBytes(a.body), { status: a.status, headers: a.headers ?? {} });
+    },
+    run: async () => {
+      const a = left.shift();
+      clock.now += a.elapsed_ms ?? 0;
+      if (a.exit === null || a.exit === undefined) return new ProgramResult(null, undefined, undefined, a.error);
+      return new ProgramResult(a.exit, bodyBytes(a.stdout) ?? undefined, bodyBytes(a.stderr) ?? undefined);
     },
   };
 }
@@ -55,6 +61,25 @@ async function answered(response) {
   return out;
 }
 
+// How a program ended, as the vector expects it: its exit and what it wrote.
+function ended(result) {
+  if (result.exit === null) return { error: result.error };
+  const shown = (bytes) => {
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return { base64: btoa(String.fromCharCode(...bytes)) };
+    }
+    try {
+      return { json: JSON.parse(text) };
+    } catch {
+      return { text };
+    }
+  };
+  return { exit: result.exit, stdout: shown(result.stdout), stderr: shown(result.stderr) };
+}
+
 // {{N.key}} in a call's text, as the value at the dotted key of the Nth result.
 function fill(value, results) {
   if (Array.isArray(value)) return value.map((v) => fill(v, results));
@@ -76,6 +101,7 @@ Given("the cassette vector {string}", async function (name) {
 When("the transports run it", async function () {
   const vector = this.vector;
   const directory = this.pubtest.directory;
+  for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_REPO", "GH_HOST"]) delete process.env[name]; // what a machine has of its own
   await this.attempt(async () => {
     const clock = { now: 0 };
     let slept = 0;
@@ -100,6 +126,13 @@ When("the transports run it", async function () {
             if (!(err instanceof TypeError)) throw err;
             results.push({ error: `no answer: ${err.message}` });
           }
+        } else if (step.run) {
+          const asked = fill(step.run, results);
+          const [request] = programRequest(asked.argv, { input: bodyBytes(asked.input), env: asked.env ?? {}, secretInput: asked.secret_input ?? false });
+          results.push(ended(await transport.run(request, asked.timeout ?? 10)));
+        } else if (step.argv) {
+          const [request, row] = programRequest(step.argv);
+          results.push({ operation: `${request.plugin} ${request.operation}`, local: request.local, repeatable: row.repeatable, timeout: row.timeout, secret_input: request.secretInput });
         } else if (step.save || step.promote) {
           const file = path.join(directory, "cassette.json");
           if (saved !== null) await writeFile(file, JSON.stringify(saved));
@@ -118,7 +151,7 @@ When("the transports run it", async function () {
         } else if (step.unused) {
           results.push({ unused: cassette.unused() });
         } else if (step.close) {
-          cassette.close();
+          cassette.close(step.reports ?? [], step.cassette);
           results.push({ closed: true });
         } else if ("rules" in step) {
           results.push({ rules: record(step.rules || null) });

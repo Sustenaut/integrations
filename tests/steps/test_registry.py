@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from integrations import registry
-from integrations.consumer import BadConsumer, glob_regex, parse
+from integrations.consumer import KEYS, TRANSFORMS, BadConsumer, glob_regex, parse, upgrade
 from integrations.scan import compile_signature, host_regex
 from pytest_bdd import given as a_given, parsers, scenarios, when
 
@@ -74,6 +74,48 @@ def plugin_extending_at_top(ctx, plugin, name):
 def record_rules_from(ctx, monkeypatch, plugin, directory):
     monkeypatch.setattr(registry, "PLUGINS", ctx.directory / directory)
     ctx.attempt(lambda: registry.record(plugin))
+
+
+def programs_hold(path):
+    data = registry.load(path)
+    operations = {o["name"]: o for o in data["operations"]}
+    given = data.get("program", [])
+    for program in given if isinstance(given, list) else [given]:
+        re.compile(program.get("transient", {}).get("stderr", ""))
+        for pattern in program.get("options", []):
+            registry.argv_regex(pattern, whole=False)
+        for row in program["operations"]:
+            assert row["operation"] in operations, f"{program['name']}: no operation {row['operation']}"
+            assert not operations[row["operation"]]["class"] == "M", f"{row['operation']} is set up by hand"
+            for pattern in row["argv"] if isinstance(row["argv"], list) else [row["argv"]]:
+                registry.argv_regex(pattern)
+
+
+@when("I hold every plugin's programs to its operations")
+def every_program(ctx):
+    ctx.attempt(lambda: [f for path in PLUGIN_FILES for f in failures(path, programs_hold)]
+                + ([] if registry.programs() else ["no programs"]))
+
+
+@when(parsers.parse('I read the programs from the plugins in "{directory}"'))
+def programs_from(ctx, monkeypatch, directory):
+    monkeypatch.setattr(registry, "PLUGINS", ctx.directory / directory)
+    ctx.attempt(registry.programs)
+
+
+@when(parsers.parse('I match the arguments "{words}" against the argv pattern "{pattern}"'))
+def match_argv(ctx, words, pattern):
+    ctx.attempt(lambda: registry.argv_matches(pattern, words.split()))
+
+
+@when("I upgrade the integrations.json:")
+def upgrade_file(ctx, docstring):
+    ctx.attempt(lambda: upgrade(json.loads(docstring)))
+
+
+@when("I list the versions of integrations.json with no step from them")
+def versions_without_step(ctx):
+    ctx.attempt(lambda: [v for v in KEYS if v not in TRANSFORMS])
 
 
 @when("I compile every plugin's signatures")

@@ -96,7 +96,9 @@
         "clients/js/test/github-standin.mjs",
         "clients/js/test/harness.steps.mjs",
         "clients/js/transports.js",
-        "src/integrations/clients/gh.py"
+        "src/integrations/clients/gh.py",
+        "clients/js/test/programs.steps.mjs",
+        "clients/js/test/transports.steps.mjs"
       ],
       "mode": "required"
     },
@@ -153,7 +155,8 @@
         "clients/js/transports.js",
         "clients/js/caller.js",
         "clients/js/testing-github.js",
-        "src/integrations/testing/github.py"
+        "src/integrations/testing/github.py",
+        "clients/js/test/programs.steps.mjs"
       ],
       "mode": "required"
     },

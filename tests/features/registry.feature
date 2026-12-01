@@ -52,6 +52,38 @@ Feature: The registry and the consumer format, held to their JSON schemas
     When I read the record rules of "x.y" from the plugins in "plugins"
     Then it is refused, saying "record rules extend themselves: x.y -> _a -> _b -> _a"
 
+  Scenario: Every program's rows name its plugin's operations, and its patterns compile
+    When I hold every plugin's programs to its operations
+    Then the result is empty
+
+  Scenario: A program is one plugin's
+    Given a scratch directory
+    And a file "plugins/x.one.json" holding "{"id": "x.one", "program": {"name": "p", "operations": []}}"
+    And a file "plugins/x.two.json" holding "{"id": "x.two", "program": [{"name": "p", "operations": []}]}"
+    When I read the programs from the plugins in "plugins"
+    Then it is refused, saying "p is x.one's and x.two's program"
+
+  Scenario Outline: An argv pattern is matched an argument at a time: <pattern>, <words>
+    When I match the arguments "<words>" against the argv pattern "<pattern>"
+    Then the result is "<matches>"
+
+    Examples:
+      | pattern                  | words             | matches |
+      | api -X GET *             | api -X GET a b    | true    |
+      | api -X GET *             | api -X GET        | true    |
+      | api -X GET *             | api -X GETS a     | false   |
+      | api -X (PUT\|POST) *     | api -X POST a     | true    |
+      | api -X (PUT\|POST) *     | api -X GET a      | false   |
+      | view * now               | view a now        | true    |
+      | view * now               | view a b now      | false   |
+      | ** list *                | a b list c        | true    |
+      | ** list *                | list              | true    |
+      | ** list *                | a b lists         | false   |
+      | -n=* get                 | -n=a get          | true    |
+      | remote                   | remote            | true    |
+      | remote                   | remote -v         | false   |
+      | a.b                      | axb               | false   |
+
   Scenario: Every signature compiles
     When I compile every plugin's signatures
     Then the result is empty
@@ -109,6 +141,9 @@ Feature: The registry and the consumer format, held to their JSON schemas
       | {"uses": [{"plugin": "linear.sync", "paths": [], "mode": "advisory"}]} |
       | {"terraform": [{"dir": "infra", "plugins": ["linear.sync"], "runs": [], "mode": "required"}]} |
       | {"terraform": [{"dir": "infra", "plugins": ["linear.sync"], "runs": ["laptop", "actions"]}]} |
+      | {"version": 2, "uses": [{"plugin": "linear.sync", "paths": ["a"], "operations": ["x"], "route": "shim"}]} |
+      | {"uses": [{"plugin": "linear.sync", "paths": ["a"], "operations": ["x"]}]} |
+      | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "2026-12-31", "reason": "why"}]} |
       | {"own_hosts": ["mine.example"], "other_hosts": [{"host": "a.example", "reason": "why"}], "other_secrets": [{"name": "A", "reason": "why"}], "exclude": [{"path": "tests/**", "reason": "why"}]} |
 
   Scenario Outline: The loader and the schema refuse the same
@@ -128,6 +163,18 @@ Feature: The registry and the consumer format, held to their JSON schemas
       | {"uses": [{"plugin": "linear.sync", "paths": [], "extra": 1}]} |
       | {"uses": [{"plugin": "linear.sync", "paths": [], "mode": "optional"}]} |
       | {"terraform": [{"dir": "infra", "plugins": ["linear.sync"], "runs": [], "mode": "optional"}]} |
+      | {"version": 1} |
+      | {"version": 3} |
+      | {"version": "2"} |
+      | {"version": true} |
+      | {"outside_caller": []} |
+      | {"uses": [{"plugin": "linear.sync", "paths": ["a"], "route": "shim"}]} |
+      | {"version": 2, "uses": [{"plugin": "linear.sync", "paths": ["a"], "route": "other"}]} |
+      | {"version": 2, "uses": [{"plugin": "linear.sync", "paths": ["a"], "operations": "x"}]} |
+      | {"version": 2, "outside_caller": {}} |
+      | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "2026-12-31"}]} |
+      | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "2027-01-01", "reason": "why"}]} |
+      | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "soon", "reason": "why"}]} |
       | {"terraform": {}} |
       | {"terraform": [{"dir": "infra", "plugins": ["linear.sync"]}]} |
       | {"terraform": [{"dir": "infra", "plugins": ["linear.sync"], "runs": ["cloud"]}]} |
@@ -152,3 +199,35 @@ Feature: The registry and the consumer format, held to their JSON schemas
       | **/*.py  | b/c/a.py     | true    |
       | *.py     | b/a.py       | false   |
       | a?.py    | ab.py        | true    |
+
+  Scenario: A version 1 file is read as version 2, what its repo-ops use names as it became
+    When I upgrade the integrations.json:
+      """
+      {"$schema": "s", "uses": [{"plugin": "github.repo-ops", "paths": ["a"], "operations": ["test-org", "call", "repo-read"]},
+                                {"plugin": "github.repo-ops", "paths": ["b"]},
+                                {"plugin": "slack.post", "paths": ["c"], "operations": ["call"]}],
+       "own_hosts": ["mine.example"]}
+      """
+    Then the result is:
+      """
+      {"$schema": "s", "version": 2,
+       "uses": [{"plugin": "github.repo-ops", "paths": ["a"],
+                 "operations": ["test-org", "settings-read", "settings-write", "secret-set", "release-read", "repo-read"]},
+                {"plugin": "github.repo-ops", "paths": ["b"]},
+                {"plugin": "slack.post", "paths": ["c"], "operations": ["call"]}],
+       "own_hosts": ["mine.example"]}
+      """
+
+  Scenario: A file at the newest version, or of one there is no step from, stays as it is
+    When I upgrade the integrations.json:
+      """
+      {"version": 9, "uses": []}
+      """
+    Then the result is:
+      """
+      {"version": 9, "uses": []}
+      """
+
+  Scenario: Each version has its step to the next, up to the newest
+    When I list the versions of integrations.json with no step from them
+    Then the result is "[2]"

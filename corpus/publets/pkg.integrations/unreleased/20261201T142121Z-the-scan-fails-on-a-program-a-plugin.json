@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The scan fails on a program a plugin declares that is run outside Caller.run, unless a use says route shim, or the repository excepts it (outside_caller) until a day, 2026-12-31 at the latest. integrations.json gets a version: version 2 is read and written through chained transformers (integrations migrate, with --except-until to except what has not moved), and a file with no version is read as version 1"
+}

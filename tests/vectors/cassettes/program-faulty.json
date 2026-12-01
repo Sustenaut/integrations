@@ -1,0 +1,405 @@
+{
+  "description": "Faults of programs: a plugin that can't be reached answers as its program says; a program that is not installed, is slow, does not finish, exits, or says half",
+  "cassette": {
+    "format": "integrations.cassette/1",
+    "scenario": "s",
+    "current": {
+      "recorded": {},
+      "volatile": {},
+      "calls": [
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "a"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "recorded a"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "b"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "recorded b"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "c"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "recorded c"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-read",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "GET",
+              "d"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "recorded d"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        },
+        {
+          "kind": "program",
+          "plugin": "github.repo-ops",
+          "operation": "settings-write",
+          "request": {
+            "argv": [
+              "gh",
+              "api",
+              "-X",
+              "PUT",
+              "p"
+            ],
+            "input": null,
+            "env": {}
+          },
+          "result": {
+            "exit": 0,
+            "stdout": {
+              "text": "put"
+            },
+            "stderr": {
+              "text": ""
+            }
+          },
+          "elapsed_ms": 1
+        }
+      ]
+    },
+    "baseline": null
+  },
+  "faults": [
+    {
+      "match": "github settings-write",
+      "program": "gh",
+      "argv": "api -X PUT *",
+      "nth": "first",
+      "effect": "exit 1",
+      "stderr": "gh: no (HTTP 422)"
+    },
+    {
+      "match": "*",
+      "program": "dig",
+      "effect": "not-installed"
+    },
+    {
+      "match": "*",
+      "program": "kubectl",
+      "effect": "timeout"
+    },
+    {
+      "match": "k8s.cluster",
+      "program": "ssh",
+      "effect": "no-answer"
+    },
+    {
+      "match": "bitwarden",
+      "effect": "status 503"
+    },
+    {
+      "match": "github",
+      "program": "gh",
+      "argv": "api -X GET b",
+      "effect": "slow 3"
+    },
+    {
+      "match": "github",
+      "program": "gh",
+      "argv": "api -X GET c",
+      "effect": "slow 30"
+    },
+    {
+      "match": "github",
+      "program": "gh",
+      "argv": "api -X GET d",
+      "effect": "malformed"
+    },
+    {
+      "match": "github repo-read",
+      "effect": "no-answer"
+    },
+    {
+      "match": "github GET *",
+      "effect": "no-answer"
+    }
+  ],
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "p"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "p"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "dig",
+          "a"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "kubectl",
+          "get",
+          "pods"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "ssh",
+          "h",
+          "x"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "bws",
+          "project",
+          "list"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "a"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "b"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "c"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "d"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "repo",
+          "view"
+        ]
+      }
+    },
+    {
+      "unused": true
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "gh: no (HTTP 422)"
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "put"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "error": "not installed"
+      },
+      {
+        "error": "timeout"
+      },
+      {
+        "exit": 255,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "ssh: connect to host: Connection timed out"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "bws: HTTP 503"
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "recorded a"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "recorded b"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "error": "timeout"
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "recor⟦malformed"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "error connecting to api.github.com"
+        }
+      },
+      {
+        "unused": [
+          "github.repo-ops settings-read gh api -X GET c"
+        ]
+      }
+    ],
+    "slept": 23.0
+  }
+}
