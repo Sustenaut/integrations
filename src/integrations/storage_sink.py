@@ -33,7 +33,9 @@ counting until the next file. With neither set, it is the cycle above, a file ev
 ``every_seconds``.
 
 With CALL_LOG_METRIC_SECONDS, the sink also starts the sender's heartbeat metric in Cloud
-Monitoring (integrations.heartbeat), for its datasets' projects, as its sender.
+Monitoring (integrations.heartbeat), for its datasets' projects, as its sender. A sender
+that holds other projects' datasets names its own in ``metric_datasets``: a point says the
+project's sender is alive, and it can speak only for its own.
 """
 
 from __future__ import annotations
@@ -70,7 +72,7 @@ class StorageSink:
                  sender: str, every_seconds: float = EVERY_SECONDS, limit: int = 10_000,
                  clock: Callable[[], float] = time.time, start: bool = True, flush_on_write: bool = False,
                  deadline_seconds: float | None = None, heartbeat_seconds: float | None = None,
-                 random: Callable[[], float] = random.random):
+                 metric_datasets: list[str] | None = None, random: Callable[[], float] = random.random):
         self.datasets, self.transport, self.token = datasets, transport, token
         deadline = deadline_seconds if deadline_seconds is not None else seconds(DEADLINE_VARIABLE)
         heartbeat = heartbeat_seconds if heartbeat_seconds is not None else seconds(HEARTBEAT_VARIABLE)
@@ -101,7 +103,8 @@ class StorageSink:
         self.lock = threading.Lock()
         self.flushing = threading.Lock()  # one flush at a time, whoever starts it
         # The heartbeat metric in Cloud Monitoring (heartbeat.py), with CALL_LOG_METRIC_SECONDS.
-        self.metric = heartbeat_metric.from_environment(names, sender, transport, start=start)
+        self.metric = heartbeat_metric.from_environment(
+            names if metric_datasets is None else metric_datasets, sender, transport, start=start)
         if start:  # pragma: no cover - the process's own thread
             threading.Thread(target=self._run, daemon=True).start()
             atexit.register(self.flush)

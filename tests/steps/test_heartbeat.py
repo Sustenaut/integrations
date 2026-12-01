@@ -97,6 +97,12 @@ def sink_made(ctx):
                                     sender="app-7d9f8c6b5d-x2k4p", start=False))
 
 
+@when(parsers.parse('a storage sink of "{one}" and "{two}", whose own is "{own}", is made'))
+def sink_of_two_made(ctx, one, two, own):
+    ctx.attempt(lambda: StorageSink({"one": one, "two": two}, transport=Google(), token=lambda: "t", base_url=BASE,
+                                    sender="app-7d9f8c6b5d-x2k4p", start=False, metric_datasets=[own]))
+
+
 @then("the request is:")
 def request_is(ctx, docstring):
     assert ctx.refused is None, ctx.refused

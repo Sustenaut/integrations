@@ -28,12 +28,14 @@
       "INGEST_REPORT_SECONDS",
       "INGEST_BATCH_GAP_SECONDS",
       "INTEGRATIONS_ORIGINS",
-      "INTEGRATIONS_EDIT_PR_REPOS"
+      "INTEGRATIONS_EDIT_PR_REPOS",
+      "CALL_LOG_METRIC_SECONDS"
     ],
     "defaults": {
       "INGEST_SWEEP_SECONDS": "120",
       "INGEST_REPORT_SECONDS": "120",
-      "INGEST_BATCH_GAP_SECONDS": "120"
+      "INGEST_BATCH_GAP_SECONDS": "120",
+      "CALL_LOG_METRIC_SECONDS": null
     },
     "deploy": "deploy.yml"
   },
@@ -90,6 +92,14 @@
         "account": "integrations-ingest",
         "project": "sustenaut",
         "serviceaccount": "ingest",
+        "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
+      },
+      {
+        "type": "gcp.workload-identity",
+        "account": "sustenaut-heartbeat",
+        "project": "sustenaut",
+        "serviceaccount": "app",
         "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
         "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
       },
