@@ -121,7 +121,10 @@
             "submodule update *",
             "remote (update|show) *"
           ],
-          "operation": "git-fetch"
+          "operation": "git-fetch",
+          "input": [
+            "fetch ** --stdin *"
+          ]
         },
         {
           "argv": [
@@ -129,7 +132,11 @@
             "remote",
             "remote (-v|add|get-url|remove|rename|set-url) *"
           ],
-          "operation": "git-local"
+          "operation": "git-local",
+          "input": [
+            "** (--stdin|--stdin-paths|--stdin-packs|--annotate-stdin|--index-info|--batch*|--pathspec-from-file=-) *",
+            "apply *"
+          ]
         }
       ],
       "transient": {
@@ -157,7 +164,10 @@
             "metadata ** (--locked|--frozen|--offline|--no-deps) *",
             "(--version|bench|build|check|clean|clippy|doc|fmt|locate-project|package|pkgid|run|semver-checks|test|tree|verify-project) *"
           ],
-          "operation": "cargo-local"
+          "operation": "cargo-local",
+          "input": [
+            "(run|test|bench) *"
+          ]
         },
         {
           "argv": "metadata *",
@@ -181,11 +191,17 @@
       "operations": [
         {
           "argv": "(--version|config|explain|ls|pack|pkg|prefix|root|run|run-script|start|test|version) *",
-          "operation": "npm-local"
+          "operation": "npm-local",
+          "input": [
+            "(run|run-script|start|test) *"
+          ]
         },
         {
           "argv": "(audit|ci|exec|install|outdated|publish|search|update|view) *",
-          "operation": "npm-resolve"
+          "operation": "npm-resolve",
+          "input": [
+            "exec *"
+          ]
         }
       ],
       "transient": {
@@ -245,7 +261,11 @@
             "pip (compile|install|sync) *",
             "(add|build|lock|publish|remove|run|sync|tool|tree) *"
           ],
-          "operation": "uv-resolve"
+          "operation": "uv-resolve",
+          "input": [
+            "run *",
+            "tool run *"
+          ]
         }
       ],
       "transient": {

@@ -59,7 +59,10 @@
         },
         {
           "argv": "(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *",
-          "operation": "read"
+          "operation": "read",
+          "input": [
+            "diff ** -f- *"
+          ]
         },
         {
           "argv": [
@@ -71,7 +74,11 @@
         },
         {
           "argv": "(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *",
-          "operation": "write"
+          "operation": "write",
+          "input": [
+            "** -f- *",
+            "(exec|run) ** (-i|-it|-ti|--stdin|--stdin=true) *"
+          ]
         }
       ],
       "transient": {
@@ -101,7 +108,10 @@
         },
         {
           "argv": "(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *",
-          "operation": "read"
+          "operation": "read",
+          "input": [
+            "diff ** -f- *"
+          ]
         },
         {
           "argv": [
@@ -113,7 +123,11 @@
         },
         {
           "argv": "(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *",
-          "operation": "write"
+          "operation": "write",
+          "input": [
+            "** -f- *",
+            "(exec|run) ** (-i|-it|-ti|--stdin|--stdin=true) *"
+          ]
         }
       ],
       "transient": {
@@ -129,7 +143,8 @@
       "operations": [
         {
           "argv": "*",
-          "operation": "remote-run"
+          "operation": "remote-run",
+          "input": true
         }
       ],
       "transient": {

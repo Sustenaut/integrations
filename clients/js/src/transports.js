@@ -243,6 +243,9 @@ export function secretsOf(transport) {
   return at ? (value) => at.isSecret(value) : () => false;
 }
 
+// An argument that names standard input.
+const NAMES_INPUT = /(^|[=@])-$|(^|[=@/])dev\/stdin$/;
+
 // The plugin an argv is a call of, and the first row of its program's operations that
 // matches; null when none does: it is undeclared. operation is what the caller says it is,
 // taken where the row names it in also.
@@ -261,7 +264,17 @@ export function programCall(argv, operation = null) {
     }
   }
   const row = program.operations.find((o) => o.argv.some((p) => argvRegex(p).test(text)));
-  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row] : null;
+  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row, text] : null;
+}
+
+// Whether a run of argv reads its standard input, as the real program would: its row says
+// so (secret_input, input) or an argument names it. One no row matches reads none.
+export function readsInput(argv) {
+  const called = programCall(argv);
+  if (!called) return false;
+  const [, row, text] = called;
+  if (row.secret_input || row.input === true || argv.slice(1).some((w) => NAMES_INPUT.test(w))) return true;
+  return (row.input ?? []).some((p) => argvRegex(p).test(text));
 }
 
 // How a program ended: its exit (a signal's number, negative) and what it wrote, or the
@@ -1102,6 +1115,7 @@ const env = () => globalThis.process?.env ?? {};
 // with the scenario's other processes.
 export class Cassette {
   sent = [];
+  missing = null; // what every call is told, when there is no cassette
 
   constructor(path, { plugins = registry, mode, run = runProgram, shared = null } = {}) {
     const [data, scenario] = load(path);
@@ -1184,6 +1198,7 @@ export class Cassette {
 
   // The recorded call that answers request, counted as used.
   #find(request, key, rules) {
+    if (this.missing !== null) throw new NoSnapshot(this.missing);
     return holding(this.shared, () => {
       this.#hear();
       const [found, bound] = this.#match(request, key, rules);
@@ -1800,6 +1815,21 @@ export function faultRules(vars = env()) {
   return rules;
 }
 
+// The cassette at path, or, when there is none, one that says so to any call but a local
+// one's.
+function cassetteAt(path) {
+  const fs = nodeModule("node:fs");
+  const { basename, dirname, relative, resolve } = nodePath();
+  if (fs.existsSync(path)) return new Cassette(path, { mode: "replay", shared: sharedFrom() });
+  // As pubtest names a scenario's cassette: the feature's stem, then the scenario's slug.
+  const root = env()[CASSETTES] ? fs.realpathSync(env()[CASSETTES]) : dirname(resolve(path));
+  const under = relative(root, resolve(path));
+  const scenario = (under.startsWith("..") ? basename(path) : under).replace(/\.json$/, "");
+  const cassette = new Cassette({ format: FORMAT, scenario, current: { calls: [] } }, { mode: "replay", shared: sharedFrom() });
+  cassette.missing = `no cassette for ${scenario}: record it (\`pubtest record\`)`;
+  return cassette;
+}
+
 // The transport use() installed, else the one INTEGRATIONS_MODE picks: globalThis.fetch
 // (live), new Cassette(INTEGRATIONS_CASSETTE) (replay) or new Recorder(LIVE,
 // INTEGRATIONS_CASSETTE) (record), which saves when the process exits; under Faulty with
@@ -1815,7 +1845,7 @@ export function currentTransport() {
   if (!byMode.has(key)) {
     if (mode === "live") byMode.set(key, LIVE);
     else if (mode === "replay") {
-      byMode.set(key, new Cassette(path, { mode, shared: sharedFrom() }));
+      byMode.set(key, cassetteAt(path));
       named.set(key, env()[CASSETTE]);
     } else {
       const recorder = new Recorder(LIVE, path, { shared: sharedFrom() });

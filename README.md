@@ -331,7 +331,7 @@ A plugin's `program` says which argv is which operation:
 |---|---|
 | `name` | The program. It is one plugin's |
 | `options` | Patterns of leading options, skipped before an operation is looked for |
-| `operations` | Rows, the first that matches deciding: `argv` (a pattern, or several), `operation`, and maybe `timeout` (in place of the operation's) and `secret_input` |
+| `operations` | Rows, the first that matches deciding: `argv` (a pattern, or several), `operation`, and maybe `timeout` (in place of the operation's), `secret_input` and `input` (that it reads standard input: `true`, or the argv patterns that do) |
 | `transient` | The failures another try may not meet: `exits`, and a pattern for `stderr` |
 | `unreachable` | What it answers when its provider can't be reached (`exit`, `stdout`, `stderr`), for [faults](#record-and-replay) |
 

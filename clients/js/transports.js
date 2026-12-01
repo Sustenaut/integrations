@@ -20,16 +20,16 @@ export const RECORD = Object.freeze({
 export const PROGRAMS = Object.freeze({
   "bws": {"plugin":"bitwarden.secrets","name":"bws","options":["--color *","--output *"],"transient":{"stderr":"error sending request|connection reset|timed out"},"unreachable":{"exit":1,"stderr":"Error: error sending request"},"operations":[{"timeout":null,"argv":["(project|secret) (list|get) *"],"operation":"read","repeatable":true,"local":false},{"timeout":null,"argv":["(project|secret) (create|edit|delete) *"],"operation":"write","repeatable":false,"local":false}]},
   "dig": {"plugin":"dns.lookup","name":"dig","transient":{"exits":[9]},"unreachable":{"exit":9,"stdout":";; connection timed out; no servers could be reached\n","stderr":""},"operations":[{"timeout":20,"argv":["*"],"operation":"lookup","repeatable":true,"local":false}]},
-  "gh": {"plugin":"github.repo-ops","name":"gh","transient":{"stderr":"HTTP 5\\d\\d|connection reset"},"unreachable":{"exit":1,"stderr":"error connecting to api.github.com"},"operations":[{"timeout":null,"argv":["api -X GET *"],"operation":"settings-read","repeatable":true,"local":false,"also":[{"timeout":null,"argv":["api -X GET *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["api -X GET *"],"operation":"repo-read","repeatable":true,"local":false}]},{"timeout":null,"argv":["api -X (PUT|PATCH|POST|DELETE) *"],"operation":"settings-write","repeatable":false,"local":false},{"timeout":null,"argv":["secret set *"],"operation":"secret-set","secret_input":true,"repeatable":false,"local":false},{"timeout":null,"argv":["variable set *"],"operation":"secret-set","repeatable":false,"local":false},{"timeout":null,"argv":["release view *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["(repo|pr) view *"],"operation":"repo-read","repeatable":true,"local":false}]},
+  "gh": {"plugin":"github.repo-ops","name":"gh","transient":{"stderr":"HTTP 5\\d\\d|connection reset"},"unreachable":{"exit":1,"stderr":"error connecting to api.github.com"},"operations":[{"timeout":null,"argv":["api -X GET *"],"operation":"settings-read","repeatable":true,"local":false,"also":[{"timeout":null,"argv":["api -X GET *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["api -X GET *"],"operation":"repo-read","repeatable":true,"local":false}]},{"timeout":null,"argv":["api -X (PUT|PATCH|POST|DELETE) *"],"operation":"settings-write","repeatable":false,"local":false},{"timeout":null,"argv":["secret set *"],"operation":"secret-set","secret_input":true,"repeatable":false,"local":false},{"timeout":null,"argv":["variable set *"],"operation":"secret-set","input":true,"repeatable":false,"local":false},{"timeout":null,"argv":["release view *"],"operation":"release-read","repeatable":true,"local":false},{"timeout":null,"argv":["(repo|pr) view *"],"operation":"repo-read","repeatable":true,"local":false}]},
   "gcloud": {"plugin":"google.cloud","name":"gcloud","options":["--project *","--project=*","--quiet"],"transient":{"stderr":"HTTPError 5\\d\\d|connection reset|Internal error encountered"},"unreachable":{"exit":1,"stderr":"ERROR: gcloud crashed (TransportError): unable to reach the server"},"operations":[{"timeout":null,"argv":["** (list|describe|get-iam-policy) *"],"operation":"read","repeatable":true,"local":false},{"timeout":null,"argv":["** (create|delete|update|enable|disable|deploy|submit|add-iam-policy-binding|remove-iam-policy-binding|set-iam-policy) *"],"operation":"write","repeatable":false,"local":false}]},
-  "kubectl": {"plugin":"k8s.cluster","name":"kubectl","options":["-n *","--namespace *","--namespace=*","--context *","--context=*","--kubeconfig *","--kubeconfig=*"],"transient":{"stderr":"connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"},"unreachable":{"exit":1,"stderr":"The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"},"operations":[{"timeout":null,"argv":["kustomize *"],"operation":"render","repeatable":false,"local":true},{"timeout":null,"argv":["(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *"],"operation":"read","repeatable":true,"local":false},{"timeout":900,"argv":["wait *","rollout status *"],"operation":"wait","repeatable":false,"local":false},{"timeout":null,"argv":["(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *"],"operation":"write","repeatable":false,"local":false}]},
-  "k3s": {"plugin":"k8s.cluster","name":"k3s","options":["kubectl","-n *","--namespace *","--namespace=*","--context *","--context=*","--kubeconfig *","--kubeconfig=*"],"transient":{"stderr":"connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"},"unreachable":{"exit":1,"stderr":"The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"},"operations":[{"timeout":null,"argv":["kustomize *"],"operation":"render","repeatable":false,"local":true},{"timeout":null,"argv":["(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *"],"operation":"read","repeatable":true,"local":false},{"timeout":900,"argv":["wait *","rollout status *"],"operation":"wait","repeatable":false,"local":false},{"timeout":null,"argv":["(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *"],"operation":"write","repeatable":false,"local":false}]},
-  "ssh": {"plugin":"k8s.cluster","name":"ssh","transient":{"exits":[255]},"unreachable":{"exit":255,"stderr":"ssh: connect to host: Connection timed out"},"operations":[{"timeout":null,"argv":["*"],"operation":"remote-run","repeatable":false,"local":false}]},
-  "git": {"plugin":"local.tools","name":"git","options":["-C *","-c *","--no-pager","--git-dir=*","--work-tree=*"],"transient":{"stderr":"Could not resolve host|Connection reset|early EOF|HTTP 5\\d\\d|returned error: 5\\d\\d"},"unreachable":{"exit":128,"stderr":"fatal: unable to access the remote: Could not resolve host"},"operations":[{"timeout":null,"argv":["ls-remote *"],"operation":"git-ls-remote","repeatable":true,"local":false},{"timeout":null,"argv":["push *"],"operation":"git-push","repeatable":false,"local":false},{"timeout":null,"argv":["(fetch|pull|clone) *","submodule update *","remote (update|show) *"],"operation":"git-fetch","repeatable":true,"local":false},{"timeout":null,"argv":["(--version|add|apply|archive|blame|branch|cat-file|check-ignore|checkout|cherry-pick|clean|commit|config|describe|diff|diff-tree|for-each-ref|grep|hash-object|init|log|ls-files|ls-tree|merge|merge-base|mv|name-rev|read-tree|rebase|reset|restore|rev-list|rev-parse|rm|show|show-ref|stash|status|switch|symbolic-ref|tag|update-index|update-ref|worktree|write-tree) *","remote","remote (-v|add|get-url|remove|rename|set-url) *"],"operation":"git-local","repeatable":false,"local":true}]},
-  "cargo": {"plugin":"local.tools","name":"cargo","options":["+*"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":101,"stderr":"error: failed to get the registry index: Could not resolve host"},"operations":[{"timeout":600,"argv":["(update|search|fetch|add|install|publish|vet|deny|audit|generate-lockfile|info) *"],"operation":"cargo-resolve","repeatable":false,"local":false},{"timeout":1800,"argv":["metadata ** (--locked|--frozen|--offline|--no-deps) *","(--version|bench|build|check|clean|clippy|doc|fmt|locate-project|package|pkgid|run|semver-checks|test|tree|verify-project) *"],"operation":"cargo-local","repeatable":false,"local":true},{"timeout":600,"argv":["metadata *"],"operation":"cargo-resolve","repeatable":false,"local":false}]},
-  "npm": {"plugin":"local.tools","name":"npm","options":["--prefix *","--silent"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":1,"stderr":"npm error code ENOTFOUND"},"operations":[{"timeout":1800,"argv":["(--version|config|explain|ls|pack|pkg|prefix|root|run|run-script|start|test|version) *"],"operation":"npm-local","repeatable":false,"local":true},{"timeout":600,"argv":["(audit|ci|exec|install|outdated|publish|search|update|view) *"],"operation":"npm-resolve","repeatable":false,"local":false}]},
+  "kubectl": {"plugin":"k8s.cluster","name":"kubectl","options":["-n *","--namespace *","--namespace=*","--context *","--context=*","--kubeconfig *","--kubeconfig=*"],"transient":{"stderr":"connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"},"unreachable":{"exit":1,"stderr":"The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"},"operations":[{"timeout":null,"argv":["kustomize *"],"operation":"render","repeatable":false,"local":true},{"timeout":null,"argv":["(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *"],"operation":"read","input":["diff ** -f- *"],"repeatable":true,"local":false},{"timeout":900,"argv":["wait *","rollout status *"],"operation":"wait","repeatable":false,"local":false},{"timeout":null,"argv":["(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *"],"operation":"write","input":["** -f- *","(exec|run) ** (-i|-it|-ti|--stdin|--stdin=true) *"],"repeatable":false,"local":false}]},
+  "k3s": {"plugin":"k8s.cluster","name":"k3s","options":["kubectl","-n *","--namespace *","--namespace=*","--context *","--context=*","--kubeconfig *","--kubeconfig=*"],"transient":{"stderr":"connection refused|connection reset|TLS handshake timeout|ServiceUnavailable|i/o timeout"},"unreachable":{"exit":1,"stderr":"The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?"},"operations":[{"timeout":null,"argv":["kustomize *"],"operation":"render","repeatable":false,"local":true},{"timeout":null,"argv":["(get|describe|logs|top|version|api-resources|api-versions|cluster-info|explain|diff) *"],"operation":"read","input":["diff ** -f- *"],"repeatable":true,"local":false},{"timeout":900,"argv":["wait *","rollout status *"],"operation":"wait","repeatable":false,"local":false},{"timeout":null,"argv":["(apply|create|delete|patch|replace|scale|annotate|label|rollout|set|exec|cp|run|expose) *"],"operation":"write","input":["** -f- *","(exec|run) ** (-i|-it|-ti|--stdin|--stdin=true) *"],"repeatable":false,"local":false}]},
+  "ssh": {"plugin":"k8s.cluster","name":"ssh","transient":{"exits":[255]},"unreachable":{"exit":255,"stderr":"ssh: connect to host: Connection timed out"},"operations":[{"timeout":null,"argv":["*"],"operation":"remote-run","input":true,"repeatable":false,"local":false}]},
+  "git": {"plugin":"local.tools","name":"git","options":["-C *","-c *","--no-pager","--git-dir=*","--work-tree=*"],"transient":{"stderr":"Could not resolve host|Connection reset|early EOF|HTTP 5\\d\\d|returned error: 5\\d\\d"},"unreachable":{"exit":128,"stderr":"fatal: unable to access the remote: Could not resolve host"},"operations":[{"timeout":null,"argv":["ls-remote *"],"operation":"git-ls-remote","repeatable":true,"local":false},{"timeout":null,"argv":["push *"],"operation":"git-push","repeatable":false,"local":false},{"timeout":null,"argv":["(fetch|pull|clone) *","submodule update *","remote (update|show) *"],"operation":"git-fetch","input":["fetch ** --stdin *"],"repeatable":true,"local":false},{"timeout":null,"argv":["(--version|add|apply|archive|blame|branch|cat-file|check-ignore|checkout|cherry-pick|clean|commit|config|describe|diff|diff-tree|for-each-ref|grep|hash-object|init|log|ls-files|ls-tree|merge|merge-base|mv|name-rev|read-tree|rebase|reset|restore|rev-list|rev-parse|rm|show|show-ref|stash|status|switch|symbolic-ref|tag|update-index|update-ref|worktree|write-tree) *","remote","remote (-v|add|get-url|remove|rename|set-url) *"],"operation":"git-local","input":["** (--stdin|--stdin-paths|--stdin-packs|--annotate-stdin|--index-info|--batch*|--pathspec-from-file=-) *","apply *"],"repeatable":false,"local":true}]},
+  "cargo": {"plugin":"local.tools","name":"cargo","options":["+*"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":101,"stderr":"error: failed to get the registry index: Could not resolve host"},"operations":[{"timeout":600,"argv":["(update|search|fetch|add|install|publish|vet|deny|audit|generate-lockfile|info) *"],"operation":"cargo-resolve","repeatable":false,"local":false},{"timeout":1800,"argv":["metadata ** (--locked|--frozen|--offline|--no-deps) *","(--version|bench|build|check|clean|clippy|doc|fmt|locate-project|package|pkgid|run|semver-checks|test|tree|verify-project) *"],"operation":"cargo-local","input":["(run|test|bench) *"],"repeatable":false,"local":true},{"timeout":600,"argv":["metadata *"],"operation":"cargo-resolve","repeatable":false,"local":false}]},
+  "npm": {"plugin":"local.tools","name":"npm","options":["--prefix *","--silent"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":1,"stderr":"npm error code ENOTFOUND"},"operations":[{"timeout":1800,"argv":["(--version|config|explain|ls|pack|pkg|prefix|root|run|run-script|start|test|version) *"],"operation":"npm-local","input":["(run|run-script|start|test) *"],"repeatable":false,"local":true},{"timeout":600,"argv":["(audit|ci|exec|install|outdated|publish|search|update|view) *"],"operation":"npm-resolve","input":["exec *"],"repeatable":false,"local":false}]},
   "pip": {"plugin":"local.tools","name":"pip","options":["--quiet","-q"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":1,"stderr":"ERROR: Could not find a version that satisfies the requirement"},"operations":[{"timeout":null,"argv":["(--version|cache|check|config|debug|freeze|hash|inspect|list|show|uninstall) *","(install|download|wheel) ** --no-index *"],"operation":"pip-local","repeatable":false,"local":true},{"timeout":600,"argv":["(download|index|install|wheel) *"],"operation":"pip-resolve","repeatable":false,"local":false}]},
-  "uv": {"plugin":"local.tools","name":"uv","options":["--quiet","-q","--directory *","--project *"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":2,"stderr":"error: Failed to fetch: no route to the index"},"operations":[{"timeout":null,"argv":["** (--offline|--no-index) *","(--version|venv|version|cache|export) *","pip (check|freeze|list|show|tree|uninstall) *"],"operation":"uv-local","repeatable":false,"local":true},{"timeout":600,"argv":["pip (compile|install|sync) *","(add|build|lock|publish|remove|run|sync|tool|tree) *"],"operation":"uv-resolve","repeatable":false,"local":false}]},
+  "uv": {"plugin":"local.tools","name":"uv","options":["--quiet","-q","--directory *","--project *"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":2,"stderr":"error: Failed to fetch: no route to the index"},"operations":[{"timeout":null,"argv":["** (--offline|--no-index) *","(--version|venv|version|cache|export) *","pip (check|freeze|list|show|tree|uninstall) *"],"operation":"uv-local","repeatable":false,"local":true},{"timeout":600,"argv":["pip (compile|install|sync) *","(add|build|lock|publish|remove|run|sync|tool|tree) *"],"operation":"uv-resolve","input":["run *","tool run *"],"repeatable":false,"local":false}]},
   "kustomize": {"plugin":"local.tools","name":"kustomize","operations":[{"timeout":null,"argv":["** (http://*|https://*|git@*|github.com/*) *"],"operation":"kustomize-remote","repeatable":false,"local":false},{"timeout":null,"argv":["(build|cfg|create|edit|version) *"],"operation":"kustomize-local","repeatable":false,"local":true}]},
 });
 
@@ -278,6 +278,9 @@ export function secretsOf(transport) {
   return at ? (value) => at.isSecret(value) : () => false;
 }
 
+// An argument that names standard input.
+const NAMES_INPUT = /(^|[=@])-$|(^|[=@/])dev\/stdin$/;
+
 // The plugin an argv is a call of, and the first row of its program's operations that
 // matches; null when none does: it is undeclared. operation is what the caller says it is,
 // taken where the row names it in also.
@@ -296,7 +299,17 @@ export function programCall(argv, operation = null) {
     }
   }
   const row = program.operations.find((o) => o.argv.some((p) => argvRegex(p).test(text)));
-  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row] : null;
+  return row ? [program.plugin, row.also?.find((o) => o.operation === operation) ?? row, text] : null;
+}
+
+// Whether a run of argv reads its standard input, as the real program would: its row says
+// so (secret_input, input) or an argument names it. One no row matches reads none.
+export function readsInput(argv) {
+  const called = programCall(argv);
+  if (!called) return false;
+  const [, row, text] = called;
+  if (row.secret_input || row.input === true || argv.slice(1).some((w) => NAMES_INPUT.test(w))) return true;
+  return (row.input ?? []).some((p) => argvRegex(p).test(text));
 }
 
 // How a program ended: its exit (a signal's number, negative) and what it wrote, or the
@@ -1137,6 +1150,7 @@ const env = () => globalThis.process?.env ?? {};
 // with the scenario's other processes.
 export class Cassette {
   sent = [];
+  missing = null; // what every call is told, when there is no cassette
 
   constructor(path, { plugins = registry, mode, run = runProgram, shared = null } = {}) {
     const [data, scenario] = load(path);
@@ -1219,6 +1233,7 @@ export class Cassette {
 
   // The recorded call that answers request, counted as used.
   #find(request, key, rules) {
+    if (this.missing !== null) throw new NoSnapshot(this.missing);
     return holding(this.shared, () => {
       this.#hear();
       const [found, bound] = this.#match(request, key, rules);
@@ -1835,6 +1850,21 @@ export function faultRules(vars = env()) {
   return rules;
 }
 
+// The cassette at path, or, when there is none, one that says so to any call but a local
+// one's.
+function cassetteAt(path) {
+  const fs = nodeModule("node:fs");
+  const { basename, dirname, relative, resolve } = nodePath();
+  if (fs.existsSync(path)) return new Cassette(path, { mode: "replay", shared: sharedFrom() });
+  // As pubtest names a scenario's cassette: the feature's stem, then the scenario's slug.
+  const root = env()[CASSETTES] ? fs.realpathSync(env()[CASSETTES]) : dirname(resolve(path));
+  const under = relative(root, resolve(path));
+  const scenario = (under.startsWith("..") ? basename(path) : under).replace(/\.json$/, "");
+  const cassette = new Cassette({ format: FORMAT, scenario, current: { calls: [] } }, { mode: "replay", shared: sharedFrom() });
+  cassette.missing = `no cassette for ${scenario}: record it (\`pubtest record\`)`;
+  return cassette;
+}
+
 // The transport use() installed, else the one INTEGRATIONS_MODE picks: globalThis.fetch
 // (live), new Cassette(INTEGRATIONS_CASSETTE) (replay) or new Recorder(LIVE,
 // INTEGRATIONS_CASSETTE) (record), which saves when the process exits; under Faulty with
@@ -1850,7 +1880,7 @@ export function currentTransport() {
   if (!byMode.has(key)) {
     if (mode === "live") byMode.set(key, LIVE);
     else if (mode === "replay") {
-      byMode.set(key, new Cassette(path, { mode, shared: sharedFrom() }));
+      byMode.set(key, cassetteAt(path));
       named.set(key, env()[CASSETTE]);
     } else {
       const recorder = new Recorder(LIVE, path, { shared: sharedFrom() });

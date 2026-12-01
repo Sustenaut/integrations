@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "integrations-shim reads standard input only for a run that takes it (a program row's input or secret_input, or an argument that names it), so it no longer waits on a pipe its caller never closes"
+}

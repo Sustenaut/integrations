@@ -207,9 +207,26 @@ def program_call(argv: Sequence[str], operation: str | None = None) -> tuple[str
         if any(argv_regex(p).match(text) for p in patterns):
             said = operation if operation in row.get("also", ()) else row["operation"]
             registered = program["registered"][said]
-            return plugin, {"timeout": registered.get("timeout"), "secret_input": False, **row, "operation": said,
+            return plugin, {"timeout": registered.get("timeout"), "secret_input": False, "input": (), **row, "operation": said,
+                            "words": text,
                             "repeatable": registered.get("repeatable", False), "local": registered.get("local", False)}
     return None
+
+
+# An argument that names standard input.
+NAMES_INPUT = re.compile(r"(^|[=@])-$|(^|[=@/])dev/stdin$")
+
+
+def reads_input(argv: Sequence[str]) -> bool:
+    """Whether a run of `argv` reads its standard input, as the real program would: its
+    row says so (`secret_input`, `input`) or an argument names it. One no row matches reads none."""
+    called = program_call(argv)
+    if called is None:
+        return False
+    row = called[1]
+    if row["secret_input"] or row["input"] is True or any(NAMES_INPUT.search(w) for w in argv[1:]):
+        return True
+    return any(argv_regex(p).match(row["words"]) for p in row["input"])
 
 
 def classes() -> dict[str, dict[str, str]]:

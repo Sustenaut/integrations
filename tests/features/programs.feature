@@ -372,6 +372,82 @@ Feature: Programs, run through the Caller as any other call
     And the result's "stdout" includes "one"
     And the result's "exit" is "0"
 
+  Scenario Outline: A shim of a program that reads no input leaves an open pipe alone, as it would: <mode>
+    Given a program "gh" that runs:
+      """
+      echo one
+      """
+    And a cassette "c.json" of the calls:
+      | operation | argv         | exit | stdout | stderr |
+      | repo-read | gh repo view | 0    | one    |        |
+    And the shims of "gh" are first on PATH
+    And the environment sets "INTEGRATIONS_MODE" to "<mode>"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json" in the scratch directory
+    When the shell runs "mkfifo open && exec 3<>open && timeout 20 gh repo view <&3"
+    Then the result's "exit" is "0"
+    And the result's "stdout" is "one"
+
+    Examples:
+      | mode   |
+      | replay |
+      | record |
+
+  Scenario: A shim of a program that reads its input takes it to the end
+    Given a program "gh" that runs:
+      """
+      cat
+      """
+    And a cassette "c.json" of no calls
+    And the shims of "gh" are first on PATH
+    And the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json" in the scratch directory
+    When the shell runs "(echo one; sleep 1; echo two) | gh variable set A"
+    Then the result's "stdout" includes "one"
+    And the result's "stdout" includes "two"
+
+  Scenario Outline: Whether a run reads standard input: <argv>
+    When I ask whether "<argv>" reads standard input
+    Then the result is "<reads>"
+
+    Examples:
+      | argv                                       | reads |
+      | gh api -X GET repos/o/r                    | false |
+      | gh api -X PUT repos/o/r --input -          | true  |
+      | gh api -X POST repos/o/r -F body=@-        | true  |
+      | gh secret set A                            | true  |
+      | gh variable set A                          | true  |
+      | gh repo view                               | false |
+      | gh api graphql                             | false |
+      | nothing at all                             | false |
+      | gcloud secrets create a --data-file=-      | true  |
+      | gcloud secrets create a --data-file=/dev/stdin | true |
+      | kubectl -n a apply -f -                    | true  |
+      | kubectl -n a apply -f-                     | true  |
+      | kubectl -n a apply -f a.yaml               | false |
+      | k3s kubectl -n a exec -i x -- psql         | true  |
+      | k3s kubectl -n a exec x -- psql            | false |
+      | ssh host true                              | true  |
+      | git -C /x ls-files                         | false |
+      | git -C /x hash-object -w --stdin           | true  |
+      | git commit -m a-                           | false |
+      | npm run build                              | true  |
+      | npm ci                                     | false |
+      | uv run x                                   | true  |
+
+  Scenario: A replay with no cassette says so, and runs nothing
+    Given a program "gh" that runs:
+      """
+      touch ran
+      """
+    And the shims of "gh" are first on PATH
+    And the environment sets "INTEGRATIONS_MODE" to "replay"
+    And the environment sets "INTEGRATIONS_CASSETTES" to "." in the scratch directory
+    And the environment sets "INTEGRATIONS_CASSETTE" to "demo/reads.json" in the scratch directory
+    When the shell runs "gh repo view"
+    Then the result's "exit" is "70"
+    And the result's "stderr" is "integrations-shim: gh: no cassette for demo/reads: record it (`pubtest record`)"
+    And the file "ran" does not exist
+
   Scenario Outline: A shim ends as its program would: <effect>
     Given a cassette "c.json" of no calls
     And the shims of "gh" are first on PATH
