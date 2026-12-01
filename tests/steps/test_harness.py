@@ -215,6 +215,16 @@ def _inner_suite(ctx, name, docstring, suite, pythonpath=None):
     client.chmod(0o755)
 
 
+@when("the inner suite's step code changes")
+def inner_steps_change(ctx):
+    suite = ctx.directory / "tests" / "test_inner.py"
+    text = suite.read_text(encoding="utf-8")
+    suite.write_text(
+        text.replace("    ctx.attempt(lambda: Caller(", "    # changed\n    ctx.attempt(lambda: Caller("),
+        encoding="utf-8",
+    )
+
+
 @when("the inner suite runs")
 def inner_suite_runs(ctx):
     env = {k: v for k, v in os.environ.items() if k not in HARNESS}

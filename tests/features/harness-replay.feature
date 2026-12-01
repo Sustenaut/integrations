@@ -95,6 +95,32 @@ Feature: pubtest's replay of calls to outside services, broken on purpose
     And the inner suite runs
     Then it succeeds
 
+  Scenario: A fault reaches a program the scenario runs, which makes no answer of its cassette's
+    Given an inner suite with the feature "demo.feature":
+      """
+      Feature: Demo
+        Scenario: Gets a repository
+          When the inner client gets "https://api.github.com/repos/o/r"
+          Then the result's "name" is "r"
+
+        Scenario: A program is told it is gone
+          Given the cassette of "Gets a repository"
+          And the "github" integration answers "GET /repos/*" with 404 and:
+            ```
+            {"name": "gone"}
+            ```
+          When I run "inner-client https://api.github.com/repos/o/r"
+          Then the JSON it prints has "name" equal to "gone"
+
+        Scenario: A program run after it is not
+          Given the cassette of "Gets a repository"
+          When I run "inner-client https://api.github.com/repos/o/r"
+          Then the JSON it prints has "name" equal to "r"
+      """
+    When I run "pubtest record \"demo.feature: Gets a repository\""
+    And the inner suite runs
+    Then it succeeds
+
   Scenario: An answer that is not JSON is refused
     Given an inner suite with the feature "demo.feature":
       """

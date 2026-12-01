@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "The suites test on pubtestrules 0.5.0 and @sustenaut/pubtest v0.5.0, whose harness sets its clock through useClock(), with scenarios for a fault that reaches a program, and for step code that changed outside the suite's test directories"
+}

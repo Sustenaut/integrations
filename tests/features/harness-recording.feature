@@ -191,6 +191,25 @@ Feature: Recording cassettes, and what replay refuses
     And it does not print "recorded demo/gets-a-repository.json"
     And the file "cassettes/demo/gets-another-repository.json" includes "/repos/o/t"
 
+  Scenario: --changed records the scenarios whose step code changed, wherever it is
+    Given a file "pubrules.json" holding:
+      """
+      {"pubtest": {"cassettes": "cassettes"}}
+      """
+    And an inner suite with the feature "demo.feature":
+      """
+      Feature: Demo
+        Scenario: Gets a repository
+          When the inner client gets "https://api.github.com/repos/o/r"
+          Then the result's "name" is "r"
+      """
+    When I run "pubtest record --all"
+    And the inner suite's step code changes
+    And I run "pubtest record --changed"
+    Then it succeeds
+    And it prints "demo.feature: Gets a repository: its steps' code changed"
+    And it prints "recorded demo/gets-a-repository.json"
+
   Scenario: --rename moves a scenario's cassette to its new title
     Given a file "pubrules.json" holding:
       """
