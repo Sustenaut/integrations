@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "An end-to-end scenario of recording a suite that replaces the global fetch, under cucumber-js; the suites test on pubtestrules 0.4.3 and @sustenaut/pubtest v0.4.3"
+}
