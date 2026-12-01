@@ -96,17 +96,16 @@ PROGRAM_SUFFIXES = {".py", ".rs"} | JS_SUFFIXES
 PACKAGE_NAME = re.compile(r"""^\s*"?name"?\s*[=:]\s*["']([^"']+)["']""", re.M)
 
 
-def package_names(root: Path) -> set[str]:
-    """The packages a repository is, by its pyproject.toml's and package.json's names."""
-    out = set()
-    for name in ("pyproject.toml", "package.json"):
-        try:
-            m = PACKAGE_NAME.search((root / name).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-        if m:
-            out.add(m.group(1))
-    return out
+PACKAGE_FILES = {"pyproject.toml", "package.json"}
+
+
+def package_name(path: Path) -> set[str]:
+    """The package a pyproject.toml or package.json is of."""
+    try:
+        m = PACKAGE_NAME.search(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return set()
+    return {m.group(1)} if m else set()
 
 
 def host_regex(host: str) -> str:
@@ -257,10 +256,9 @@ class Scanner:
         return [ProgramRun(relative, line, name, self.programs[name]) for line, name in runs(relative, text)
                 if name in self.programs]
 
-    def _outside(self, found: list[ProgramRun], root: Path, consumer: Consumer) -> tuple[list[str], int, list[str]]:
+    def _outside(self, found: list[ProgramRun], packages: set[str], consumer: Consumer) -> tuple[list[str], int, list[str]]:
         """The runs outside Caller.run that fail, how many are excepted, and the
         exceptions that cover nothing."""
-        packages = package_names(root)
         named = {path for e in registry.program_exceptions() if e["package"] in packages for path in e["paths"]}
         failing, excepted, used = [], 0, set()
         for run in found:
@@ -279,7 +277,7 @@ class Scanner:
         return failing, excepted, stale
 
     def scan(self, root: Path, consumer: Consumer) -> Report:
-        hits, unregistered, found_runs = [], [], []
+        hits, unregistered, found_runs, packages = [], [], [], set()
         for path, relative in walk(root, consumer):
             for pattern, regex in self.file_regexes.items():
                 if regex.match(relative):
@@ -287,13 +285,15 @@ class Scanner:
             if not is_scanned(path, path.name):
                 continue
             found_runs += self.program_runs(path, relative)
+            if relative in PACKAGE_FILES:
+                packages |= package_name(path)
             for found in self.scan_file(path, relative, consumer):
                 (hits if isinstance(found, Hit) else unregistered).append(found)
         # What a shim stands in for is a use of its plugin, though no Caller makes the call.
         hits += [Hit(r.path, r.line, r.program, (r.plugin,)) for r in found_runs
                  if any(u.shim and u.plugin == r.plugin and u.covers(r.path) for u in consumer.uses)]
         stale, advisory_stale = self._stale(hits, consumer)
-        outside, excepted, stale_exceptions = self._outside(found_runs, root, consumer)
+        outside, excepted, stale_exceptions = self._outside(found_runs, packages, consumer)
         return Report(hits, self._undeclared(hits, consumer), stale + stale_exceptions, sorted(set(unregistered)),
                       advisory_stale, outside, excepted)
 

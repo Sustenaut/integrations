@@ -30,7 +30,7 @@
         "required": ["path", "program", "until", "reason"],
         "additionalProperties": false,
         "properties": {
-          "path": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "minLength": 1, "description": "One file, not a pattern"},
           "program": {"type": "string", "minLength": 1},
           "until": {"type": "string", "pattern": "^(20[01]\\d|202[0-6])-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"},
           "reason": {"type": "string", "minLength": 1}

@@ -30,7 +30,7 @@ def is_test(relative: str) -> bool:
     """A suite's own file: it runs programs to set its scenarios up."""
     path = PurePosixPath(relative)
     return (bool(TEST_PARTS & set(path.parts[:-1])) or path.name in ("conftest.py", "build.rs")
-            or bool(re.search(r"(?:^test_.*\.py|\.(?:test|spec|steps)\.\w+)$", path.name)))
+            or bool(re.search(r"(?:^test_.*\.py$)|(?:\.(?:test|spec|steps)\.\w+$)", path.name)))
 
 
 def runs(relative: str, text: str) -> Iterator[tuple[int, str]]:

@@ -96,19 +96,15 @@ def upgrade(data: dict) -> dict:
 
 @dataclass
 class OutsideCaller:
-    """A repository's exception: `program`, in the files `path` names, may be run outside
+    """A repository's exception: `program`, in the file `path`, may be run outside
     `Caller.run` until the day `until`, for the reason it gives."""
 
     path: str
     program: str
     until: datetime.date
-    regex: re.Pattern[str] = field(init=False)
-
-    def __post_init__(self) -> None:
-        self.regex = glob_regex(self.path)
 
     def covers(self, path: str, program: str) -> bool:
-        return self.program == program and bool(self.regex.match(path))
+        return (self.path, self.program) == (path, program)
 
 
 @dataclass

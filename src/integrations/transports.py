@@ -792,7 +792,8 @@ class Shared:
         with (self.directory / self.LOG).open("a", encoding="utf-8") as log:
             log.write(json.dumps({"pid": os.getpid(), **entry}) + "\n")
 
-    def state(self) -> dict | None:
+    def recorded(self) -> dict | None:
+        """The recording so far, as the last process to save left it."""
         try:
             return json.loads((self.directory / self.STATE).read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -1299,7 +1300,7 @@ class Recorder:
         if self.shared is None:
             return self._save(given, target, root, None)
         with self.shared:
-            state = self.shared.state()
+            state = self.shared.recorded()
             return self._save(given, target, root, state if state and state["cassette"] == str(target) else None)
 
     def _save(self, given: Path, target: Path, root: Path | None, state: dict | None) -> Path:

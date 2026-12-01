@@ -348,7 +348,7 @@ Feature: Comparing a repository's calls with its integrations.json
 
   Scenario: An exception lets a program be run until its day
     Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
-    And its integrations.json excepts "git" in "src/*.py" until "2026-12-31"
+    And its integrations.json excepts "git" in "src/a.py" until "2026-12-31"
     When the scan is run on "2026-12-31"
     Then the result's "outside" is "[]"
     And the result's "excepted" is "1"
@@ -356,7 +356,7 @@ Feature: Comparing a repository's calls with its integrations.json
 
   Scenario: An exception past its day fails, saying so
     Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
-    And its integrations.json excepts "git" in "src/*.py" until "2026-12-30"
+    And its integrations.json excepts "git" in "src/a.py" until "2026-12-30"
     When the scan is run on "2026-12-31"
     Then the result's "outside" includes "src/a.py:1: git is run outside Caller.run (local.tools), and its exception ended on 2026-12-30"
 
@@ -409,7 +409,7 @@ Feature: Comparing a repository's calls with its integrations.json
   Scenario: Migrating writes the newest version, and excepts what is run outside Caller.run
     Given a file "src/a.py" holding "import subprocess; subprocess.run(['git'])"
     And a file "integrations.json" holding "{"uses": [], "own_hosts": ["mine.example"]}"
-    When I run "integrations migrate . --except-until 2026-12-31 --reason later"
+    When I run "integrations migrate --except-until 2026-12-31 --reason later"
     Then it succeeds
     And it prints "integrations.json: brought to version 2"
     And the JSON in "integrations.json" is:
@@ -420,21 +420,21 @@ Feature: Comparing a repository's calls with its integrations.json
 
   Scenario: Migrating a file at the newest version changes nothing
     Given a file "integrations.json" holding "{"version": 2, "uses": []}"
-    When I run "integrations migrate . --except-until 2026-12-31"
+    When I run "integrations migrate --except-until 2026-12-31"
     Then it succeeds
     And it prints "nothing to change"
     And the file "integrations.json" holds "{"version": 2, "uses": []}"
 
   Scenario: Migrating with --check changes nothing, and fails when there is something to change
     Given a file "integrations.json" holding "{"uses": []}"
-    When I run "integrations migrate --check ."
+    When I run "integrations migrate --check"
     Then it fails
     And stderr mentions "run `integrations migrate` to bring it to version 2"
     And the file "integrations.json" holds "{"uses": []}"
 
   Scenario Outline: What cannot be migrated is an error, and stays as it was: <why>
     Given a file "integrations.json" holding "<text>"
-    When I run "integrations migrate . <flags>"
+    When I run "integrations migrate <flags>"
     Then the exit code is 2
     And stderr mentions "<says>"
     And the file "integrations.json" holds "<text>"
@@ -447,6 +447,6 @@ Feature: Comparing a repository's calls with its integrations.json
       | past the last day | {"uses": []}  | --except-until 2027-01-01 | may be no later than 2026-12-31     |
 
   Scenario: No integrations.json to migrate is an error
-    When I run "integrations migrate ."
+    When I run "integrations migrate"
     Then the exit code is 2
     And stderr mentions "integrations.json is missing"

@@ -81,11 +81,11 @@ def scan(path: str, draft: bool) -> int:
     return 0
 
 
-def migrate(path: str, check: bool, except_until: str | None, reason: str) -> int:
-    """Bring a repository's integrations.json to this version's shape, through each
+def migrate(check: bool, except_until: str | None, reason: str) -> int:
+    """Bring the working directory's integrations.json to this version's shape, through each
     version's transformer; with `except_until`, also except every program it runs
     outside Caller.run until that day."""
-    root = Path(path)
+    root = Path.cwd()
     plugins = registry.plugins()
     target = root / FILE
     try:
@@ -189,8 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("scan", help="compare a repository's calls to outside services with its integrations.json")
     p.add_argument("path", nargs="?", default=".")
     p.add_argument("--suggest", action="store_true", help="print a first integrations.json instead of checking")
-    p = commands.add_parser("migrate", help="bring a repository's integrations.json to this version's shape")
-    p.add_argument("path", nargs="?", default=".")
+    p = commands.add_parser("migrate", help="bring the working directory's integrations.json to this version's shape")
     p.add_argument("--check", action="store_true", help="change nothing, and fail when there is something to change")
     p.add_argument("--except-until", metavar="YYYY-MM-DD", default=None,
                    help=f"also except the programs run outside Caller.run until that day, {LAST_DAY} at the latest")
@@ -218,7 +217,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "test-org":
         return test_org_sweep(args.org, args.older_than_hours)
     if args.command == "migrate":
-        return migrate(args.path, args.check, args.except_until, args.reason)
+        return migrate(args.check, args.except_until, args.reason)
     if args.command == "slack":
         return slack_post(args.channel, args.text)
     if args.command == "ci-usage":

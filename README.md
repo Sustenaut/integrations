@@ -75,8 +75,8 @@ run by code with no `Caller` (a Rust binary) and only ever reaches a recording t
 
 **Versions.** A file that names no `version` is version 1. Every reader takes a file through
 `consumer.upgrade`, one step a version (`TRANSFORMS`), so a scan reads a file written for
-any earlier version; `outside_caller` and `route` are version 2's. `integrations migrate
-[PATH]` writes the file at the newest version, which a repository's nightly runs when it
+any earlier version; `outside_caller` and `route` are version 2's. `integrations migrate`
+writes the working directory's file at the newest version, which a repository's nightly runs when it
 moves the scan's pin (`--check` only says whether it would). The step from 1 to 2 replaces
 `github.repo-ops`' operation `call`, where a use names it, with the five it became. With
 `--except-until 2026-12-31` it also adds an `outside_caller` exception for each program the
@@ -123,7 +123,7 @@ It fails, exit code 1, listing `file:line` for each:
 - **outside Caller.run:** a program some plugin declares is run by `subprocess` (or `os`,
   `asyncio`), `child_process` or `Command::new`, not through [`Caller.run`](#programs). It
   passes where a use says `"route": "shim"`; where `outside_caller` excepts that program in
-  that file until a day not yet past, which is 2026-12-31 at the latest; and in the named
+  that file (one file, not a pattern) until a day not yet past, which is 2026-12-31 at the latest; and in the named
   exceptions (`program-exceptions.json`): integrations' own transports, pubtest's stand-ins
   and its record-branch. A suite's own files (`tests/`, `*.steps.*`) are not looked at, and
   neither is an argv the call doesn't write out. An exception that covers nothing is stale.
