@@ -14,7 +14,7 @@
     "@hey-api/openapi-ts": "0.99.0",
     "@redocly/cli": "2.72.1",
     "@sustenaut/integrations": "file:../..",
-    "@sustenaut/pubtest": "github:Sustenaut/pubtest#v0.4.3",
+    "@sustenaut/pubtest": "github:Sustenaut/pubtest#v0.5.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },
