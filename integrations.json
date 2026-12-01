@@ -3,8 +3,7 @@
     {
       "plugin": "bitwarden.secrets",
       "paths": [
-        "with-secrets.json",
-        "pubrules.json"
+        "with-secrets.json"
       ],
       "mode": "required"
     },
