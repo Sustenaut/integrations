@@ -204,3 +204,9 @@ def classes() -> dict[str, dict[str, str]]:
 def not_providers() -> dict[str, list[str]]:
     """What the scan never counts as an unregistered provider."""
     return load(HERE / "not-providers.json")
+
+
+def program_exceptions() -> list[dict[str, Any]]:
+    """The files that run a declared program outside `Caller.run` by design: each
+    exception's name, the package (a pyproject.toml's name) it is in, and its paths."""
+    return load(HERE / "program-exceptions.json")

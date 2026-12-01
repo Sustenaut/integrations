@@ -10,6 +10,12 @@ provider it does not: a URL in code on a host no plugin names, a secret a
 workflow reads that no plugin names, and a Terraform provider no plugin names.
 Each must be registered, or listed in integrations.json with a reason.
 
+A program a plugin declares (its `program` block) is run through `Caller.run`, so it is
+recorded, replayed and logged. One run any other way (`program_runs`) fails, unless a use
+routes it through the shim, the file is one of the named exceptions
+(program-exceptions.json), or integrations.json excepts it until a day not yet past. A
+suite's own files are not looked at.
+
 A use whose mode is advisory may be stale without failing the scan, so a
 repository can declare a backup or an integration still being built. A signature
 hit that no use covers fails whatever the modes.
@@ -17,13 +23,16 @@ hit that no use covers fails whatever the modes.
 
 from __future__ import annotations
 
+import datetime
 import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import registry
 from .consumer import FILE, Consumer, glob_regex
+from .program_runs import JS_SUFFIXES, is_test, runs
 from .registry import Plugin
 
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "target", "__pycache__", ".terraform",
@@ -66,10 +75,38 @@ class Report:
     stale: list[str]
     unregistered: list[str]
     advisory_stale: list[str] = field(default_factory=list)
+    # Programs run outside Caller.run: what fails, and how many an exception lets pass.
+    outside: list[str] = field(default_factory=list)
+    excepted: int = 0
 
     @property
     def clean(self) -> bool:
-        return not (self.undeclared or self.stale or self.unregistered)
+        return not (self.undeclared or self.stale or self.unregistered or self.outside)
+
+
+@dataclass(frozen=True)
+class ProgramRun:
+    path: str
+    line: int
+    program: str
+    plugin: str
+
+
+PROGRAM_SUFFIXES = {".py", ".rs"} | JS_SUFFIXES
+PACKAGE_NAME = re.compile(r"""^\s*"?name"?\s*[=:]\s*["']([^"']+)["']""", re.M)
+
+
+def package_names(root: Path) -> set[str]:
+    """The packages a repository is, by its pyproject.toml's and package.json's names."""
+    out = set()
+    for name in ("pyproject.toml", "package.json"):
+        try:
+            m = PACKAGE_NAME.search((root / name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if m:
+            out.add(m.group(1))
+    return out
 
 
 def host_regex(host: str) -> str:
@@ -135,8 +172,11 @@ def host_matches(host: str, names: list[str]) -> bool:
 
 
 class Scanner:
-    def __init__(self, plugins: dict[str, Plugin], not_providers: dict[str, list[str]]):
+    def __init__(self, plugins: dict[str, Plugin], not_providers: dict[str, list[str]],
+                 today: datetime.date | None = None):
         self.plugins = plugins
+        self.today = today or datetime.datetime.now(datetime.timezone.utc).date()
+        self.programs = {program["name"]: p.id for p in plugins.values() for program in p.programs}
         self.not_providers = not_providers
         owners: dict[tuple[str, str], list[str]] = defaultdict(list)
         self.files: dict[str, list[str]] = defaultdict(list)
@@ -206,18 +246,56 @@ class Scanner:
                 or name in self.not_providers["secrets"]
                 or name in consumer.other_secrets)
 
+    def program_runs(self, path: Path, relative: str) -> list[ProgramRun]:
+        """The declared programs one file runs, its own way."""
+        if path.suffix not in PROGRAM_SUFFIXES or is_test(relative):
+            return []
+        try:
+            text = path.read_text(encoding="utf-8") if path.stat().st_size <= MAX_BYTES else ""
+        except (OSError, UnicodeDecodeError):
+            return []
+        return [ProgramRun(relative, line, name, self.programs[name]) for line, name in runs(relative, text)
+                if name in self.programs]
+
+    def _outside(self, found: list[ProgramRun], root: Path, consumer: Consumer) -> tuple[list[str], int, list[str]]:
+        """The runs outside Caller.run that fail, how many are excepted, and the
+        exceptions that cover nothing."""
+        packages = package_names(root)
+        named = {path for e in registry.program_exceptions() if e["package"] in packages for path in e["paths"]}
+        failing, excepted, used = [], 0, set()
+        for run in found:
+            if run.path in named or any(u.shim and u.plugin == run.plugin and u.covers(run.path) for u in consumer.uses):
+                continue
+            covering = [i for i, e in enumerate(consumer.outside_caller) if e.covers(run.path, run.program)]
+            used.update(covering)
+            current = [i for i in covering if consumer.outside_caller[i].until >= self.today]
+            if current:
+                excepted += 1
+                continue
+            past = f", and its exception ended on {max(consumer.outside_caller[i].until for i in covering)}" if covering else ""
+            failing.append(f"{run.path}:{run.line}: {run.program} is run outside Caller.run ({run.plugin}){past}")
+        stale = [f"outside_caller: nothing in {e.path} runs {e.program} outside Caller.run"
+                 for i, e in enumerate(consumer.outside_caller) if i not in used]
+        return failing, excepted, stale
+
     def scan(self, root: Path, consumer: Consumer) -> Report:
-        hits, unregistered = [], []
+        hits, unregistered, found_runs = [], [], []
         for path, relative in walk(root, consumer):
             for pattern, regex in self.file_regexes.items():
                 if regex.match(relative):
                     hits.append(Hit(relative, 1, pattern, tuple(self.files[pattern])))
             if not is_scanned(path, path.name):
                 continue
+            found_runs += self.program_runs(path, relative)
             for found in self.scan_file(path, relative, consumer):
                 (hits if isinstance(found, Hit) else unregistered).append(found)
+        # What a shim stands in for is a use of its plugin, though no Caller makes the call.
+        hits += [Hit(r.path, r.line, r.program, (r.plugin,)) for r in found_runs
+                 if any(u.shim and u.plugin == r.plugin and u.covers(r.path) for u in consumer.uses)]
         stale, advisory_stale = self._stale(hits, consumer)
-        return Report(hits, self._undeclared(hits, consumer), stale, sorted(set(unregistered)), advisory_stale)
+        outside, excepted, stale_exceptions = self._outside(found_runs, root, consumer)
+        return Report(hits, self._undeclared(hits, consumer), stale + stale_exceptions, sorted(set(unregistered)),
+                      advisory_stale, outside, excepted)
 
     @staticmethod
     def _undeclared(hits: list[Hit], consumer: Consumer) -> list[Hit]:

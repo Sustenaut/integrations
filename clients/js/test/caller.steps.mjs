@@ -184,7 +184,7 @@ When("I compare caller.js's policies with {string}", async function (file) {
 When("I compare caller.js's operations of {string} with {string}", async function (plugin, file) {
   const { operations } = await repositoryJson(this, file);
   await this.attempt(() => operations
-    .filter((o) => JSON.stringify(OPERATIONS[plugin]?.[o.name]) !== JSON.stringify({ class: o.class, route: o.route }))
+    .filter(({ name, ...rest }) => JSON.stringify(OPERATIONS[plugin]?.[name]) !== JSON.stringify(rest))
     .map((o) => o.name));
 });
 

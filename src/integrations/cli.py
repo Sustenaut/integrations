@@ -12,8 +12,8 @@ from pathlib import Path
 from . import __version__, registry
 from .calls import Caller, IntegrationError
 from .clients.slack import SlackPost
-from .consumer import FILE, BadConsumer, Consumer, read
-from .scan import Hit, Scanner
+from .consumer import FILE, LAST_DAY, BadConsumer, Consumer, parse, read, upgrade
+from .scan import Scanner, walk
 
 
 def print_report(report) -> None:
@@ -22,6 +22,8 @@ def print_report(report) -> None:
     for line in report.stale:
         print(f"{FILE}: stale: {line}")
     for line in report.unregistered:
+        print(line)
+    for line in report.outside:
         print(line)
     for line in report.advisory_stale:
         warn(f"{FILE}: advisory: stale: {line}")
@@ -62,7 +64,7 @@ def scan(path: str, draft: bool) -> int:
         print(json.dumps(suggest(scanner, root), indent=2))
         return 0
     try:
-        consumer = read(root, set(plugins))
+        consumer = read(root, plugins)
     except BadConsumer as e:
         print(f"integrations: {root / FILE}: {e}", file=sys.stderr)
         return 2
@@ -70,12 +72,61 @@ def scan(path: str, draft: bool) -> int:
     print_report(report)
     if not report.clean:
         print(f"{len(report.undeclared)} undeclared, {len(report.stale)} stale, "
-              f"{len(report.unregistered)} unregistered", file=sys.stderr)
+              f"{len(report.unregistered)} unregistered, {len(report.outside)} outside Caller.run", file=sys.stderr)
         return 1
     advisory = len(report.advisory_stale)
     print(f"{len(consumer.uses)} uses declared, {len(report.hits)} signature hits, all accounted for"
-          + (f", with {advisory} advisory findings" if advisory else ""))
+          + (f", with {advisory} advisory findings" if advisory else "")
+          + (f", {report.excepted} program runs excepted" if report.excepted else ""))
     return 0
+
+
+def migrate(path: str, check: bool, except_until: str | None, reason: str) -> int:
+    """Bring a repository's integrations.json to this version's shape, through each
+    version's transformer; with `except_until`, also except every program it runs
+    outside Caller.run until that day."""
+    root = Path(path)
+    plugins = registry.plugins()
+    target = root / FILE
+    try:
+        before = json.loads(target.read_text(encoding="utf-8"))
+        after = upgrade(before) if isinstance(before, dict) else before
+        if except_until:
+            # A pretend exception, to have its day checked before anything is written.
+            entry = {"path": "**", "program": "x", "until": except_until, "reason": reason}
+            parse({**after, "outside_caller": [entry]}, plugins)
+            after = _except(after, root, Scanner(plugins, registry.not_providers()), except_until, reason)
+        parse(after, plugins)
+    except FileNotFoundError:
+        print(f"integrations: {target} is missing", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(f"integrations: {target}: it is not JSON: {e}", file=sys.stderr)
+        return 2
+    except BadConsumer as e:
+        print(f"integrations: {target}: {e}", file=sys.stderr)
+        return 2
+    if after == before:
+        print(f"{FILE}: nothing to change")
+        return 0
+    if check:
+        print(f"{FILE}: run `integrations migrate` to bring it to version {after['version']}", file=sys.stderr)
+        return 1
+    target.write_text(json.dumps(after, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{FILE}: brought to version {after['version']}")
+    return 0
+
+
+def _except(data: dict, root: Path, scanner: Scanner, until: str, reason: str) -> dict:
+    """The file with an exception for each program a file runs outside Caller.run and no
+    exception covers."""
+    consumer = parse(data, scanner.plugins)
+    found = {(run.path, run.program) for path, relative in walk(root, consumer)
+             for run in scanner.program_runs(path, relative)}
+    failing = {line.split(":", 1)[0] for line in scanner.scan(root, consumer).outside}
+    new = [{"path": path, "program": program, "until": until, "reason": reason} for path, program in sorted(found)
+           if path in failing and not any(e.covers(path, program) for e in consumer.outside_caller)]
+    return {**data, "outside_caller": [*data.get("outside_caller", []), *new]} if new else data
 
 
 def slack_post(channel: str, text: str) -> int:
@@ -138,6 +189,12 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("scan", help="compare a repository's calls to outside services with its integrations.json")
     p.add_argument("path", nargs="?", default=".")
     p.add_argument("--suggest", action="store_true", help="print a first integrations.json instead of checking")
+    p = commands.add_parser("migrate", help="bring a repository's integrations.json to this version's shape")
+    p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--check", action="store_true", help="change nothing, and fail when there is something to change")
+    p.add_argument("--except-until", metavar="YYYY-MM-DD", default=None,
+                   help=f"also except the programs run outside Caller.run until that day, {LAST_DAY} at the latest")
+    p.add_argument("--reason", default="Not moved onto Caller.run yet", help="the exceptions' reason")
     p = commands.add_parser("slack", help="post to Slack from a script")
     actions = p.add_subparsers(dest="action", required=True)
     p = actions.add_parser("post", help="post a message as the bot in SLACK_TOKEN")
@@ -160,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "test-org":
         return test_org_sweep(args.org, args.older_than_hours)
+    if args.command == "migrate":
+        return migrate(args.path, args.check, args.except_until, args.reason)
     if args.command == "slack":
         return slack_post(args.channel, args.text)
     if args.command == "ci-usage":

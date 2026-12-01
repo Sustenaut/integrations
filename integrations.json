@@ -1,9 +1,11 @@
 {
+  "version": 2,
   "uses": [
     {
       "plugin": "bitwarden.secrets",
       "paths": [
-        "with-secrets.json"
+        "with-secrets.json",
+        "clients/js/transports.js"
       ],
       "mode": "required"
     },
@@ -26,6 +28,14 @@
       "paths": [
         ".github/workflows/call-log.yml",
         "workers/call-log/wrangler.toml"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "dns.lookup",
+      "paths": [
+        "clients/js/transports.js",
+        "clients/js/caller.js"
       ],
       "mode": "required"
     },
@@ -84,7 +94,9 @@
         "clients/js/testing-github.js",
         "clients/js/test/github-recording.steps.mjs",
         "clients/js/test/github-standin.mjs",
-        "clients/js/test/harness.steps.mjs"
+        "clients/js/test/harness.steps.mjs",
+        "clients/js/transports.js",
+        "src/integrations/clients/gh.py"
       ],
       "mode": "required"
     },
@@ -101,7 +113,8 @@
         "k8s/google-credential.yaml",
         "k8s/heartbeat-credential.yaml",
         "src/integrations/heartbeat.py",
-        "src/integrations/ingest/google_token.py"
+        "src/integrations/ingest/google_token.py",
+        "clients/js/transports.js"
       ],
       "mode": "required"
     },
@@ -109,6 +122,14 @@
       "plugin": "google.monitoring",
       "paths": [
         "src/integrations/heartbeat.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "k8s.cluster",
+      "paths": [
+        "clients/js/transports.js",
+        "clients/js/caller.js"
       ],
       "mode": "required"
     },
@@ -123,6 +144,16 @@
       "plugin": "linear.sync",
       "paths": [
         "src/integrations/clients/linear.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "local.tools",
+      "paths": [
+        "clients/js/transports.js",
+        "clients/js/caller.js",
+        "clients/js/testing-github.js",
+        "src/integrations/testing/github.py"
       ],
       "mode": "required"
     },

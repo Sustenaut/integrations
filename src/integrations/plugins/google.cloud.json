@@ -78,7 +78,7 @@
     },
     "unreachable": {
       "exit": 1,
-      "stderr": "ERROR: gcloud crashed (TransportError): unable to reach oauth2.googleapis.com"
+      "stderr": "ERROR: gcloud crashed (TransportError): unable to reach the server"
     }
   },
   "record": {
