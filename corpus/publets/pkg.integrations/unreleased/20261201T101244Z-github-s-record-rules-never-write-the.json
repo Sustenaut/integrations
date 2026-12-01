@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "GitHub's record rules never write the token GitHub puts in a private file's download_url: the URL keeps its shape, with a placeholder, in both languages"
-}
