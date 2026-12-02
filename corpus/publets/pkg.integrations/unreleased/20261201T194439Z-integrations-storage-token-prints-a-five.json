@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "integrations storage-token prints a five-minute token for storage for the person at this machine, signing them in at auth.sustenaut.eu's team sign-in in a browser (or --device) and refreshing for a day; --sign-out ends the session; the plugin auth.sign-in and integrations.clients.sign_in"
-}
