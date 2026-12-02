@@ -27,6 +27,9 @@ A repository that declares rulesets or environments is made public, as GitHub's 
 has neither on a private one. `verify` then reads it all back with plain GETs of its own,
 field by field, trying again briefly for what GitHub has not settled yet, and raises
 `NotAsDeclared` naming each difference.
+
+This moves to pubforge's GitHub plugin later: nothing else should build on its internals. The
+step's phrase and the document's schema are the contract, and stay the same across the move.
 """
 
 from __future__ import annotations

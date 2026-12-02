@@ -2,6 +2,8 @@
 // the test org while recording, then read back: src/integrations/clients/github_world.py in
 // Node, the same document and the same order. Secrets are sealed with libsodium-wrappers,
 // an optional peer that only this loads, and only when a declared repository has secrets.
+// This moves to pubforge's GitHub plugin later: nothing else should build on its internals. The
+// step's phrase and the document's schema are the contract, and stay the same across the move.
 
 export const KEYS = ["files", "settings", "variables", "secrets", "environments", "rulesets", "checks", "statuses", "pulls", "releases", "tags"];
 const SETTINGS = ["visibility", "archived", "default_branch"];
