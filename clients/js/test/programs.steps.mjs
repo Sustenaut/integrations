@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Caller, MemorySink } from "../caller.js";
-import { Cassette, Faulty, ProgramResult, Recorder, childReports, programRequest, runProgram, use } from "../transports.js";
+import { Cassette, Faulty, ProgramResult, Recorder, childReports, programRequest, readsInput, runProgram, use } from "../transports.js";
 
 const SHIM = fileURLToPath(new URL("../integrations-shim.js", import.meta.url));
 const SYSTEM = ["/usr/bin", "/bin", path.dirname(process.execPath)].join(path.delimiter);
@@ -143,6 +143,10 @@ function inShell(world, command, input = "") {
 
 When("the shell runs {string}", async function (command) {
   await this.attempt(() => inShell(this, command));
+});
+
+When("I ask whether {string} reads standard input", async function (argv) {
+  await this.attempt(() => readsInput(argv.split(" ")));
 });
 
 When("{string} is set as a secret through a quiet shim, then the shell runs {string}", async function (value, command) {

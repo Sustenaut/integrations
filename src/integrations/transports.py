@@ -836,6 +836,7 @@ class Cassette:
         self.mode = mode if mode is not None else os.environ.get(MODE, "live")
         self.programs, self.shared = programs or Programs(), shared
         self.sent: list[Request | ProgramRequest] = []
+        self.missing: str | None = None  # what every call is told, when there is no cassette
         if "responses" in data:
             self.calls = self._old(data["responses"])
             volatile: dict = {}
@@ -922,6 +923,8 @@ class Cassette:
 
     def _find(self, request: Request | ProgramRequest, key: tuple, rules: dict) -> _Call:
         """The recorded call that answers `request`, counted as used."""
+        if self.missing is not None:
+            raise NoSnapshot(self.missing)
         with self.shared or nullcontext():
             self._hear()
             found, bound = self._match(request, key, rules)
@@ -1662,7 +1665,7 @@ def current_transport() -> Transport:
         if mode == "live":
             _by_mode[key] = Network()
         elif mode == "replay":
-            _by_mode[key] = Cassette(path, mode="replay", shared=shared_from())
+            _by_mode[key] = _cassette_at(path)
             _named[key] = os.environ[CASSETTE]
         else:
             recorder = Recorder(Network(), path, shared=shared_from())
@@ -1674,6 +1677,20 @@ def current_transport() -> Transport:
     if faulted not in _faulty:
         _faulty[faulted] = Faulty(_by_mode[key], rules, shared=shared_from())
     return _faulty[faulted]
+
+
+def _cassette_at(path: str) -> Cassette:
+    """The cassette at `path`, or, when there is none, one that says so to any call but
+    a local one's."""
+    if Path(path).is_file():
+        return Cassette(path, mode="replay", shared=shared_from())
+    # As pubtest names a scenario's cassette: the feature's stem, then the scenario's slug.
+    root = os.path.realpath(os.environ.get(CASSETTES) or Path(path).parent)
+    name = str(Path(path).resolve().relative_to(root)) if Path(path).resolve().is_relative_to(root) else Path(path).name
+    empty = {"format": FORMAT, "scenario": name.removesuffix(".json"), "current": {"calls": []}}
+    cassette = Cassette(empty, mode="replay", shared=shared_from())
+    cassette.missing = f"no cassette for {cassette.scenario}: record it (`pubtest record`)"
+    return cassette
 
 
 def cassette_reports() -> list[dict]:

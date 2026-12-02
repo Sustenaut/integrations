@@ -20,7 +20,7 @@ import stat
 import sys
 
 from .calls import SHIM, POLICIES, ProgramResult, SecretInArgv, UndeclaredProgram, program_request
-from .registry import program_name, programs
+from .registry import program_name, programs, reads_input
 from .transports import (CassettePathError, ModeError, NoSnapshot, check_mode, current_transport, secrets_of,
                          write_report)
 
@@ -30,9 +30,12 @@ NOT_INSTALLED, TIMED_OUT = 127, 124
 REFUSED = 70
 
 
-def piped() -> bytes | None:
-    """What standard input holds, when it is a pipe or a file; a terminal or a device
-    (/dev/null) is not waited for."""
+def piped(argv: list[str]) -> bytes | None:
+    """What standard input holds, when this run reads it (`reads_input`) and it is a pipe
+    or a file; a terminal or a device (/dev/null) is not waited for. One that reads none
+    leaves a pipe alone, which its caller may never close."""
+    if not reads_input(argv):
+        return None
     try:
         mode = os.fstat(sys.stdin.fileno()).st_mode
     except (AttributeError, OSError, ValueError):
@@ -46,7 +49,7 @@ def answered(argv: list[str]) -> ProgramResult:
     if check_mode() == "live":
         raise ModeError("only a test harness installs the shims, and this process is in no harness's mode")
     transport = current_transport()
-    request, row = program_request(argv, input=piped(), known=secrets_of(transport))
+    request, row = program_request(argv, input=piped(argv), known=secrets_of(transport))
     registered = programs()[request.name][1]["registered"][request.operation]
     return transport.run(request, row["timeout"] or POLICIES[registered["class"]].timeout)
 

@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { POLICIES, OPERATIONS } from "./caller.js";
-import { checkMode, currentTransport, ModeError, programRequest, secretsOf, writeReport } from "./transports.js";
+import { checkMode, currentTransport, ModeError, programRequest, readsInput, secretsOf, writeReport } from "./transports.js";
 
 // What a shell and timeout exit with for a program that is not there, or took too long.
 const NOT_INSTALLED = 127;
@@ -17,9 +17,11 @@ const TIMED_OUT = 124;
 const REFUSED = 70;
 const SELF = new Set(["integrations-shim", "integrations-shim.js"]);
 
-// What standard input holds, when it is a pipe or a file; a terminal or a device is not
-// waited for.
-function piped() {
+// What standard input holds, when this run reads it (readsInput) and it is a pipe or a
+// file; a terminal or a device is not waited for. One that reads none leaves a pipe alone,
+// which its caller may never close.
+function piped(argv) {
+  if (!readsInput(argv)) return null;
   try {
     const stat = fs.fstatSync(0);
     if (!stat.isFIFO() && !stat.isFile() && !stat.isSocket()) return null;
@@ -33,7 +35,7 @@ function piped() {
 async function answered(argv) {
   if (checkMode() === "live") throw new ModeError("only a test harness installs the shims, and this process is in no harness's mode");
   const transport = currentTransport();
-  const [request, row] = programRequest(argv, { input: piped(), known: secretsOf(transport) });
+  const [request, row] = programRequest(argv, { input: piped(argv), known: secretsOf(transport) });
   return transport.run(request, row.timeout ?? POLICIES[OPERATIONS[request.plugin][request.operation].class].timeout);
 }
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -267,6 +268,14 @@ def inner_suite_runs(ctx):
     ctx.ran(
         Result(code=done.returncode, stdout=done.stdout, stderr=done.stderr, argv=argv)
     )
+
+
+@then(phrase("in the inner run {passed:d} scenarios passed and {failed:d} failed"))
+def inner_run_counts(ctx, passed, failed):
+    said = ctx.outcome.stdout
+    summary = re.findall(r"^(\d.*) in [\d.]+s\b.*$", said, re.M)
+    counts = [c for c in (summary[-1].split(", ") if summary else []) if not c.endswith(("warning", "warnings"))]
+    assert sorted(counts) == sorted([f"{failed} failed", f"{passed} passed"]), said
 
 
 @then(phrase('the inner run says "{text}"'))

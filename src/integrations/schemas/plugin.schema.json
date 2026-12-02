@@ -72,7 +72,8 @@
               "operation": {"type": "string", "minLength": 1},
               "also": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Other operations a caller may say such an argv is; a shim takes the row's own"},
               "timeout": {"type": "number", "exclusiveMinimum": 0, "description": "Seconds, in place of its operation's"},
-              "secret_input": {"type": "boolean", "description": "What it reads on standard input is a secret"}
+              "secret_input": {"type": "boolean", "description": "What it reads on standard input is a secret"},
+              "input": {"oneOf": [{"const": true}, {"$ref": "#/$defs/strings"}], "description": "That it reads standard input: always, or when its words (leading options skipped) match one of these argv patterns. A secret_input, or an argument that names standard input (-, =-, @-, /dev/stdin), does too"}
             }
           }
         },

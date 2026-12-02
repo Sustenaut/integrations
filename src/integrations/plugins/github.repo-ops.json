@@ -100,7 +100,8 @@
       },
       {
         "argv": "variable set *",
-        "operation": "secret-set"
+        "operation": "secret-set",
+        "input": true
       },
       {
         "argv": "release view *",

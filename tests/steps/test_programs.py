@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from integrations.calls import Caller, ProgramResult, Programs, program_request
+from integrations.registry import reads_input
 from integrations.transports import Cassette, Faulty, Recorder, child_reports
 from pubtest.core import dig, same
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -180,6 +181,11 @@ def in_shell(ctx, command: str, text: str | None = None) -> dict:
 @when(parsers.parse('the shell runs "{command}"'))
 def the_shell_runs(ctx, command):
     ctx.attempt(lambda: in_shell(ctx, command))
+
+
+@when(parsers.parse('I ask whether "{argv}" reads standard input'))
+def ask_reads(ctx, argv):
+    ctx.attempt(lambda: reads_input(argv.split()))
 
 
 @when(parsers.parse('"{value}" is set as a secret through a quiet shim, then the shell runs "{command}"'))
