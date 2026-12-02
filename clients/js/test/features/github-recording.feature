@@ -412,3 +412,117 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
       """
       ["<r>"]
       """
+
+  Scenario: Recording, a declared repository is made as it says, and read back
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "old\n"},
+       "settings": {"default_branch": "trunk"},
+       "variables": {"A": "1"},
+       "secrets": ["S"],
+       "environments": {"live": {"variables": {"B": "2"}, "secrets": ["T"]}},
+       "rulesets": [{"name": "main", "target": "branch", "enforcement": "active", "rules": [{"type": "deletion"}]}],
+       "pulls": [{"head": "topic", "base": "trunk", "title": "Topic", "files": {"b.txt": "new\n"}, "state": "merged"},
+                 {"head": "other", "base": "trunk", "state": "open"}],
+       "tags": [{"name": "v0.1.0", "ref": "trunk"}],
+       "checks": [{"ref": "trunk", "name": "ci / passed", "status": "completed", "conclusion": "success"}],
+       "statuses": [{"ref": "v0.1.0", "context": "deploy", "state": "pending"}],
+       "releases": [{"tag": "v1.0.0", "prerelease": true, "assets": {"a.whl": "wheel"}}]}
+      """
+    When I read the stand-in's "o/r"
+    Then the result is:
+      """
+      {"visibility": "public", "archived": false, "default_branch": "trunk",
+       "files": {"a.txt": "old\n", "b.txt": "new\n"},
+       "variables": {"A": "1"}, "secrets": {"S": "a seeded secret's value"},
+       "environments": {"live": {"variables": {"B": "2"}, "secrets": {"T": "a seeded secret's value"}}},
+       "rulesets": ["main"], "tags": ["v0.1.0", "v1.0.0"],
+       "pulls": [["topic", "closed", true], ["other", "open", false]],
+       "checks": [["ci / passed", "success"]], "statuses": [["deploy", "pending"]],
+       "releases": [["v1.0.0", true, ["a.whl"]]]}
+      """
+    When I read INTEGRATIONS_SEEDED
+    Then the result is:
+      """
+      ["A", "S", "B", "T"]
+      """
+
+  Scenario: Recording, archived is made last, after all else
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "old\n"}, "settings": {"archived": true, "visibility": "private"}, "variables": {"A": "1"}}
+      """
+    When I read the stand-in's "o/r"
+    Then the result's "archived" is "true"
+    And the result's "variables" is:
+      """
+      {"A": "1"}
+      """
+
+  Scenario: Recording, what GitHub shows only after a moment is waited for
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the stand-in test org shows what it made only after 2 reads
+    And the harness's sleep is kept
+    When I declare the GitHub repository "o/r" as "{\"files\": {\"a.txt\": \"x\"}, \"variables\": {\"A\": \"1\"}}"
+    Then it is not refused
+    When I ask how long the harness slept
+    Then the result is "[1, 1]"
+
+  Scenario: Recording, a repository that does not read back as declared fails, naming each difference
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the stand-in test org forgets the variables it is given
+    And the harness's sleep is kept
+    When I declare the GitHub repository "o/r" as "{\"files\": {\"a.txt\": \"x\"}, \"variables\": {\"A\": \"1\"}}"
+    Then it is refused, saying "is not as the scenario declares it: variables.A is None, not '1'"
+    When I ask how long the harness slept
+    Then the result is "[1, 1, 1, 1]"
+
+  Scenario: Replaying, a declared repository makes nothing, and its files' commit is labelled
+    Given the environment does not set "INTEGRATIONS_MODE"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "old\n"}, "variables": {"A": "1"}, "secrets": ["S"], "rulesets": [{"name": "main"}],
+       "pulls": [{"head": "topic", "base": "main"}], "releases": [{"tag": "v1"}]}
+      """
+    When I ask how many calls the stand-in test org was asked
+    Then the result is "0"
+    When I ask for the commit labelled "start" of "o/r"
+    Then the result is "⟦integrations:commit:start⟧"
+
+  Scenario Outline: A repository declared wrongly is refused, recording or not: <why>
+    Given the environment does not set "INTEGRATIONS_MODE"
+    When I declare the GitHub repository "o/r" as '<world>'
+    Then it is refused, saying "<says>"
+
+    Examples:
+      | why                          | world                                                         | says                                                        |
+      | a key it has not             | {"branches": {}}                                              | no key 'branches'                                           |
+      | private with rulesets        | {"settings": {"visibility": "private"}, "rulesets": [{"name": "x"}]} | make it public                                       |
+      | secrets with values          | {"secrets": {"S": "v"}}                                       | secrets is a list of names                                  |
+      | a pull of no head            | {"pulls": [{"base": "main"}]}                                 | each of pulls names its head                                |
+      | a pull of another state      | {"pulls": [{"head": "a", "base": "main", "state": "draft"}]}  | a pull's state is open, closed or merged                    |

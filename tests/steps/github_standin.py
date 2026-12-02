@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from integrations.calls import Request, Response
+from nacl.encoding import Base64Encoder
+from nacl.public import PrivateKey, SealedBox
 
 MINTED = "ghs_minted"
 
@@ -35,6 +37,9 @@ class StandInGitHub:
         self.refuse: dict[str, int] = {}  # "METHOD /path-pattern" -> status
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
+        self.forgets: set[str] = set()  # what it answers it made, and then has not
+        self.lag = 0  # what it made shows only after this many reads back
+        self.secret_key = PrivateKey.generate()  # each repository's and environment's secrets, as GitHub's
 
     # --- state ---------------------------------------------------------------------
 
@@ -53,7 +58,9 @@ class StandInGitHub:
         if files is not None:
             refs["main"] = self.commit(self.tree(files), [], "first")
         self.repos[name] = {"name": name, "created_at": created_at, "private": True, "description": "",
-                            "default_branch": "main", "refs": refs}
+                            "default_branch": "main", "refs": refs, "visibility": "private", "archived": False,
+                            "variables": {}, "secrets": {}, "environments": {}, "rulesets": [], "tags": {},
+                            "checks": [], "statuses": [], "pulls": [], "releases": []}
 
     def files(self, name: str, branch: str) -> dict[str, str]:
         return dict(self.trees[self.commits[self.repos[name]["refs"][branch]]["tree"]])
@@ -72,7 +79,10 @@ class StandInGitHub:
     def send(self, request: Request, timeout: float) -> Response:
         parts = urlsplit(request.url)
         path, query = parts.path, parse_qs(parts.query)
-        body = json.loads(request.body) if request.body else None
+        try:
+            body = json.loads(request.body) if request.body else None
+        except ValueError:
+            body = {"bytes": request.body.decode("utf-8")}
         auth = {k.lower(): v for k, v in request.headers.items()}.get("authorization", "")
         self.requests.append({"method": request.method, "path": path, "query": parts.query, "auth": auth,
                               "body": body, "plugin": request.plugin, "operation": request.operation})
@@ -80,7 +90,7 @@ class StandInGitHub:
             method, _, pattern = rule.partition(" ")
             if method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
                 return self._json(status, {"message": "refused by the stand-in"})
-        if parts.netloc != "api.github.com":
+        if parts.netloc not in ("api.github.com", "uploads.github.com"):
             return self._json(404, {"message": "Not Found"})
         m = re.fullmatch(r"/app/installations/(\d+)/access_tokens", path)
         if m and request.method == "POST":
@@ -121,6 +131,9 @@ class StandInGitHub:
                 return self._json(422, {"message": "Update is not a fast forward"})
             repo["refs"][branch] = body["sha"]
             return self._json(200, {"object": {"sha": body["sha"]}})
+        world = self._world(repo, request.method, rest, query, body)
+        if world is not None:
+            return world
         if rest == "/git/refs" and request.method == "POST":
             branch = body["ref"].removeprefix("refs/heads/")
             if branch in repo["refs"]:
@@ -144,12 +157,145 @@ class StandInGitHub:
                                     "parents": [{"sha": p} for p in found["parents"]]})
         return self._json(404, {"message": "Not Found"})
 
+    # --- the rest of a repository, as a declared one is made and read back --------------------
+
+    def sha_of(self, repo: dict, ref: str) -> str | None:
+        return repo["refs"].get(ref) or repo["tags"].get(ref) or (ref if ref in self.commits else None)
+
+    def _world(self, repo: dict, method: str, rest: str, query: dict, body):  # noqa: C901, PLR0911, PLR0912
+        """The calls a declared repository's making and reading back make; None for another."""
+        ok, none = (lambda data, status=200: self._json(status, data)), self._json(404, {"message": "Not Found"})
+        if rest == "" and method == "PATCH":
+            if repo["archived"]:
+                return self._json(403, {"message": "Repository was archived so is read-only."})
+            if "default_branch" in body and body["default_branch"] not in repo["refs"]:
+                return self._json(422, {"message": "Validation Failed"})
+            repo.update({k: v for k, v in body.items() if k in ("visibility", "archived", "default_branch")})
+            repo["private"] = repo["visibility"] == "private"
+            return ok(self._shown(repo))
+        if method == "GET" and self.lag > 0 and rest.startswith("/actions/variables/"):
+            self.lag -= 1
+            return none
+        m = re.fullmatch(r"/commits/([^/]+)", rest)
+        if m and method == "GET":
+            sha = self.sha_of(repo, unquote(m.group(1)))
+            return ok({"sha": sha}) if sha else none
+        m = re.fullmatch(r"/contents/(.+)", rest)
+        if m and method == "GET":
+            ref = query.get("ref", [repo["default_branch"]])[0]
+            sha = self.sha_of(repo, ref)
+            files = self.trees[self.commits[sha]["tree"]] if sha else {}
+            path = unquote(m.group(1))
+            if path not in files:
+                return none
+            return ok({"path": path, "content": base64.b64encode(files[path].encode()).decode() + "\n"})
+        m = re.fullmatch(r"(/environments/[^/]+)?(?:/actions)?/(variables|secrets)(?:/([^/]+))?", rest)
+        if rest.startswith("/environments/") and re.fullmatch(r"/environments/[^/]+", rest):
+            env = unquote(rest.split("/")[2])
+            if method == "PUT":
+                if repo["visibility"] == "private":
+                    return self._json(422, {"message": "Environments are not available on private repositories"})
+                repo["environments"].setdefault(env, {"variables": {}, "secrets": {}})
+                return ok({"name": env})
+            return ok({"name": env}) if env in repo["environments"] else none
+        if m:
+            env = unquote(m.group(1).split("/")[2]) if m.group(1) else None
+            holds = repo["environments"].get(env) if env else repo
+            if holds is None:
+                return none
+            kind, name = m.group(2), unquote(m.group(3)) if m.group(3) else None
+            if kind == "secrets" and name == "public-key" and method == "GET":
+                return ok({"key_id": "k1", "key": self.secret_key.public_key.encode(Base64Encoder).decode()})
+            if kind == "variables" and method == "POST" and name is None:
+                if "variables" not in self.forgets:
+                    holds["variables"][body["name"].upper()] = body["value"]
+                return ok({}, 201)
+            if kind == "secrets" and method == "PUT" and name:
+                opened = SealedBox(self.secret_key).decrypt(base64.b64decode(body["encrypted_value"])).decode()
+                holds["secrets"][name.upper()] = opened
+                return ok({}, 201)
+            if method == "GET" and name:
+                found = holds[kind].get(name.upper())
+                return none if found is None else ok({"name": name.upper(), **({"value": found} if kind == "variables" else {})})
+            if method == "GET":
+                listed = [{"name": n, **({"value": v} if kind == "variables" else {})} for n, v in holds[kind].items()]
+                return ok({"total_count": len(listed), kind: listed})
+            return None
+        if rest == "/rulesets":
+            if method == "POST":
+                if repo["visibility"] == "private":
+                    return self._json(403, {"message": "Upgrade to GitHub Pro or make this repository public"})
+                repo["rulesets"].append({"id": len(repo["rulesets"]) + 1, **body})
+                return ok(repo["rulesets"][-1], 201)
+            return ok([{"id": r["id"], "name": r["name"]} for r in repo["rulesets"]])
+        m = re.fullmatch(r"/rulesets/(\d+)", rest)
+        if m and method == "GET":
+            found = [r for r in repo["rulesets"] if r["id"] == int(m.group(1))]
+            return ok({**found[0], "source": f"{self.org}/{repo['name']}"}) if found else none
+        if rest == "/git/refs" and method == "POST" and body["ref"].startswith("refs/tags/"):
+            repo["tags"][body["ref"].removeprefix("refs/tags/")] = body["sha"]
+            return ok({"ref": body["ref"], "object": {"sha": body["sha"]}}, 201)
+        m = re.fullmatch(r"/git/ref/tags/(.+)", rest)
+        if m and method == "GET":
+            sha = repo["tags"].get(unquote(m.group(1)))
+            return ok({"object": {"sha": sha, "type": "commit"}}) if sha else none
+        if rest == "/check-runs" and method == "POST":
+            repo["checks"].append(dict(body))
+            return ok({"id": len(repo["checks"])}, 201)
+        m = re.fullmatch(r"/commits/([0-9a-f]{40})/(check-runs|status)", rest)
+        if m and method == "GET":
+            if m.group(2) == "check-runs":
+                name = query.get("check_name", [None])[0]
+                runs = [{"name": c["name"], "status": c["status"], "conclusion": c.get("conclusion")}
+                        for c in repo["checks"] if c["head_sha"] == m.group(1) and name in (None, c["name"])]
+                return ok({"total_count": len(runs), "check_runs": runs})
+            return ok({"statuses": [s for s in repo["statuses"] if s["sha"] == m.group(1)]})
+        m = re.fullmatch(r"/statuses/([0-9a-f]{40})", rest)
+        if m and method == "POST":
+            repo["statuses"].insert(0, {"sha": m.group(1), **body})
+            return ok({}, 201)
+        if rest == "/pulls":
+            if method == "POST":
+                number = len(repo["pulls"]) + 1
+                repo["pulls"].append({"number": number, "state": "open", "merged_at": None, "title": body["title"],
+                                      "head": {"ref": body["head"]}, "base": {"ref": body["base"]}})
+                return ok({"number": number}, 201)
+            return ok(repo["pulls"])
+        m = re.fullmatch(r"/pulls/(\d+)(/merge)?", rest)
+        if m:
+            pull = repo["pulls"][int(m.group(1)) - 1]
+            if m.group(2) and method == "PUT":
+                head, base = repo["refs"][pull["head"]["ref"]], pull["base"]["ref"]
+                repo["refs"][base] = self.commit(self.commits[head]["tree"], [repo["refs"][base], head], "merge")
+                pull.update(state="closed", merged_at="2026-12-02T00:00:00Z")
+                return ok({"merged": True})
+            if method == "PATCH":
+                pull.update(state=body["state"])
+                return ok(pull)
+        if rest == "/releases" and method == "POST":
+            sha = self.sha_of(repo, body["target_commitish"])
+            repo["tags"].setdefault(body["tag_name"], sha)
+            repo["releases"].append({"id": 70 + len(repo["releases"]), "tag_name": body["tag_name"],
+                                     "prerelease": body.get("prerelease", False), "assets": []})
+            return ok(repo["releases"][-1], 201)
+        m = re.fullmatch(r"/releases/(\d+)/assets", rest)
+        if m and method == "POST":
+            release = next(r for r in repo["releases"] if r["id"] == int(m.group(1)))
+            release["assets"].append({"name": query["name"][0], "text": body["bytes"]})
+            return ok({"name": query["name"][0]}, 201)
+        m = re.fullmatch(r"/releases/tags/(.+)", rest)
+        if m and method == "GET":
+            found = [r for r in repo["releases"] if r["tag_name"] == unquote(m.group(1))]
+            return ok(found[0]) if found else none
+        return None
+
     @staticmethod
     def _json(status: int, data) -> Response:
         return Response(status, json.dumps(data).encode(), headers={"Content-Type": "application/json"})
 
     def _shown(self, repo: dict) -> dict:
         return {"name": repo["name"], "full_name": f"{self.org}/{repo['name']}", "private": repo["private"],
+                "visibility": repo.get("visibility", "private"), "archived": repo.get("archived", False),
                 "default_branch": repo["default_branch"], "created_at": repo["created_at"],
                 "owner": {"login": self.org}, "html_url": f"https://github.com/{self.org}/{repo['name']}"}
 
@@ -161,7 +307,8 @@ class StandInGitHub:
                                     "errors": [{"message": "name already exists on this account"}]})
         self.add_repo(name, self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), {"README.md": f"# {name}\n"}
                       if body.get("auto_init") else None)
-        self.repos[name].update(private=body.get("private", False), description=body.get("description", ""))
+        self.repos[name].update(private=body.get("private", False), description=body.get("description", ""),
+                                visibility="private" if body.get("private", False) else "public")
         return self._json(201, self._shown(self.repos[name]))
 
     def _list(self, query: dict) -> Response:

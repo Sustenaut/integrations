@@ -45,7 +45,8 @@
 // the JWT's issuer, which GitHub takes in place of the app's id.
 
 import { Caller, Unavailable } from "./caller.js";
-import { LIVE, MARKER, MODE, NAMES, label, namesFrom } from "./transports.js";
+import { World, madeNames, problems } from "./github-world.js";
+import { LIVE, MARKER, MODE, NAMES, SEEDED, label, namesFrom } from "./transports.js";
 
 export const CUSTOMER = "github.test";
 export const ORG = "INTEGRATIONS_TEST_ORG";
@@ -61,6 +62,7 @@ export const DESCRIPTION = "A recording's repository: its run deletes it, and th
 export const REPLAY_TOKEN = `ghs_${"0".repeat(36)}`;
 const PLUGIN = "github.repo-ops";
 const API = "https://api.github.com";
+const UPLOADS = "https://uploads.github.com";
 const SETTLE_TRIES = 10;
 
 const env = () => globalThis.process?.env ?? {};
@@ -164,6 +166,28 @@ export class TestOrg {
     return `/repos/${enc(this.org)}/${enc(name)}`;
   }
 
+  // One call of the API, under the org, for what a scenario declares: its JSON, or a
+  // refusal saying what it was doing.
+  async api(method, path, body, doing = "") {
+    return this.#ok(await this.#call(method, path, body), doing || `${method} ${path}`);
+  }
+
+  // A GET's answer, whatever its status.
+  get(path) {
+    return this.#call("GET", path);
+  }
+
+  // A release asset, to the uploads host.
+  async upload(path, data, doing) {
+    const headers = { Authorization: `Bearer ${await this.token()}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/octet-stream" };
+    this.#ok(await this.caller.call(PLUGIN, "test-org", { method: "POST", url: `${UPLOADS}${path}`, headers, body: data }), doing);
+  }
+
+  // The commit branch points at, or null when there is no such branch.
+  ref(name, branch) {
+    return this.#ref(name, branch);
+  }
+
   async #ref(name, branch) {
     const answer = await this.#call("GET", `${this.#repo(name)}/git/ref/heads/${encBranch(branch)}`);
     if (answer.status === 404 || answer.status === 409) return null;
@@ -255,7 +279,7 @@ export class Recording {
   owner = null;
 
   constructor(org, consumer, run) {
-    Object.assign(this, { org, consumer: slug(consumer, 40), run: slug(run, 16), before: env()[NAMES] });
+    Object.assign(this, { org, consumer: slug(consumer, 40), run: slug(run, 16), seeded: [], before: { [NAMES]: env()[NAMES], [SEEDED]: env()[SEEDED] } });
   }
 
   async create(logical, files) {
@@ -287,6 +311,14 @@ export class Recording {
     process.env[NAMES] = JSON.stringify({ ...namesFrom(), ...this.names });
   }
 
+  // The variables and secrets a declared repository makes, for the Recorder's narrowing
+  // (INTEGRATIONS_SEEDED).
+  seeds(names) {
+    if (!names.length) return;
+    this.seeded = [...new Set([...this.seeded, ...names])];
+    process.env[SEEDED] = JSON.stringify(this.seeded);
+  }
+
   async push(repository, branch, files) {
     return this.org.push(repository.recorded.split("/").slice(1).join("/"), branch, files);
   }
@@ -302,8 +334,10 @@ export class Recording {
       }
     }
     this.made = [];
-    if (this.before === undefined) delete process.env[NAMES];
-    else process.env[NAMES] = this.before;
+    for (const [variable, was] of Object.entries(this.before)) {
+      if (was === undefined) delete process.env[variable];
+      else process.env[variable] = was;
+    }
     if (errors.length) throw new Error(`the test org's repositories were not all deleted (the janitor will): ${errors.join("; ")}`);
   }
 }
@@ -390,6 +424,23 @@ export async function push(ctx, name, branch, files, asCommit = null) {
   return repository;
 }
 
+// The repository name as world declares it (github-world.js): replaying, registered under
+// its own name, its files' commit labelled; recording, made in the test org, converged and
+// read back, which fails the step on any difference.
+export async function declare(ctx, name, world) {
+  const bad = problems(world);
+  if (bad.length) throw new Error(`the GitHub repository "${name}" is declared wrongly: ${bad.join("; ")}`);
+  const repository = await hold(ctx, name, world.files ?? {});
+  if (recordingMode()) {
+    const found = await recording(ctx);
+    found.seeds(madeNames(world));
+    const made = new World(found.org, repository.recorded.split("/").slice(1).join("/"), world);
+    await made.converge();
+    await made.verify();
+  }
+  return repository;
+}
+
 // The commit of name a step labelled wanted: its real sha recording, its placeholder
 // ⟦integrations:commit:L⟧ replaying, which is what the cassette hands the code under test
 // for it, so a scenario's expectations are the same in both.
@@ -423,5 +474,6 @@ export const github = {
     ["Given", "the GitHub repository {string} holds:", (ctx, name, doc) => hold(ctx, name, JSON.parse(doc))],
     ["Given", "someone else pushes to {string} of {string}:", (ctx, branch, name, doc) => push(ctx, name, branch, JSON.parse(doc))],
     ["Given", "someone else pushes to {string} of {string} as commit {string}:", (ctx, branch, name, asCommit, doc) => push(ctx, name, branch, JSON.parse(doc), asCommit)],
+    ["Given", "the GitHub repository {string} is:", (ctx, name, doc) => declare(ctx, name, JSON.parse(doc))],
   ],
 };

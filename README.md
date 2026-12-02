@@ -610,6 +610,45 @@ pytest.ini or lists `pytest_plugins = ["integrations.testing.github"]`. For Node
 | `Given someone else pushes to "BRANCH" of "o/r":` + each file's path to its new text, or `null` to delete it | A real commit on BRANCH (made from the default branch when there is none), so the code under test meets the race for real | Nothing: the cassette holds what the code met |
 | `Given someone else pushes to "BRANCH" of "o/r" as commit "L":` + the same | The same commit, labelled `L` | Registers the label `L` |
 
+| `Given the GitHub repository "o/r" is:` + a JSON document of what the repository is | The repository made with its files, then made to be the rest, and read back: a difference fails the step | Registers `o/r`, and its commit `start`, as `holds:` does |
+
+**A declared repository.** `is:` takes one document, every key optional:
+
+```json
+{"files": {"PATH": "text"},
+ "settings": {"visibility": "public", "archived": false, "default_branch": "main"},
+ "variables": {"NAME": "value"},
+ "secrets": ["NAME"],
+ "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"]}},
+ "rulesets": [{"name": "main", "target": "branch", "enforcement": "active", "rules": [{"type": "deletion"}]}],
+ "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}],
+ "statuses": [{"ref": "main", "context": "deploy", "state": "success"}],
+ "pulls": [{"head": "topic", "base": "main", "title": "Topic", "files": {"PATH": "text"}, "state": "open"}],
+ "releases": [{"tag": "v1.2.3", "prerelease": false, "assets": {"NAME": "text"}}],
+ "tags": [{"name": "v0.1.0", "ref": "main"}]}
+```
+
+A ruleset is the body `POST /repos/{o}/{r}/rulesets` takes. A commit is named by a ref (a
+branch or a tag), never a sha. A secret holds a dummy value, sealed to the repository's (or
+the environment's) public key: PyNaCl in Python (`integrations[testing]`), libsodium-wrappers
+in Node (an optional peer). A pull's files are committed on its head branch, made from its
+base; its state is `open`, `closed` or `merged`.
+
+Recording, the repository is made in this order, through the steps' own calls, none of them
+recorded: its files; its settings but `archived`; variables, environments and secrets;
+rulesets; then pulls, tags, checks, statuses and releases; and `archived` last. One that
+declares rulesets or environments is made public, as GitHub has neither on a private
+repository on the free plan (declaring it private as well is refused). Its variables and
+secrets go in `INTEGRATIONS_SEEDED`, so a listing of them keeps them (below). Then it is
+read back with plain GETs of its own, field by field, tried again a second later up to five
+times for what GitHub has not settled, and any difference left fails the step, naming each.
+A ruleset's read-back holds what was declared, and may hold more (GitHub's own fields).
+Replaying, nothing is called. A document that is not of this shape is refused in both modes.
+
+TODO: `Given the GitHub repository "o/r" as configured, except:`, which converges what a
+repository's own pubrules.json says of its GitHub settings and then the document's
+differences, waits for that pubrules.json section to be designed.
+
 The code under test calls `repositories(ctx)["o/r"].recorded`: `o/r` replaying, the test
 org's repository recording. `token(ctx)` is the token it calls with: the recorder app's
 recording, a stand-in replaying (a request's `Authorization` is neither recorded nor

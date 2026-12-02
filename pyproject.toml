@@ -23,6 +23,8 @@ github-app = ["cryptography"]
 service = ["fastapi", "uvicorn", "fastavro"]
 # Sends call records to a project's buffer in storage: integrations.storage_sink.
 storage-sink = ["fastavro"]
+# Seals the secrets a recording's GitHub repository is given: integrations.testing.github.
+testing = ["pynacl"]
 # The ingest pod.
 ingest = ["fastapi", "uvicorn", "fastavro", "cryptography"]
 

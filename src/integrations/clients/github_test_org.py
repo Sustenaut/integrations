@@ -34,6 +34,7 @@ PLUGIN = "github.repo-ops"
 SET_UP = "test-org"
 SWEEP = "test-org-sweep"
 API = "https://api.github.com"
+UPLOADS = "https://uploads.github.com"
 ORG = "INTEGRATIONS_TEST_ORG"
 DEFAULT_ORG = "SustenautTest"
 TOKEN = "GITHUB_TEST_RECORDER_TOKEN"
@@ -115,6 +116,25 @@ class GitHubTestOrg:
 
     def _repo(self, name: str) -> str:
         return f"/repos/{quote(self.org)}/{quote(name)}"
+
+    def api(self, method: str, path: str, body: Any = None, doing: str = "") -> Any:
+        """One call of the API, under the org, for what a scenario declares: its JSON, or
+        `Refused` saying what it was doing."""
+        return self._ok(self._call(method, path, body), doing or f"{method} {path}")
+
+    def get(self, path: str) -> Response:
+        """A GET's answer, whatever its status."""
+        return self._call("GET", path)
+
+    def upload(self, path: str, data: bytes, doing: str) -> None:
+        """A release asset, to the uploads host."""
+        headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/octet-stream"}
+        self._ok(self.caller.call(PLUGIN, self.operation, Request("POST", f"{UPLOADS}{path}", headers, data)), doing)
+
+    def ref(self, name: str, branch: str) -> str | None:
+        """The commit `branch` points at, or None when there is no such branch."""
+        return self._ref(name, branch)
 
     def _ref(self, name: str, branch: str) -> str | None:
         """The commit `branch` points at, or None when there is no such branch."""

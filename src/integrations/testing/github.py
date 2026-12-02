@@ -73,7 +73,7 @@ from pytest_bdd import given, parsers
 
 from ..calls import Caller, IntegrationError, Network, Programs, Transport
 from ..clients.github_test_org import GitHubTestOrg, NameTaken, org_name, token_from_env
-from ..transports import LABEL, MARKER, MODE, NAMES, label, names_from
+from ..transports import LABEL, MARKER, MODE, NAMES, SEEDED, label, names_from
 
 # The transport the steps' own calls go through when recording: the network, unless a
 # suite's tests of recording put a stand-in here.
@@ -151,7 +151,8 @@ class Recording:
         self.made: list[str] = []
         self.names: dict[str, str] = {}
         self.owner: str | None = None
-        self._before = os.environ.get(NAMES)
+        self.seeded: list[str] = []
+        self._before = {n: os.environ.get(n) for n in (NAMES, SEEDED)}
 
     def _name(self) -> str:
         return f"rec-{self.consumer}-{self.run}-{_PROCESS}-{next(_numbers)}"
@@ -182,6 +183,13 @@ class Recording:
         os.environ[NAMES] = json.dumps({**names_from(), **self.names})
         return Repository(logical, real, dict(files), branch, head)
 
+    def seeds(self, names: Any) -> None:
+        """The variables and secrets a declared repository makes, for the Recorder's
+        narrowing (INTEGRATIONS_SEEDED)."""
+        if names:
+            self.seeded += [n for n in names if n not in self.seeded]
+            os.environ[SEEDED] = json.dumps(self.seeded)
+
     def push(self, repository: Repository, branch: str, files: dict[str, str | None]) -> str:
         return self.org.push(repository.recorded.split("/", 1)[1], branch, files)
 
@@ -194,10 +202,11 @@ class Recording:
             except Exception as e:  # noqa: BLE001 - every repository is tried; the janitor takes what is left
                 errors.append(f"{self.org.org}/{name}: {e}")
         self.made.clear()
-        if self._before is None:
-            os.environ.pop(NAMES, None)
-        else:
-            os.environ[NAMES] = self._before
+        for variable, was in self._before.items():
+            if was is None:
+                os.environ.pop(variable, None)
+            else:
+                os.environ[variable] = was
         if errors:
             raise RuntimeError("the test org's repositories were not all deleted (the janitor will): "
                                + "; ".join(errors))
@@ -324,6 +333,28 @@ def commit(ctx, name: str, wanted: str) -> str:
         known = ", ".join(sorted(repository.commits)) or "none"
         raise LookupError(f'{name} has no commit labelled "{wanted}": its labels are {known}')
     return repository.commits[wanted]
+
+
+def declare(ctx, name: str, world: Any, request: Any = None) -> Repository:
+    """The repository `name` as `world` declares it (clients.github_world): replaying,
+    registered under its own name, its files' commit labelled; recording, made in the test
+    org, converged, and read back, which fails the step on any difference."""
+    from ..clients.github_world import World, made_names, problems  # noqa: PLC0415
+    if bad := problems(world):
+        raise ValueError(f'the GitHub repository "{name}" is declared wrongly: ' + "; ".join(bad))
+    repository = hold(ctx, name, world.get("files", {}), request)
+    if recording_mode():
+        found = recording(ctx, request)
+        found.seeds(made_names(world))
+        made = World(found.org, repository.recorded.split("/", 1)[1], world)
+        made.converge()
+        made.verify()
+    return repository
+
+
+@given(parsers.parse('the GitHub repository "{name}" is:'))
+def repository_is(ctx, request, name, docstring):
+    declare(ctx, name, json.loads(docstring), request)
 
 
 @given(parsers.parse('the GitHub repository "{name}" holds:'))

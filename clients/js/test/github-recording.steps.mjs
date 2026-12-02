@@ -6,7 +6,7 @@ import { dig } from "@sustenaut/pubtest";
 import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Caller, MemorySink } from "../caller.js";
-import { commit, github, hold, push, repositories, token, useNetwork } from "../testing-github.js";
+import { commit, declare, github, hold, push, repositories, token, useNetwork } from "../testing-github.js";
 import { Cassette, NAMES, Recorder, namesFrom, use, useClock } from "../transports.js";
 import { StandInGitHub } from "./github-standin.mjs";
 
@@ -33,6 +33,46 @@ When("the code under test lists the test org's repositories", async function () 
     const listed = await caller.call("github.edit-pr", "read", { method: "GET", url: "https://api.github.com/orgs/SustenautTest/repos", headers });
     return shown(this, listed.json().map((r) => r.name));
   });
+});
+
+const [, , , declares] = github.steps;
+Given(declares[1], function (name, doc) {
+  return declares[2](this.pubtest, name, doc);
+});
+
+When("I read the stand-in's {string}", async function (name) {
+  await this.attempt(() => {
+    const found = this.standin;
+    const repo = found.repos[repositories(this.pubtest)[name].recorded.split("/")[1]];
+    return {
+      visibility: repo.visibility, archived: repo.archived, default_branch: repo.default_branch,
+      files: found.files(repo.name, repo.default_branch), variables: repo.variables, secrets: repo.secrets,
+      environments: repo.environments, rulesets: repo.rulesets.map((r) => r.name), tags: Object.keys(repo.tags).sort(),
+      pulls: repo.pulls.map((p) => [p.head.ref, p.state, p.merged_at !== null]),
+      checks: repo.checks.map((c) => [c.name, c.conclusion ?? null]), statuses: repo.statuses.map((s) => [s.context, s.state]),
+      releases: repo.releases.map((r) => [r.tag_name, r.prerelease, r.assets.map((a) => a.name)]),
+    };
+  });
+});
+
+When("I declare the GitHub repository {string} as {string}", async function (name, world) {
+  await this.attempt(() => declare(this.pubtest, name, JSON.parse(world)));
+});
+
+Given("the stand-in test org forgets the variables it is given", function () {
+  this.standin.forgets.add("variables");
+});
+
+Given("the stand-in test org shows what it made only after {int} reads", function (count) {
+  this.standin.lag = count;
+});
+
+When("I ask how many calls the stand-in test org was asked", async function () {
+  await this.attempt(() => this.standin.requests.length);
+});
+
+When("I read INTEGRATIONS_SEEDED", async function () {
+  await this.attempt(() => JSON.parse(process.env.INTEGRATIONS_SEEDED ?? "null"));
 });
 
 Given("a stand-in GitHub test org", function () {
