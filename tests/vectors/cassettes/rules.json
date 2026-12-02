@@ -68,6 +68,17 @@
             "body": "json",
             "graphql": "query-name+variables"
           },
+          "narrow": {
+            "repositories": [
+              "/orgs/{org}/repos",
+              "/installation/repositories"
+            ],
+            "names": [
+              "/orgs/{org}/actions/(variables|secrets)",
+              "/repos/{org}/*/actions/(variables|secrets|organization-variables|organization-secrets)",
+              "/repos/{org}/*/environments/*/(variables|secrets)"
+            ]
+          },
           "customers": "github.test",
           "env": []
         }
@@ -96,6 +107,7 @@
             "body": "json",
             "graphql": null
           },
+          "narrow": {},
           "customers": null,
           "env": []
         }

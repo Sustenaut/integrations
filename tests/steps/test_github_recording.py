@@ -140,6 +140,16 @@ def set_up(ctx, request, name, files):
     ctx.attempt(lambda: hold(ctx, name, json.loads(files), request))
 
 
+@when("the code under test lists the test org's repositories")
+def code_lists(ctx):
+    def listed():
+        caller = Caller("a-repo", "web", sink=records(ctx), sleep=lambda _: None)
+        answer = caller.call("github.edit-pr", "read", Request(
+            "GET", "https://api.github.com/orgs/SustenautTest/repos", {"Authorization": f"Bearer {token(ctx)}"}))
+        return shown(ctx, [r["name"] for r in answer.json()])
+    ctx.attempt(listed)
+
+
 @when("the scenario's recording ends")
 def recording_ends(ctx):
     def end():

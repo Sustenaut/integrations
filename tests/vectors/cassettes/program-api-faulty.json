@@ -1,0 +1,274 @@
+{
+  "description": "A status on an API call made through gh is what gh makes of it: an exit of 1, the answer on stdout, its message on stderr; a call whose output gh shapes, or an answer of success, is refused",
+  "cassette": {
+    "format": "integrations.cassette/1",
+    "scenario": "s",
+    "current": {
+      "recorded": {},
+      "volatile": {},
+      "calls": []
+    },
+    "baseline": null
+  },
+  "faults": [
+    {
+      "match": "github.repo-ops GET /repos/o/r/rulesets",
+      "effect": "status 404",
+      "body": {
+        "message": "Not Found",
+        "documentation_url": "u"
+      }
+    },
+    {
+      "match": "github PUT /repos/o/*",
+      "effect": "status 422",
+      "body": "{\"message\": \"Validation Failed\"}"
+    },
+    {
+      "match": "github GET /none",
+      "effect": "status 502"
+    },
+    {
+      "match": "github GET /text",
+      "effect": "status 500",
+      "body": "<html>"
+    },
+    {
+      "match": "github GET /fine",
+      "effect": "status 200",
+      "body": {
+        "a": 1
+      }
+    }
+  ],
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/o/r/rulesets?page=1"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "/repos/o/r/rulesets"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "PUT",
+          "repos/o/r/x",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "a": 1
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "none"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "text"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "fine"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/o/r/rulesets",
+          "--jq",
+          ".a"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/o/r/rulesets",
+          "--paginate"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/o/r/rulesets",
+          "--template",
+          "x"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "repos/o/r/rulesets",
+          "--include"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "GET",
+          "other"
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "results": [
+      {
+        "exit": 1,
+        "stdout": {
+          "json": {
+            "message": "Not Found",
+            "documentation_url": "u"
+          }
+        },
+        "stderr": {
+          "text": "gh: Not Found (HTTP 404)\n"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "json": {
+            "message": "Not Found",
+            "documentation_url": "u"
+          }
+        },
+        "stderr": {
+          "text": "gh: Not Found (HTTP 404)\n"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "json": {
+            "message": "Validation Failed"
+          }
+        },
+        "stderr": {
+          "text": "gh: Validation Failed (HTTP 422)\n"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "gh: HTTP 502\n"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": "<html>"
+        },
+        "stderr": {
+          "text": "gh: HTTP 500\n"
+        }
+      },
+      {
+        "raises": "FaultCannotApply",
+        "mentions": [
+          "an answer of 200 is GitHub's state"
+        ]
+      },
+      {
+        "raises": "FaultCannotApply",
+        "mentions": [
+          "--jq shapes what gh prints"
+        ]
+      },
+      {
+        "raises": "FaultCannotApply",
+        "mentions": [
+          "--paginate shapes"
+        ]
+      },
+      {
+        "raises": "FaultCannotApply",
+        "mentions": [
+          "--template shapes"
+        ]
+      },
+      {
+        "raises": "FaultCannotApply",
+        "mentions": [
+          "--include shapes"
+        ]
+      },
+      {
+        "raises": "NoSnapshot",
+        "mentions": [
+          "no recorded call"
+        ]
+      }
+    ],
+    "slept": 0.0
+  }
+}

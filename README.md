@@ -426,7 +426,10 @@ and never shares it between scenarios that run in parallel. pubtest does so from
   and whose `nth` it is decides. A rule's PLUGIN is also every plugin under it, before a
   dot: `github` is every `github.*` plugin.
   A program call meets the rules without METHOD PATH: `no-answer` is its program's
-  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output.
+  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output. A `gh api` run meets a
+  `status N` with a METHOD PATH too, and is what gh makes of it: an exit of 1, the body on stdout and
+  `gh: MESSAGE (HTTP N)` on stderr; N under 400, or an option that shapes what gh prints (`--jq`,
+  `--template`, `--paginate`), raises `FaultCannotApply`.
   A rule of one program says `"program": "gh"`, and maybe `"argv": "api -X PUT *"`, and may
   have the effects `not-installed`, `timeout` and `exit N` (with the rule's `stdout` and
   `stderr`).
@@ -617,6 +620,14 @@ What the steps call themselves (making, pushing to and deleting repositories, th
 token) goes through a `Caller` of their own, straight to GitHub, and is never recorded: a
 replay makes none of it. When the scenario ends, passed or failed, its repositories are
 deleted and `INTEGRATIONS_NAMES` is as it was.
+
+**Listings.** Recording, a listing of the test org is narrowed to the scenario's own, each
+page on its own, in the cassette (whose call says `narrowed`) and in what the code under
+test is given: its repositories in `/orgs/ORG/repos` and `/installation/repositories`; and,
+in a listing of variables or secrets (the org's, a repository's or an environment's), those
+`INTEGRATIONS_SEEDED` names (what the scenario's setup made) or the scenario's calls set. A
+plugin's `record.narrow` names the listings. One whose answer cannot be narrowed, as with
+gh's `--jq`, raises `CannotNarrow`, and is not recorded.
 
 **Commit labels.** The commit a repository's files are in is labelled `start` (a later
 repository's in the scenario, `start-<name>`); a push may name its own label. Recording,

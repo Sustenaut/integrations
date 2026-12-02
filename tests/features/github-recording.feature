@@ -536,3 +536,21 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask which name "o/r" was made under
     Then the result is "SustenautTest/rec-<consumer>-run1-<this process's part>-<n>"
 
+
+  Scenario: Recording, the test org's other repositories are in no listing
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the stand-in test org holds "rec-other-1", made 1 hours ago
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When the code under test lists the test org's repositories
+    Then the result is:
+      """
+      ["<r>"]
+      """

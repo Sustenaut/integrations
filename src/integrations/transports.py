@@ -105,6 +105,8 @@ CASSETTE = "INTEGRATIONS_CASSETTE"
 CASSETTES = "INTEGRATIONS_CASSETTES"
 MARKER = "PUBTEST_RUN"
 NAMES = "INTEGRATIONS_NAMES"
+SEEDED = "INTEGRATIONS_SEEDED"
+TEST_ORG, DEFAULT_TEST_ORG = "INTEGRATIONS_TEST_ORG", "SustenautTest"
 FAULTS = "INTEGRATIONS_FAULTS"
 REPORT = "INTEGRATIONS_CASSETTE_REPORT"
 SHARED = "INTEGRATIONS_SHARED"
@@ -1217,6 +1219,135 @@ def _differences(want: tuple, got: tuple) -> list[str]:
     return out
 
 
+# --- gh api, and the listings a recording narrows --------------------------------
+
+# gh api's options that take a value, and those that shape what it prints.
+_GH_VALUES = {"-X": "method", "--method": "method", "-H": "header", "--header": "header", "-f": "field",
+              "--raw-field": "field", "-F": "field", "--field": "field", "--input": "input", "-q": "jq", "--jq": "jq",
+              "-t": "template", "--template": "template", "--hostname": "hostname", "-p": "preview",
+              "--preview": "preview", "--cache": "cache"}
+_GH_FLAGS = {"-i": "include", "--include": "include", "--paginate": "paginate", "--slurp": "slurp",
+             "--silent": "silent", "--verbose": "verbose"}
+SHAPING = ("jq", "template", "paginate", "include", "slurp", "silent", "verbose")
+
+
+def gh_api_call(argv: Any) -> tuple[str, str, list[str]] | None:
+    """The method, the path (without its query) and the options that shape the output of
+    a `gh api` run; None for another."""
+    if len(argv) < 2 or registry.program_name(argv[0]) != "gh" or argv[1] != "api":
+        return None
+    method, path, body, shaped = None, None, False, []
+    words = iter(argv[2:])
+    for word in words:
+        option, equals, value = word.partition("=") if word.startswith("--") else (word, "", "")
+        if not word.startswith("--") and len(word) > 2 and word[:2] in _GH_VALUES:
+            option, equals, value = word[:2], "=", word[2:]
+        kind = _GH_VALUES.get(option) or _GH_FLAGS.get(option)
+        if option in _GH_VALUES and not equals:
+            value = next(words, "")
+        if kind == "method":
+            method = value
+        elif kind in ("field", "input"):
+            body = True
+        elif kind in SHAPING:
+            shaped.append(option)
+        elif kind is None and path is None and not word.startswith("-"):
+            path = word
+    path = re.sub(r"^https?://[^/]+", "", path or "")
+    return (method or ("POST" if body else "GET")).upper(), "/" + path.partition("?")[0].lstrip("/"), shaped
+
+
+class CannotNarrow(ValueError):
+    """A listing of the test org whose answer cannot be narrowed to the scenario's own,
+    so it is not recorded."""
+
+
+def _path_regex(pattern: str, org: str) -> re.Pattern:
+    out = ""
+    for part in re.findall(r"\{org\}|\*|[(|)]|[^{*(|)]+", pattern):
+        out += {"{org}": re.escape(org), "*": "[^/]+", "(": "(?:", "|": "|", ")": ")"}.get(part) or re.escape(part)
+    return re.compile(out, re.I)
+
+
+def _asked(request: Request | ProgramRequest) -> tuple[str, str, list[str]] | None:
+    """The method, the path and what shapes the answer of an API call, HTTP or gh's."""
+    if isinstance(request, ProgramRequest):
+        return gh_api_call(request.argv)
+    m = URL.match(request.url)
+    return request.method.upper(), (m.group(3) or "/") if m else "", []
+
+
+def narrowing(request: Request | ProgramRequest, rules: dict) -> str | None:
+    """Which of its plugin's narrowed listings a call is, "repositories" or "names"."""
+    asked = _asked(request) if rules.get("narrow") else None
+    if asked is None or asked[0] != "GET":
+        return None
+    org = os.environ.get(TEST_ORG) or DEFAULT_TEST_ORG
+    return next((kind for kind, patterns in rules["narrow"].items()
+                 if any(_path_regex(p, org).fullmatch(asked[1]) for p in patterns)), None)
+
+
+_SETTING = re.compile(r"/(?:variables|secrets)(?:/([^/]+))?")
+
+
+def _json_of(data: bytes | None) -> Any:
+    try:
+        return json.loads(data or b"null")
+    except ValueError:
+        return None
+
+
+def names_set(method: str | None, path: str, body: Any, argv: Any = ()) -> set[str]:
+    """The variable or secret a call sets, if any."""
+    if len(argv) > 3 and argv[1] in ("secret", "variable") and argv[2] == "set":
+        return {argv[3].upper()}
+    m = _SETTING.search(path)
+    if not m or method not in ("PUT", "POST", "PATCH"):
+        return set()
+    name = m.group(1) or (body.get("name") if isinstance(body, dict) else None)
+    return {name.upper()} if isinstance(name, str) else set()
+
+
+def _set_by_recorded(call: dict) -> set[str]:
+    """What a call a recording holds sets."""
+    request = call["request"]
+    if call.get("kind") == "program":
+        asked = gh_api_call(request["argv"]) or (None, "", [])
+        return names_set(asked[0], asked[1], (request.get("input") or {}).get("json"), request["argv"])
+    m = URL.match(request["url"])
+    return names_set(request["method"], (m.group(3) or "") if m else "", (request.get("body") or {}).get("json"))
+
+
+def _set_by(request: Request | ProgramRequest) -> set[str]:
+    asked = _asked(request) or (None, "", [])
+    if isinstance(request, ProgramRequest):
+        return names_set(asked[0], asked[1], _json_of(request.input), request.argv)
+    return names_set(asked[0], asked[1], _json_of(request.body))
+
+
+def narrowed(kind: str, data: Any, kept: set[str]) -> tuple[Any, int]:
+    """A listing with only the scenario's entries, and how many were left out; an entry
+    is told by its full name (repositories) or its name."""
+    if isinstance(data, list):
+        if any(isinstance(e, list) for e in data):  # gh's --slurp
+            pages = [narrowed(kind, e, kept) for e in data]
+            return [p for p, _ in pages], sum(n for _, n in pages)
+        key = "full_name" if kind == "repositories" else "name"
+        fold = str.lower if kind == "repositories" else str.upper
+        keep = {fold(k) for k in kept}
+        left = [e for e in data if isinstance(e, dict) and fold(str(e.get(key, ""))) in keep]
+        return left, len(data) - len(left)
+    if isinstance(data, dict):
+        for field in ("repositories", "variables", "secrets"):
+            if isinstance(data.get(field), list):
+                left, out = narrowed(kind, data[field], kept)
+                data = {**data, field: left}
+                if isinstance(data.get("total_count"), int):
+                    data["total_count"] = max(0, data["total_count"] - out)
+                return data, out
+    raise CannotNarrow("its answer is no listing")
+
+
 # --- the recorder ---------------------------------------------------------------
 
 class Recorder:
@@ -1233,6 +1364,12 @@ class Recorder:
     `names` (from each real name to the scenario's), over INTEGRATIONS_NAMES as it is
     when the recording is written, are written as the scenario's names.
 
+    A listing of the test org its plugin's `narrow` names is narrowed, each page on its
+    own, to what is the scenario's: the repositories in those names, or the variables and
+    secrets its steps seeded (INTEGRATIONS_SEEDED) and its calls set. The caller is given
+    the same narrowed answer the cassette holds, whose call says so (`narrowed`). One that
+    cannot be narrowed raises `CannotNarrow`.
+
     `save()` writes only inside the cassettes directory (`cassettes_dir()`), which
     is settled when the recorder is made: `INTEGRATIONS_CASSETTES`, else the
     directory of `INTEGRATIONS_CASSETTE`, else that of `path`. A path that resolves
@@ -1248,10 +1385,42 @@ class Recorder:
         self.scenario, self.consumer, self.clock = scenario, consumer, clock
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.calls: list[tuple[Any, Any, int]] = []  # request, answer, milliseconds
+        self.narrowed: dict[int, str] = {}  # a call's place in calls -> the listing it is
+
+    def _scenarios(self, kind: str) -> set[str]:
+        """What a listing of this kind may hold."""
+        if kind == "repositories":
+            return {name for name in {**names_from(), **self.names} if "/" in name}
+        found = {str(n).upper() for n in json.loads(os.environ.get(SEEDED) or "[]")}
+        for request, _, _ in self.calls:
+            found |= _set_by(request)
+        state = self.shared.recorded() if self.shared is not None else None
+        if state is not None:
+            for call in json.loads(Path(state["cassette"]).read_text(encoding="utf-8"))["current"]["calls"]:
+                found |= _set_by_recorded(call)
+        return found
+
+    def _narrow(self, request: Request | ProgramRequest, data: bytes) -> bytes:
+        """An answer's body, narrowed where the call is a listing that is."""
+        kind = narrowing(request, self.plugins.record(request.plugin or None))
+        if kind is None:
+            return data
+        asked = _asked(request)
+        try:
+            if any(o not in ("--paginate", "--slurp") for o in asked[2]):
+                raise CannotNarrow(f"{', '.join(asked[2])} shapes its answer")
+            left, out = narrowed(kind, json.loads(data), self._scenarios(kind))
+        except ValueError as e:
+            raise CannotNarrow(f"{asked[0]} {asked[1]} lists the test org's {kind}, and can't be narrowed to the "
+                               f"scenario's: {e}") from None
+        self.narrowed[len(self.calls)] = kind
+        return json.dumps(left, ensure_ascii=False).encode("utf-8") if out else data
 
     def send(self, request: Request, timeout: float) -> Response:
         started = self.clock()
         response = self.inner.send(request, timeout)
+        if response.ok:
+            response = replace(response, body=self._narrow(request, response.body))
         self.calls.append((request, response, int(round((self.clock() - started) * 1000))))
         return response
 
@@ -1262,6 +1431,8 @@ class Recorder:
         started = self.clock()
         result = self.inner.run(request, timeout)
         seen = _seen_by(request, self.plugins.record(request.plugin or None))
+        if result.ok:
+            result = replace(result, stdout=self._narrow(seen, result.stdout))
         self.calls.append((seen, result, int(round((self.clock() - started) * 1000))))
         return result
 
@@ -1299,6 +1470,9 @@ class Recorder:
         for i, (request, response, elapsed) in enumerate(self.calls, len(before)):
             normaliser = _Normaliser(self.plugins.record(request.plugin or None), values)
             who = {"plugin": request.plugin or None, "operation": request.operation or None}
+            listing = self.narrowed.get(i - len(before))
+            if listing is not None:
+                who["narrowed"] = listing
             if isinstance(request, ProgramRequest):
                 calls.append({"kind": "program", **who,
                               "request": normaliser.program_request(request, f"calls.{i}.request"),
@@ -1471,7 +1645,11 @@ class Fault:
         if self.operation and self.operation != request.operation:
             return False
         if isinstance(request, ProgramRequest):
-            return (not self.method and self.program in (None, request.name)
+            if self.method:  # an answer's status, of a call of the API through gh
+                asked = None if self.program or self.effect != "status" else gh_api_call(request.argv)
+                return (asked is not None and self.method == asked[0]
+                        and (not self.path or bool(self.path.match(asked[1]))))
+            return (self.program in (None, request.name)
                     and (not self.argv or registry.argv_matches(self.argv, request.argv[1:])))
         if self.program or (self.method and self.method != request.method.upper()):
             return False
@@ -1486,6 +1664,28 @@ class Fault:
         if self.nth.startswith("after "):
             return self.seen > int(self.nth[6:])
         return self.seen == int(self.nth)
+
+
+class FaultCannotApply(LookupError):
+    """A fault that has no way to answer the call it matched."""
+
+
+def _refusing(request: ProgramRequest, status: int, data: bytes) -> ProgramResult:
+    """A program whose provider answers `status`: of `gh api`, what gh itself makes of it,
+    the answer on stdout and its message on stderr."""
+    asked = gh_api_call(request.argv)
+    if asked is None:
+        return ProgramResult(1, data, f"{request.name}: HTTP {status}".encode("utf-8"))
+    if asked[2]:
+        raise FaultCannotApply(f"the fault cannot apply to gh api {asked[0]} {asked[1]}: {', '.join(asked[2])} "
+                               "shapes what gh prints, which a fault does not")
+    if status < 400:
+        raise FaultCannotApply(f"the fault cannot apply to gh api {asked[0]} {asked[1]}: an answer of {status} is "
+                               "GitHub's state, which a scenario seeds and a cassette holds")
+    body = _json_of(data)
+    said = body.get("message") if isinstance(body, dict) else None
+    text = f"{said} (HTTP {status})" if said else f"HTTP {status}"
+    return ProgramResult(1, data, f"{request.name}: {text}\n".encode("utf-8"))
 
 
 class Faulty:
@@ -1506,7 +1706,10 @@ class Faulty:
 
     A program call meets the rules with no METHOD PATH too: no-answer is its program's
     `unreachable` answer, status N an exit of 1 saying "HTTP N", malformed half its
-    output. A rule of a program alone says `program` ("gh"), and maybe `argv`, a pattern
+    output. A `gh api` run meets a status N with one as well, by the method and path it asks
+    for; that is what gh makes of it, an exit of 1 with the body on stdout and
+    "gh: MESSAGE (HTTP N)" on stderr, and raises `FaultCannotApply` for N under 400 or
+    with an option that shapes gh's output (--jq, --template, --paginate). A rule of a program alone says `program` ("gh"), and maybe `argv`, a pattern
     of its arguments ("api -X PUT *"), in place of METHOD PATH; its effects are those,
     and "not-installed", "timeout" (it does not finish in time) and "exit N", with the
     rule's `stdout` and `stderr`.
@@ -1563,7 +1766,7 @@ class Faulty:
         if chosen.effect == "status":
             body = chosen.rule.get("body")
             data = b"" if body is None else (body if isinstance(body, str) else json.dumps(body)).encode("utf-8")
-            return ProgramResult(1, data, f"{request.name}: HTTP {chosen.argument}".encode("utf-8"))
+            return _refusing(request, int(chosen.argument), data)
         if chosen.effect == "slow":
             left = self._slow(float(chosen.argument), timeout)
             return ProgramResult(None, error="timeout") if left is None else self.inner.run(request, left)

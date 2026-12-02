@@ -120,6 +120,15 @@
             "env": {"type": "array", "items": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$"}, "description": "Variables written as present or absent, never their values"}
           }
         },
+        "narrow": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The listings of the test org a recording narrows to the scenario's own, each a path's pattern: * is one segment, (a|b) either, {org} the test org",
+          "properties": {
+            "repositories": {"$ref": "#/$defs/strings", "description": "Kept: the repositories the scenario made"},
+            "names": {"$ref": "#/$defs/strings", "description": "Kept: the variables and secrets the scenario seeded or set"}
+          }
+        },
         "match": {
           "type": "object",
           "additionalProperties": false,

@@ -22,6 +22,19 @@ Given(pushesLabelled[1], function (branch, name, asCommit, doc) {
   return pushesLabelled[2](this.pubtest, branch, name, asCommit, doc);
 });
 
+Given("the stand-in test org holds {string}, made {int} hour(s) ago", function (name, hours) {
+  this.standin.addRepo(name, new Date(Date.now() - hours * 3600_000).toISOString().slice(0, 19) + "Z");
+});
+
+When("the code under test lists the test org's repositories", async function () {
+  await this.attempt(async () => {
+    const caller = new Caller("a-repo", "web", { sink: (this.sink ??= new MemorySink()), sleep: async () => {} });
+    const headers = { Authorization: `Bearer ${await token(this.pubtest)}` };
+    const listed = await caller.call("github.edit-pr", "read", { method: "GET", url: "https://api.github.com/orgs/SustenautTest/repos", headers });
+    return shown(this, listed.json().map((r) => r.name));
+  });
+});
+
 Given("a stand-in GitHub test org", function () {
   this.standin = new StandInGitHub("SustenautTest", ["ghs_recorder"]);
   this.pubtest.cleanup(useNetwork(this.standin.fetch));
