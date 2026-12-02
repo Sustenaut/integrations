@@ -426,7 +426,10 @@ and never shares it between scenarios that run in parallel. pubtest does so from
   and whose `nth` it is decides. A rule's PLUGIN is also every plugin under it, before a
   dot: `github` is every `github.*` plugin.
   A program call meets the rules without METHOD PATH: `no-answer` is its program's
-  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output.
+  `unreachable` answer, `status N` an exit of 1 saying `HTTP N`, `malformed` half its output. A `gh api` run meets a
+  `status N` with a METHOD PATH too, and is what gh makes of it: an exit of 1, the body on stdout and
+  `gh: MESSAGE (HTTP N)` on stderr; N under 400, or an option that shapes what gh prints (`--jq`,
+  `--template`, `--paginate`), raises `FaultCannotApply`.
   A rule of one program says `"program": "gh"`, and maybe `"argv": "api -X PUT *"`, and may
   have the effects `not-installed`, `timeout` and `exit N` (with the rule's `stdout` and
   `stderr`).
@@ -618,6 +621,14 @@ token) goes through a `Caller` of their own, straight to GitHub, and is never re
 replay makes none of it. When the scenario ends, passed or failed, its repositories are
 deleted and `INTEGRATIONS_NAMES` is as it was.
 
+**Listings.** Recording, a listing of the test org is narrowed to the scenario's own, each
+page on its own, in the cassette (whose call says `narrowed`) and in what the code under
+test is given: its repositories in `/orgs/ORG/repos` and `/installation/repositories`; and,
+in a listing of variables or secrets (the org's, a repository's or an environment's), those
+`INTEGRATIONS_SEEDED` names (what the scenario's setup made) or the scenario's calls set. A
+plugin's `record.narrow` names the listings. One whose answer cannot be narrowed, as with
+gh's `--jq`, raises `CannotNarrow`, and is not recorded.
+
 **Commit labels.** The commit a repository's files are in is labelled `start` (a later
 repository's in the scenario, `start-<name>`); a push may name its own label. Recording,
 each labelled commit's real sha goes in `INTEGRATIONS_NAMES` as `⟦integrations:commit:L⟧`,
@@ -643,6 +654,15 @@ the janitor deletes every such repository older than a day. The org is
 them. The client id (`Iv`, then letters, digits and `.`) is the JWT's issuer, which
 GitHub takes in place of the app's id; one of another shape stops it too, without
 showing the value. The calls are `github.repo-ops`' `test-org`, the token `github.app-token`'s.
+
+The recorder app (`sustenaut-test-recorder`), installed on the test org's every
+repository, may write contents, administration, workflows, actions, checks, pull requests,
+issues, secrets, variables, environments and statuses, and read metadata and members: what
+making, filling and deleting a scenario's repository takes, and what the code under test
+does there. Its installation also holds organization administration, organization secrets
+and organization custom properties, which no recording needs. Every program a recording
+runs is given its token (gh's `GH_TOKEN`, and git's password for github.com), so they may
+do all of that too, in the test org alone.
 
 **The janitor.** `integrations test-org sweep [--org ORG] [--older-than-hours 24]` deletes
 the test org's `rec-*` repositories made more than that long ago (`github.repo-ops`'

@@ -165,6 +165,39 @@ Feature: Recording and replaying the programs a suite runs
     And the inner run says "no integration plugin declares a program"
     And in the inner run 7 scenarios passed and 1 failed
 
+  Scenario: An answer's status on an API call made through gh is what gh makes of it
+    Given an inner suite with the feature "demo.feature":
+      """
+      Feature: Demo
+        Scenario: Reads
+          When I run "gh api -X GET repos/o/r/rulesets"
+          Then it succeeds
+
+        @cassette:demo/reads
+        Scenario: Refused
+          Given the "github.repo-ops" integration answers "GET /repos/o/r/rulesets" with 403 and:
+            ```
+            {"message": "Upgrade to GitHub Pro"}
+            ```
+          When I run "gh api -X GET repos/o/r/rulesets?page=1"
+          Then the exit code is 1
+          And stderr mentions "gh: Upgrade to GitHub Pro (HTTP 403)"
+          And it prints "Upgrade to GitHub Pro"
+
+        @cassette:demo/reads
+        Scenario: Shaped
+          Given the "github.repo-ops" integration answers "GET /repos/o/r/rulesets" with 404 and:
+            ```
+            {"message": "Not Found"}
+            ```
+          When I run "gh api -X GET repos/o/r/rulesets --jq .[0]"
+          Then the exit code is 70
+          And stderr mentions "the fault cannot apply to gh api GET /repos/o/r/rulesets: --jq"
+      """
+    When I run "pubtest record 'demo.feature: Reads'"
+    And the inner suite runs
+    Then it succeeds
+
   Scenario: An organisation reads as the scenario names it
     Given an inner suite with the feature "demo.feature":
       """

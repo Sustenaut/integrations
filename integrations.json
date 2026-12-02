@@ -105,6 +105,8 @@
         "clients/js/test/harness.steps.mjs",
         "clients/js/transports.js",
         "src/integrations/clients/gh.py",
+        "src/integrations/transports.py",
+        "clients/js/src/transports.js",
         "clients/js/test/programs.steps.mjs",
         "clients/js/test/transports.steps.mjs"
       ],
