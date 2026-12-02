@@ -17,6 +17,9 @@ export class StandInGitHub {
   taken = 0;
   refuse = {}; // "METHOD /path-pattern" -> status
   unsettled = 0; // a new repository's first branch is not there for this many asks
+  forgets = new Set(); // what it answers it made, and then has not
+  lag = 0; // a variable it made shows only after this many reads back
+  keys = null;
   publicKey = null;
   clientId = null;
 
@@ -40,7 +43,7 @@ export class StandInGitHub {
   addRepo(name, createdAt, files = null) {
     const refs = {};
     if (files !== null) refs.main = this.commit(this.tree(files), [], "first");
-    this.repos[name] = { name, created_at: createdAt, private: true, description: "", default_branch: "main", refs };
+    this.repos[name] = { name, created_at: createdAt, private: true, description: "", default_branch: "main", refs, visibility: "private", archived: false, variables: {}, secrets: {}, environments: {}, rulesets: [], tags: {}, checks: [], statuses: [], pulls: [], releases: [] };
   }
 
   files(name, branch) {
@@ -60,7 +63,7 @@ export class StandInGitHub {
   }
 
   shown(repo) {
-    return { name: repo.name, full_name: `${this.org}/${repo.name}`, private: repo.private, default_branch: repo.default_branch, created_at: repo.created_at, owner: { login: this.org }, html_url: `https://github.com/${this.org}/${repo.name}` };
+    return { name: repo.name, full_name: `${this.org}/${repo.name}`, private: repo.private, visibility: repo.visibility ?? "private", archived: repo.archived ?? false, default_branch: repo.default_branch, created_at: repo.created_at, owner: { login: this.org }, html_url: `https://github.com/${this.org}/${repo.name}` };
   }
 
   fetch = async (url, init = {}) => {
@@ -68,14 +71,19 @@ export class StandInGitHub {
     const path = target.pathname;
     const method = init.method ?? "GET";
     const text = init.body === undefined || init.body === null ? "" : typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body);
-    const body = text ? JSON.parse(text) : null;
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = { bytes: text };
+    }
     const auth = new Headers(init.headers ?? {}).get("authorization") ?? "";
     this.requests.push({ method, path, auth, body, plugin: init.integrations?.plugin, operation: init.integrations?.operation });
     for (const [rule, status] of Object.entries(this.refuse)) {
       const [m, pattern] = rule.split(" ");
       if (m === method && new RegExp(`^${pattern.replaceAll("*", "[^/]+")}$`).test(path)) return json(status, { message: "refused by the stand-in" });
     }
-    if (target.host !== "api.github.com") return json(404, { message: "Not Found" });
+    if (!["api.github.com", "uploads.github.com"].includes(target.host)) return json(404, { message: "Not Found" });
     if (/^\/app\/installations\/\d+\/access_tokens$/.test(path) && method === "POST") return this.#mint(auth);
     if (!this.tokens.has(auth.replace(/^Bearer /, ""))) return json(401, { message: "Bad credentials" });
     let m = /^\/orgs\/([^/]+)\/repos$/.exec(path);
@@ -109,6 +117,8 @@ export class StandInGitHub {
       repo.refs[branch] = body.sha;
       return json(200, { object: { sha: body.sha } });
     }
+    const world = await this.#world(repo, method, rest, target.searchParams, body);
+    if (world) return world;
     if (rest === "/git/refs" && method === "POST") {
       const branch = body.ref.replace(/^refs\/heads\//, "");
       if (branch in repo.refs) return json(422, { message: "Reference already exists" });
@@ -131,13 +141,167 @@ export class StandInGitHub {
     return json(404, { message: "Not Found" });
   };
 
+  shaOf(repo, ref) {
+    return repo.refs[ref] ?? repo.tags[ref] ?? (ref in this.commits ? ref : null);
+  }
+
+  // The calls a declared repository's making and reading back make; null for another.
+  async #world(repo, method, rest, query, body) {
+    const ok = (data, status = 200) => json(status, data);
+    const none = () => json(404, { message: "Not Found" });
+    let m;
+    if (rest === "" && method === "PATCH") {
+      if (repo.archived) return json(403, { message: "Repository was archived so is read-only." });
+      if ("default_branch" in body && !(body.default_branch in repo.refs)) return json(422, { message: "Validation Failed" });
+      for (const k of ["visibility", "archived", "default_branch"]) if (k in body) repo[k] = body[k];
+      repo.private = repo.visibility === "private";
+      return ok(this.shown(repo));
+    }
+    if ((m = /^\/commits\/([^/]+)$/.exec(rest)) && method === "GET") {
+      const at = this.shaOf(repo, decodeURIComponent(m[1]));
+      return at ? ok({ sha: at }) : none();
+    }
+    if ((m = /^\/contents\/(.+)$/.exec(rest)) && method === "GET") {
+      const at = this.shaOf(repo, query.get("ref") ?? repo.default_branch);
+      const files = at ? this.trees[this.commits[at].tree] : {};
+      const path = decodeURIComponent(m[1]);
+      return path in files ? ok({ path, content: `${Buffer.from(files[path]).toString("base64")}\n` }) : none();
+    }
+    if ((m = /^\/environments\/([^/]+)$/.exec(rest))) {
+      const env = decodeURIComponent(m[1]);
+      if (method === "PUT") {
+        if (repo.visibility === "private") return json(422, { message: "Environments are not available on private repositories" });
+        repo.environments[env] ??= { variables: {}, secrets: {} };
+        return ok({ name: env });
+      }
+      return env in repo.environments ? ok({ name: env }) : none();
+    }
+    if ((m = /^(\/environments\/[^/]+)?(?:\/actions)?\/(variables|secrets)(?:\/([^/]+))?$/.exec(rest))) {
+      const holds = m[1] ? repo.environments[decodeURIComponent(m[1].split("/")[2])] : repo;
+      if (!holds) return none();
+      const kind = m[2];
+      const name = m[3] ? decodeURIComponent(m[3]) : null;
+      if (kind === "secrets" && name === "public-key" && method === "GET") return ok({ key_id: "k1", key: await this.publicKey64() });
+      if (kind === "variables" && method === "POST" && name === null) {
+        if (!this.forgets.has("variables")) holds.variables[body.name.toUpperCase()] = body.value;
+        return ok({}, 201);
+      }
+      if (kind === "secrets" && method === "PUT" && name) {
+        holds.secrets[name.toUpperCase()] = await this.open(body.encrypted_value);
+        return ok({}, 201);
+      }
+      if (method === "GET" && name) {
+        if (kind === "variables" && this.lag > 0) {
+          this.lag -= 1;
+          return none();
+        }
+        const found = holds[kind][name.toUpperCase()];
+        return found === undefined ? none() : ok({ name: name.toUpperCase(), ...(kind === "variables" ? { value: found } : {}) });
+      }
+      if (method === "GET") {
+        const listed = Object.entries(holds[kind]).map(([n, v]) => ({ name: n, ...(kind === "variables" ? { value: v } : {}) }));
+        return ok({ total_count: listed.length, [kind]: listed });
+      }
+      return null;
+    }
+    if (rest === "/rulesets") {
+      if (method === "POST") {
+        if (repo.visibility === "private") return json(403, { message: "Upgrade to GitHub Pro or make this repository public" });
+        repo.rulesets.push({ id: repo.rulesets.length + 1, ...body });
+        return ok(repo.rulesets.at(-1), 201);
+      }
+      return ok(repo.rulesets.map((r) => ({ id: r.id, name: r.name })));
+    }
+    if ((m = /^\/rulesets\/(\d+)$/.exec(rest)) && method === "GET") {
+      const found = repo.rulesets.find((r) => r.id === Number(m[1]));
+      return found ? ok({ ...found, source: `${this.org}/${repo.name}` }) : none();
+    }
+    if (rest === "/git/refs" && method === "POST" && body.ref.startsWith("refs/tags/")) {
+      repo.tags[body.ref.slice("refs/tags/".length)] = body.sha;
+      return ok({ ref: body.ref, object: { sha: body.sha } }, 201);
+    }
+    if ((m = /^\/git\/ref\/tags\/(.+)$/.exec(rest)) && method === "GET") {
+      const at = repo.tags[decodeURIComponent(m[1])];
+      return at ? ok({ object: { sha: at, type: "commit" } }) : none();
+    }
+    if (rest === "/check-runs" && method === "POST") {
+      repo.checks.push({ ...body });
+      return ok({ id: repo.checks.length }, 201);
+    }
+    if ((m = /^\/commits\/([0-9a-f]{40})\/(check-runs|status)$/.exec(rest)) && method === "GET") {
+      if (m[2] === "check-runs") {
+        const name = query.get("check_name");
+        const runs = repo.checks.filter((c) => c.head_sha === m[1] && (name === null || c.name === name)).map((c) => ({ name: c.name, status: c.status, conclusion: c.conclusion ?? null }));
+        return ok({ total_count: runs.length, check_runs: runs });
+      }
+      return ok({ statuses: repo.statuses.filter((s) => s.sha === m[1]) });
+    }
+    if ((m = /^\/statuses\/([0-9a-f]{40})$/.exec(rest)) && method === "POST") {
+      repo.statuses.unshift({ sha: m[1], ...body });
+      return ok({}, 201);
+    }
+    if (rest === "/pulls") {
+      if (method === "POST") {
+        repo.pulls.push({ number: repo.pulls.length + 1, state: "open", merged_at: null, title: body.title, head: { ref: body.head }, base: { ref: body.base } });
+        return ok({ number: repo.pulls.length }, 201);
+      }
+      return ok(repo.pulls);
+    }
+    if ((m = /^\/pulls\/(\d+)(\/merge)?$/.exec(rest))) {
+      const pull = repo.pulls[Number(m[1]) - 1];
+      if (m[2] && method === "PUT") {
+        const head = repo.refs[pull.head.ref];
+        const base = pull.base.ref;
+        repo.refs[base] = this.commit(this.commits[head].tree, [repo.refs[base], head], "merge");
+        Object.assign(pull, { state: "closed", merged_at: "2026-12-02T00:00:00Z" });
+        return ok({ merged: true });
+      }
+      if (method === "PATCH") {
+        pull.state = body.state;
+        return ok(pull);
+      }
+    }
+    if (rest === "/releases" && method === "POST") {
+      repo.tags[body.tag_name] ??= this.shaOf(repo, body.target_commitish);
+      repo.releases.push({ id: 70 + repo.releases.length, tag_name: body.tag_name, prerelease: body.prerelease ?? false, assets: [] });
+      return ok(repo.releases.at(-1), 201);
+    }
+    if ((m = /^\/releases\/(\d+)\/assets$/.exec(rest)) && method === "POST") {
+      repo.releases.find((r) => r.id === Number(m[1])).assets.push({ name: query.get("name"), text: body.bytes });
+      return ok({ name: query.get("name") }, 201);
+    }
+    if ((m = /^\/releases\/tags\/(.+)$/.exec(rest)) && method === "GET") {
+      const found = repo.releases.find((r) => r.tag_name === decodeURIComponent(m[1]));
+      return found ? ok(found) : none();
+    }
+    return null;
+  }
+
+  // Each repository's and environment's secrets are sealed to this key pair, as GitHub's.
+  async #sodium() {
+    const sodium = (await import("libsodium-wrappers")).default;
+    await sodium.ready;
+    this.keys ??= sodium.crypto_box_keypair();
+    return sodium;
+  }
+
+  async publicKey64() {
+    const sodium = await this.#sodium();
+    return sodium.to_base64(this.keys.publicKey, sodium.base64_variants.ORIGINAL);
+  }
+
+  async open(sealed) {
+    const sodium = await this.#sodium();
+    return sodium.to_string(sodium.crypto_box_seal_open(sodium.from_base64(sealed, sodium.base64_variants.ORIGINAL), this.keys.publicKey, this.keys.privateKey));
+  }
+
   #create(body) {
     if (this.taken > 0 || body.name in this.repos) {
       this.taken = Math.max(0, this.taken - 1);
       return json(422, { message: "Repository creation failed.", errors: [{ message: "name already exists on this account" }] });
     }
     this.addRepo(body.name, new Date().toISOString().slice(0, 19) + "Z", body.auto_init ? { "README.md": `# ${body.name}\n` } : null);
-    Object.assign(this.repos[body.name], { private: body.private ?? false, description: body.description ?? "" });
+    Object.assign(this.repos[body.name], { private: body.private ?? false, description: body.description ?? "", visibility: body.private ? "private" : "public" });
     return json(201, this.shown(this.repos[body.name]));
   }
 

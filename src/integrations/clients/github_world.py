@@ -1,0 +1,345 @@
+"""A GitHub repository as a scenario declares it: one JSON document, made true of the
+scenario's repository in the test org while recording, then read back.
+
+`Given the GitHub repository "o/r" is:` (integrations.testing.github) takes it. Every key
+is optional:
+
+    {"files": {"PATH": "text"},
+     "settings": {"visibility": "public|private", "archived": false, "default_branch": "main"},
+     "variables": {"NAME": "value"},
+     "secrets": ["NAME"],
+     "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"]}},
+     "rulesets": [the body POST /repos/{o}/{r}/rulesets takes],
+     "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}],
+     "statuses": [{"ref": "main", "context": "X", "state": "success"}],
+     "pulls": [{"head": "BRANCH", "base": "main", "title": "T", "files": {"PATH": "text"},
+                "state": "open|closed|merged"}],
+     "releases": [{"tag": "v1.2.3", "prerelease": false, "assets": {"NAME": "text"}}],
+     "tags": [{"name": "v0.1.0", "ref": "main"}]}
+
+A commit is named by a ref (a branch or a tag), never a sha. A secret's value is a dummy,
+sealed to the repository's (or environment's) public key. A pull's files are committed on
+its head branch, made from its base.
+
+`converge` makes it so, in this order: settings but archived; variables, environments and
+secrets; rulesets; then activity (pulls, tags, checks, statuses, releases); archived last.
+A repository that declares rulesets or environments is made public, as GitHub's free plan
+has neither on a private one. `verify` then reads it all back with plain GETs of its own,
+field by field, trying again briefly for what GitHub has not settled yet, and raises
+`NotAsDeclared` naming each difference.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from typing import Any
+from urllib.parse import quote
+
+KEYS = ("files", "settings", "variables", "secrets", "environments", "rulesets", "checks", "statuses", "pulls",
+        "releases", "tags")
+SETTINGS = ("visibility", "archived", "default_branch")
+# What a seeded secret holds: no scenario reads it back, as GitHub shows none.
+DUMMY = "a seeded secret's value"
+# Tries of the read-back, a second apart, for what GitHub has not settled yet.
+TRIES = 5
+
+
+class NotAsDeclared(AssertionError):
+    """The repository, read back, is not what the scenario declared."""
+
+
+def problems(world: Any) -> list[str]:
+    """What is wrong with a declared repository's shape."""
+    if not isinstance(world, dict):
+        return ["a repository is declared as a JSON object"]
+    out = [f"no key {k!r}: a repository has {', '.join(KEYS)}" for k in world if k not in KEYS]
+
+    def texts(key: str, value: Any) -> None:
+        if not isinstance(value, dict) or not all(isinstance(v, str) for v in value.values()):
+            out.append(f"{key} is an object from each name to its text")
+
+    def names(key: str, value: Any) -> None:
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            out.append(f"{key} is a list of names")
+
+    def items(key: str, needs: tuple[str, ...]) -> list[dict]:
+        found = world.get(key, [])
+        if not isinstance(found, list) or not all(isinstance(e, dict) for e in found):
+            out.append(f"{key} is a list of objects")
+            return []
+        for e in found:
+            missing = [n for n in needs if not isinstance(e.get(n), str)]
+            if missing:
+                out.append(f"each of {key} names its {', '.join(missing)}")
+        return found
+
+    if "files" in world:
+        texts("files", world["files"])
+    settings = world.get("settings", {})
+    if not isinstance(settings, dict) or set(settings) - set(SETTINGS):
+        out.append(f"settings has {', '.join(SETTINGS)}")
+    elif settings.get("visibility") not in (None, "public", "private"):
+        out.append("settings' visibility is public or private")
+    elif settings.get("visibility") == "private" and (world.get("rulesets") or world.get("environments")):
+        out.append("a private repository has no rulesets or environments on GitHub's free plan: make it public")
+    if "variables" in world:
+        texts("variables", world["variables"])
+    if "secrets" in world:
+        names("secrets", world["secrets"])
+    environments = world.get("environments", {})
+    if not isinstance(environments, dict):
+        out.append("environments is an object from each environment to its variables and secrets")
+    else:
+        for env, holds in environments.items():
+            if not isinstance(holds, dict) or set(holds) - {"variables", "secrets"}:
+                out.append(f"environment {env} has variables and secrets")
+                continue
+            texts(f"environment {env}'s variables", holds.get("variables", {}))
+            names(f"environment {env}'s secrets", holds.get("secrets", []))
+    rulesets = world.get("rulesets", [])
+    if not isinstance(rulesets, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str)
+                                                 for r in rulesets):
+        out.append("rulesets is a list of the bodies the API takes, each with its name")
+    items("checks", ("ref", "name"))
+    items("statuses", ("ref", "context", "state"))
+    for pull in items("pulls", ("head", "base")):
+        if pull.get("state", "open") not in ("open", "closed", "merged"):
+            out.append("a pull's state is open, closed or merged")
+        if "files" in pull:
+            texts("a pull's files", pull["files"])
+    for release in items("releases", ("tag",)):
+        if "assets" in release:
+            texts("a release's assets", release["assets"])
+    items("tags", ("name", "ref"))
+    return out
+
+
+def made_names(world: dict) -> list[str]:
+    """The variables and secrets it makes: the Recorder keeps them in their listings."""
+    found = [*world.get("variables", {}), *world.get("secrets", [])]
+    for holds in world.get("environments", {}).values():
+        found += [*holds.get("variables", {}), *holds.get("secrets", [])]
+    return list(dict.fromkeys(found))
+
+
+def needs_public(world: dict) -> bool:
+    return bool(world.get("rulesets") or world.get("environments")) and \
+        world.get("settings", {}).get("visibility") is None
+
+
+def seal(public_key: str, value: str) -> str:
+    """`value` sealed to a base64 public key, as GitHub takes a secret (PyNaCl's SealedBox:
+    integrations' testing extra)."""
+    try:
+        from nacl import encoding, public  # noqa: PLC0415
+    except ImportError as e:
+        raise RuntimeError("a declared secret is sealed with PyNaCl: install integrations[testing]") from e
+    box = public.SealedBox(public.PublicKey(public_key.encode("utf-8"), encoding.Base64Encoder()))
+    return base64.b64encode(box.encrypt(value.encode("utf-8"))).decode("ascii")
+
+
+class World:
+    """Converges and reads back one repository of the test org, through `org`
+    (`GitHubTestOrg`), whose calls are never recorded."""
+
+    def __init__(self, org: Any, name: str, world: dict):
+        self.org, self.name, self.world = org, name, world
+        self.repo = f"/repos/{quote(org.org)}/{quote(name)}"
+
+    # --- calls ----------------------------------------------------------------------------
+
+    def call(self, method: str, path: str, body: Any = None, doing: str = "") -> Any:
+        return self.org.api(method, f"{self.repo}{path}", body, f"{doing or method + ' ' + path} of {self.name}")
+
+    def answer(self, path: str) -> Any:
+        """A GET's JSON, or None when GitHub has none (404)."""
+        response = self.org.get(f"{self.repo}{path}")
+        return response.json() if response.ok and response.body else None
+
+    def sha(self, ref: str) -> str:
+        return self.call("GET", f"/commits/{quote(ref, safe='')}", doing=f"reading {ref}")["sha"]
+
+    def default_branch(self) -> str:
+        return self.call("GET", "", doing="reading")["default_branch"]
+
+    def _secret(self, at: str, secret: str) -> None:
+        key = self.call("GET", f"{at}/secrets/public-key", doing="reading the public key")
+        self.call("PUT", f"{at}/secrets/{quote(secret, safe='')}",
+                  {"encrypted_value": seal(key["key"], DUMMY), "key_id": key["key_id"]}, f"setting the secret {secret}")
+
+    # --- making it so ----------------------------------------------------------------------
+
+    def converge(self) -> None:
+        world, settings = self.world, self.world.get("settings", {})
+        visibility = settings.get("visibility") or ("public" if needs_public(world) else None)
+        if visibility:
+            self.call("PATCH", "", {"visibility": visibility}, "setting the visibility")
+        if settings.get("default_branch"):
+            branch = settings["default_branch"]
+            if self.org.ref(self.name, branch) is None:
+                self.call("POST", "/git/refs", {"ref": f"refs/heads/{branch}", "sha": self.sha(self.default_branch())},
+                          f"making the branch {branch}")
+            self.call("PATCH", "", {"default_branch": branch}, "setting the default branch")
+        for variable, value in world.get("variables", {}).items():
+            self.call("POST", "/actions/variables", {"name": variable, "value": value}, f"setting the variable {variable}")
+        for env, holds in world.get("environments", {}).items():
+            at = f"/environments/{quote(env, safe='')}"
+            self.call("PUT", at, {}, f"making the environment {env}")
+            for variable, value in holds.get("variables", {}).items():
+                self.call("POST", f"{at}/variables", {"name": variable, "value": value}, f"setting the variable {variable}")
+            for secret in holds.get("secrets", []):
+                self._secret(at, secret)
+        for secret in world.get("secrets", []):
+            self._secret("/actions", secret)
+        for ruleset in world.get("rulesets", []):
+            self.call("POST", "/rulesets", ruleset, f"making the ruleset {ruleset['name']}")
+        self._activity()
+        if settings.get("archived"):
+            self.call("PATCH", "", {"archived": True}, "archiving")
+
+    def _activity(self) -> None:
+        world = self.world
+        for pull in world.get("pulls", []):
+            head, base = pull["head"], pull["base"]
+            if self.org.ref(self.name, head) is None:
+                self.call("POST", "/git/refs", {"ref": f"refs/heads/{head}", "sha": self.sha(base)},
+                          f"making the branch {head}")
+            if pull.get("files"):
+                self.org.push(self.name, head, pull["files"])
+            number = self.call("POST", "/pulls", {"title": pull.get("title") or head, "head": head, "base": base},
+                               f"opening a pull request from {head}")["number"]
+            if pull.get("state") == "closed":
+                self.call("PATCH", f"/pulls/{number}", {"state": "closed"}, f"closing pull request {number}")
+            elif pull.get("state") == "merged":
+                self.call("PUT", f"/pulls/{number}/merge", {}, f"merging pull request {number}")
+        for tag in world.get("tags", []):
+            self.call("POST", "/git/refs", {"ref": f"refs/tags/{tag['name']}", "sha": self.sha(tag["ref"])},
+                      f"tagging {tag['name']}")
+        for check in world.get("checks", []):
+            body = {"name": check["name"], "head_sha": self.sha(check["ref"]), "status": check.get("status", "completed")}
+            if body["status"] == "completed":
+                body["conclusion"] = check.get("conclusion", "success")
+            self.call("POST", "/check-runs", body, f"making the check run {check['name']}")
+        for status in world.get("statuses", []):
+            self.call("POST", f"/statuses/{self.sha(status['ref'])}",
+                      {"state": status["state"], "context": status["context"]}, f"making the status {status['context']}")
+        for release in world.get("releases", []):
+            made = self.call("POST", "/releases", {"tag_name": release["tag"], "name": release["tag"],
+                                                   "target_commitish": self.default_branch(),
+                                                   "prerelease": bool(release.get("prerelease", False))},
+                             f"releasing {release['tag']}")
+            for asset, text in release.get("assets", {}).items():
+                self.org.upload(f"{self.repo}/releases/{made['id']}/assets?name={quote(asset, safe='')}",
+                                text.encode("utf-8"), f"uploading {asset} to {self.name}")
+
+    # --- reading it back -----------------------------------------------------------------
+
+    def verify(self) -> None:
+        """Read the repository back and compare it with what was declared, trying again
+        briefly; raises `NotAsDeclared` with every difference left."""
+        differences: list[str] = []
+        for attempt in range(TRIES):
+            differences = self.differences()
+            if not differences:
+                return
+            if attempt < TRIES - 1:
+                self.org.sleep(1)
+        raise NotAsDeclared(f"{self.name} is not as the scenario declares it: " + "; ".join(differences))
+
+    def differences(self) -> list[str]:
+        world, out = self.world, []
+        repo = self.answer("") or {}
+        branch = repo.get("default_branch")
+        for path, text in world.get("files", {}).items():
+            found = self.answer(f"/contents/{quote(path)}?ref={quote(branch or '', safe='')}")
+            got = base64.b64decode(found["content"]).decode("utf-8") if isinstance(found, dict) and "content" in found \
+                else None
+            if got != text:
+                out.append(f"files.{path} is {got!r}, not {text!r}")
+        settings = world.get("settings", {})
+        wanted = {**({"visibility": "public"} if needs_public(world) else {}), **settings}
+        for key, value in wanted.items():
+            if repo.get(key) != value:
+                out.append(f"settings.{key} is {repo.get(key)!r}, not {value!r}")
+        out += self._settings_back("", world.get("variables", {}), world.get("secrets", []))
+        for env, holds in world.get("environments", {}).items():
+            at = f"/environments/{quote(env, safe='')}"
+            if self.answer(at) is None:
+                out.append(f"environments.{env} is not there")
+                continue
+            out += self._settings_back(at, holds.get("variables", {}), holds.get("secrets", []), f"environments.{env}.")
+        listed = self.answer("/rulesets") or []
+        for ruleset in world.get("rulesets", []):
+            found = next((r for r in listed if r.get("name") == ruleset["name"]), None)
+            full = self.answer(f"/rulesets/{found['id']}") if found else None
+            if not full or not subset(ruleset, full):
+                out.append(f"rulesets.{ruleset['name']} is {json.dumps(full)}, not {json.dumps(ruleset)}")
+        out += self._activity_back(branch)
+        return out
+
+    def _settings_back(self, at: str, variables: dict, secrets: list, where: str = "") -> list[str]:
+        out = []
+        base = at or "/actions"
+        for variable, value in variables.items():
+            found = self.answer(f"{base}/variables/{quote(variable, safe='')}")
+            if (found or {}).get("value") != value:
+                out.append(f"{where}variables.{variable} is {(found or {}).get('value')!r}, not {value!r}")
+        for secret in secrets:
+            if self.answer(f"{base}/secrets/{quote(secret, safe='')}") is None:
+                out.append(f"{where}secrets.{secret} is not there")
+        return out
+
+    def _sha_or_none(self, ref: str) -> str | None:
+        found = self.answer(f"/commits/{quote(ref, safe='')}")
+        return found.get("sha") if isinstance(found, dict) else None
+
+    def _activity_back(self, branch: str | None) -> list[str]:
+        world, out = self.world, []
+        for check in world.get("checks", []):
+            sha = self._sha_or_none(check["ref"])
+            runs = (self.answer(f"/commits/{sha}/check-runs?check_name={quote(check['name'], safe='')}") or {}) \
+                .get("check_runs", []) if sha else []
+            status = check.get("status", "completed")
+            conclusion = check.get("conclusion", "success") if status == "completed" else None
+            if not any(r.get("status") == status and r.get("conclusion") == conclusion for r in runs):
+                out.append(f"checks.{check['name']} on {check['ref']} is not {status} {conclusion or ''}".rstrip())
+        for status in world.get("statuses", []):
+            sha = self._sha_or_none(status["ref"])
+            found = (self.answer(f"/commits/{sha}/status") or {}).get("statuses", []) if sha else []
+            if not any(s.get("context") == status["context"] and s.get("state") == status["state"] for s in found):
+                out.append(f"statuses.{status['context']} on {status['ref']} is not {status['state']}")
+        pulls = self.answer("/pulls?state=all&per_page=100") or []
+        for pull in world.get("pulls", []):
+            found = next((p for p in pulls if (p.get("head") or {}).get("ref") == pull["head"]
+                          and (p.get("base") or {}).get("ref") == pull["base"]), None)
+            state = pull.get("state", "open")
+            got = None if found is None else ("merged" if found.get("merged_at") else found.get("state"))
+            if got != state:
+                out.append(f"pulls.{pull['head']} is {got}, not {state}")
+        for release in world.get("releases", []):
+            found = self.answer(f"/releases/tags/{quote(release['tag'], safe='')}")
+            if found is None:
+                out.append(f"releases.{release['tag']} is not there")
+                continue
+            if bool(found.get("prerelease")) != bool(release.get("prerelease", False)):
+                out.append(f"releases.{release['tag']}.prerelease is {found.get('prerelease')}")
+            names = {a.get("name") for a in found.get("assets", [])}
+            out += [f"releases.{release['tag']}.assets.{a} is not there" for a in release.get("assets", {})
+                    if a not in names]
+        for tag in world.get("tags", []):
+            found = self.answer(f"/git/ref/tags/{quote(tag['name'], safe='')}")
+            want = self._sha_or_none(tag["ref"])
+            if not isinstance(found, dict) or (found.get("object") or {}).get("sha") != want:
+                out.append(f"tags.{tag['name']} is not on {tag['ref']}")
+        return out
+
+
+def subset(want: Any, got: Any) -> bool:
+    """Whether `got` holds all of `want`: an object's keys, each list item somewhere in the
+    other list, anything else equal."""
+    if isinstance(want, dict):
+        return isinstance(got, dict) and all(k in got and subset(v, got[k]) for k, v in want.items())
+    if isinstance(want, list):
+        return isinstance(got, list) and all(any(subset(w, g) for g in got) for w in want)
+    return want == got

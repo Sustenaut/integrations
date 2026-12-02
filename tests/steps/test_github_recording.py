@@ -150,6 +150,48 @@ def code_lists(ctx):
     ctx.attempt(listed)
 
 
+@when(parsers.parse('I read the stand-in\'s "{name}"'))
+def read_world(ctx, name):
+    def read():
+        found = standin(ctx)
+        repo = found.repos[repositories(ctx)[name].recorded.split("/", 1)[1]]
+        files = found.trees[found.commits[repo["refs"][repo["default_branch"]]]["tree"]]
+        return {"visibility": repo["visibility"], "archived": repo["archived"], "default_branch": repo["default_branch"],
+                "files": files, "variables": repo["variables"], "secrets": repo["secrets"],
+                "environments": repo["environments"], "rulesets": [r["name"] for r in repo["rulesets"]],
+                "tags": sorted(repo["tags"]),
+                "pulls": [[p["head"]["ref"], p["state"], p["merged_at"] is not None] for p in repo["pulls"]],
+                "checks": [[c["name"], c.get("conclusion")] for c in repo["checks"]],
+                "statuses": [[s["context"], s["state"]] for s in repo["statuses"]],
+                "releases": [[r["tag_name"], r["prerelease"], [a["name"] for a in r["assets"]]] for r in repo["releases"]]}
+    ctx.attempt(read)
+
+
+@when(parsers.parse("I declare the GitHub repository \"{name}\" as '{world}'"))
+def declare_as(ctx, request, name, world):
+    ctx.attempt(lambda: github.declare(ctx, name, json.loads(world), request))
+
+
+@given("the stand-in test org forgets the variables it is given")
+def forgets(ctx):
+    standin(ctx).forgets.add("variables")
+
+
+@given(parsers.parse("the stand-in test org shows what it made only after {count:d} reads"))
+def lags(ctx, count):
+    standin(ctx).lag = count
+
+
+@when("I ask how many calls the stand-in test org was asked")
+def how_many_calls(ctx):
+    ctx.attempt(lambda: len(standin(ctx).requests))
+
+
+@when("I read INTEGRATIONS_SEEDED")
+def read_seeded(ctx):
+    ctx.attempt(lambda: json.loads(os.environ.get("INTEGRATIONS_SEEDED", "null")))
+
+
 @when("the scenario's recording ends")
 def recording_ends(ctx):
     def end():

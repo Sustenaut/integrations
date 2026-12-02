@@ -16,6 +16,7 @@
     "@sustenaut/integrations": "file:../..",
     "@sustenaut/pubtest": "github:Sustenaut/pubtest#v0.6.0",
     "esbuild": "0.28.2",
+    "libsodium-wrappers": "0.8.4",
     "typescript": "5.9.3"
   },
   "overrides": {

@@ -1,0 +1,281 @@
+// A GitHub repository as a scenario declares it, made true of the scenario's repository in
+// the test org while recording, then read back: src/integrations/clients/github_world.py in
+// Node, the same document and the same order. Secrets are sealed with libsodium-wrappers,
+// an optional peer that only this loads, and only when a declared repository has secrets.
+
+export const KEYS = ["files", "settings", "variables", "secrets", "environments", "rulesets", "checks", "statuses", "pulls", "releases", "tags"];
+const SETTINGS = ["visibility", "archived", "default_branch"];
+// What a seeded secret holds: no scenario reads it back, as GitHub shows none.
+export const DUMMY = "a seeded secret's value";
+// Tries of the read-back, a second apart, for what GitHub has not settled yet.
+const TRIES = 5;
+const enc = encodeURIComponent;
+
+// The repository, read back, is not what the scenario declared.
+export class NotAsDeclared extends Error {
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const py = (v) => (v === null || v === undefined ? "None" : typeof v === "string" ? `'${v}'` : typeof v === "boolean" ? (v ? "True" : "False") : JSON.stringify(v));
+
+// What is wrong with a declared repository's shape.
+export function problems(world) {
+  if (!isObject(world)) return ["a repository is declared as a JSON object"];
+  const out = Object.keys(world).filter((k) => !KEYS.includes(k)).map((k) => `no key '${k}': a repository has ${KEYS.join(", ")}`);
+  const texts = (key, value) => {
+    if (!isObject(value) || !Object.values(value).every((v) => typeof v === "string")) out.push(`${key} is an object from each name to its text`);
+  };
+  const names = (key, value) => {
+    if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) out.push(`${key} is a list of names`);
+  };
+  const items = (key, needs) => {
+    const found = world[key] ?? [];
+    if (!Array.isArray(found) || !found.every(isObject)) {
+      out.push(`${key} is a list of objects`);
+      return [];
+    }
+    for (const e of found) {
+      const missing = needs.filter((n) => typeof e[n] !== "string");
+      if (missing.length) out.push(`each of ${key} names its ${missing.join(", ")}`);
+    }
+    return found;
+  };
+  if ("files" in world) texts("files", world.files);
+  const settings = world.settings ?? {};
+  if (!isObject(settings) || Object.keys(settings).some((k) => !SETTINGS.includes(k))) out.push(`settings has ${SETTINGS.join(", ")}`);
+  else if (![undefined, "public", "private"].includes(settings.visibility)) out.push("settings' visibility is public or private");
+  else if (settings.visibility === "private" && (world.rulesets?.length || Object.keys(world.environments ?? {}).length)) out.push("a private repository has no rulesets or environments on GitHub's free plan: make it public");
+  if ("variables" in world) texts("variables", world.variables);
+  if ("secrets" in world) names("secrets", world.secrets);
+  const environments = world.environments ?? {};
+  if (!isObject(environments)) out.push("environments is an object from each environment to its variables and secrets");
+  else {
+    for (const [env, holds] of Object.entries(environments)) {
+      if (!isObject(holds) || Object.keys(holds).some((k) => !["variables", "secrets"].includes(k))) {
+        out.push(`environment ${env} has variables and secrets`);
+        continue;
+      }
+      texts(`environment ${env}'s variables`, holds.variables ?? {});
+      names(`environment ${env}'s secrets`, holds.secrets ?? []);
+    }
+  }
+  const rulesets = world.rulesets ?? [];
+  if (!Array.isArray(rulesets) || !rulesets.every((r) => isObject(r) && typeof r.name === "string")) out.push("rulesets is a list of the bodies the API takes, each with its name");
+  items("checks", ["ref", "name"]);
+  items("statuses", ["ref", "context", "state"]);
+  for (const pull of items("pulls", ["head", "base"])) {
+    if (!["open", "closed", "merged"].includes(pull.state ?? "open")) out.push("a pull's state is open, closed or merged");
+    if ("files" in pull) texts("a pull's files", pull.files);
+  }
+  for (const release of items("releases", ["tag"])) if ("assets" in release) texts("a release's assets", release.assets);
+  items("tags", ["name", "ref"]);
+  return out;
+}
+
+// The variables and secrets it makes: the Recorder keeps them in their listings.
+export function madeNames(world) {
+  const found = [...Object.keys(world.variables ?? {}), ...(world.secrets ?? [])];
+  for (const holds of Object.values(world.environments ?? {})) found.push(...Object.keys(holds.variables ?? {}), ...(holds.secrets ?? []));
+  return [...new Set(found)];
+}
+
+const needsPublic = (world) => Boolean(world.rulesets?.length || Object.keys(world.environments ?? {}).length) && world.settings?.visibility === undefined;
+
+// value sealed to a base64 public key, as GitHub takes a secret.
+export async function seal(publicKey, value) {
+  let sodium;
+  try {
+    sodium = (await import("libsodium-wrappers")).default;
+  } catch (err) {
+    throw new Error(`a declared secret is sealed with libsodium-wrappers, an optional peer of @sustenaut/integrations: install it (${err?.message ?? err})`);
+  }
+  await sodium.ready;
+  const key = sodium.from_base64(publicKey, sodium.base64_variants.ORIGINAL);
+  return sodium.to_base64(sodium.crypto_box_seal(sodium.from_string(value), key), sodium.base64_variants.ORIGINAL);
+}
+
+// Whether got holds all of want: an object's keys, each list item somewhere in the other
+// list, anything else equal.
+export function subset(want, got) {
+  if (isObject(want)) return isObject(got) && Object.entries(want).every(([k, v]) => k in got && subset(v, got[k]));
+  if (Array.isArray(want)) return Array.isArray(got) && want.every((w) => got.some((g) => subset(w, g)));
+  return want === got;
+}
+
+// Converges and reads back one repository of the test org, through org (TestOrg), whose
+// calls are never recorded.
+export class World {
+  constructor(org, name, world) {
+    Object.assign(this, { org, name, world, repo: `/repos/${enc(org.org)}/${enc(name)}` });
+  }
+
+  call(method, path, body, doing = "") {
+    return this.org.api(method, `${this.repo}${path}`, body, `${doing || `${method} ${path}`} of ${this.name}`);
+  }
+
+  // A GET's JSON, or null when GitHub has none.
+  async answer(path) {
+    const got = await this.org.get(`${this.repo}${path}`);
+    return got.ok && got.body.length ? got.json() : null;
+  }
+
+  async sha(ref) {
+    return (await this.call("GET", `/commits/${enc(ref)}`, undefined, `reading ${ref}`)).sha;
+  }
+
+  async defaultBranch() {
+    return (await this.call("GET", "", undefined, "reading")).default_branch;
+  }
+
+  async #secret(at, secret) {
+    const key = await this.call("GET", `${at}/secrets/public-key`, undefined, "reading the public key");
+    await this.call("PUT", `${at}/secrets/${enc(secret)}`, { encrypted_value: await seal(key.key, DUMMY), key_id: key.key_id }, `setting the secret ${secret}`);
+  }
+
+  async converge() {
+    const { world } = this;
+    const settings = world.settings ?? {};
+    const visibility = settings.visibility ?? (needsPublic(world) ? "public" : null);
+    if (visibility) await this.call("PATCH", "", { visibility }, "setting the visibility");
+    if (settings.default_branch) {
+      const branch = settings.default_branch;
+      if ((await this.org.ref(this.name, branch)) === null) await this.call("POST", "/git/refs", { ref: `refs/heads/${branch}`, sha: await this.sha(await this.defaultBranch()) }, `making the branch ${branch}`);
+      await this.call("PATCH", "", { default_branch: branch }, "setting the default branch");
+    }
+    for (const [name, value] of Object.entries(world.variables ?? {})) await this.call("POST", "/actions/variables", { name, value }, `setting the variable ${name}`);
+    for (const [env, holds] of Object.entries(world.environments ?? {})) {
+      const at = `/environments/${enc(env)}`;
+      await this.call("PUT", at, {}, `making the environment ${env}`);
+      for (const [name, value] of Object.entries(holds.variables ?? {})) await this.call("POST", `${at}/variables`, { name, value }, `setting the variable ${name}`);
+      for (const secret of holds.secrets ?? []) await this.#secret(at, secret);
+    }
+    for (const secret of world.secrets ?? []) await this.#secret("/actions", secret);
+    for (const ruleset of world.rulesets ?? []) await this.call("POST", "/rulesets", ruleset, `making the ruleset ${ruleset.name}`);
+    await this.#activity();
+    if (settings.archived) await this.call("PATCH", "", { archived: true }, "archiving");
+  }
+
+  async #activity() {
+    const { world } = this;
+    for (const pull of world.pulls ?? []) {
+      const { head, base } = pull;
+      if ((await this.org.ref(this.name, head)) === null) await this.call("POST", "/git/refs", { ref: `refs/heads/${head}`, sha: await this.sha(base) }, `making the branch ${head}`);
+      if (pull.files && Object.keys(pull.files).length) await this.org.push(this.name, head, pull.files);
+      const { number } = await this.call("POST", "/pulls", { title: pull.title || head, head, base }, `opening a pull request from ${head}`);
+      if (pull.state === "closed") await this.call("PATCH", `/pulls/${number}`, { state: "closed" }, `closing pull request ${number}`);
+      else if (pull.state === "merged") await this.call("PUT", `/pulls/${number}/merge`, {}, `merging pull request ${number}`);
+    }
+    for (const tag of world.tags ?? []) await this.call("POST", "/git/refs", { ref: `refs/tags/${tag.name}`, sha: await this.sha(tag.ref) }, `tagging ${tag.name}`);
+    for (const check of world.checks ?? []) {
+      const status = check.status ?? "completed";
+      const body = { name: check.name, head_sha: await this.sha(check.ref), status, ...(status === "completed" ? { conclusion: check.conclusion ?? "success" } : {}) };
+      await this.call("POST", "/check-runs", body, `making the check run ${check.name}`);
+    }
+    for (const status of world.statuses ?? []) await this.call("POST", `/statuses/${await this.sha(status.ref)}`, { state: status.state, context: status.context }, `making the status ${status.context}`);
+    for (const release of world.releases ?? []) {
+      const made = await this.call("POST", "/releases", { tag_name: release.tag, name: release.tag, target_commitish: await this.defaultBranch(), prerelease: Boolean(release.prerelease) }, `releasing ${release.tag}`);
+      for (const [asset, text] of Object.entries(release.assets ?? {})) await this.org.upload(`${this.repo}/releases/${made.id}/assets?name=${enc(asset)}`, new TextEncoder().encode(text), `uploading ${asset} to ${this.name}`);
+    }
+  }
+
+  // Read the repository back and compare it with what was declared, trying again briefly;
+  // throws NotAsDeclared with every difference left.
+  async verify() {
+    let differences = [];
+    for (let attempt = 0; attempt < TRIES; attempt++) {
+      differences = await this.differences();
+      if (!differences.length) return;
+      if (attempt < TRIES - 1) await this.org.sleep(1);
+    }
+    throw new NotAsDeclared(`${this.name} is not as the scenario declares it: ${differences.join("; ")}`);
+  }
+
+  async differences() {
+    const { world } = this;
+    const out = [];
+    const repo = (await this.answer("")) ?? {};
+    const branch = repo.default_branch;
+    for (const [path, text] of Object.entries(world.files ?? {})) {
+      const found = await this.answer(`/contents/${path.split("/").map(enc).join("/")}?ref=${enc(branch ?? "")}`);
+      const got = found?.content !== undefined ? Buffer.from(found.content, "base64").toString("utf8") : null;
+      if (got !== text) out.push(`files.${path} is ${py(got)}, not ${py(text)}`);
+    }
+    const wanted = { ...(needsPublic(world) ? { visibility: "public" } : {}), ...(world.settings ?? {}) };
+    for (const [key, value] of Object.entries(wanted)) if (repo[key] !== value) out.push(`settings.${key} is ${py(repo[key])}, not ${py(value)}`);
+    out.push(...(await this.#settingsBack("", world.variables ?? {}, world.secrets ?? [])));
+    for (const [env, holds] of Object.entries(world.environments ?? {})) {
+      const at = `/environments/${enc(env)}`;
+      if ((await this.answer(at)) === null) {
+        out.push(`environments.${env} is not there`);
+        continue;
+      }
+      out.push(...(await this.#settingsBack(at, holds.variables ?? {}, holds.secrets ?? [], `environments.${env}.`)));
+    }
+    const listed = (await this.answer("/rulesets")) ?? [];
+    for (const ruleset of world.rulesets ?? []) {
+      const found = listed.find((r) => r.name === ruleset.name);
+      const full = found ? await this.answer(`/rulesets/${found.id}`) : null;
+      if (!full || !subset(ruleset, full)) out.push(`rulesets.${ruleset.name} is ${JSON.stringify(full)}, not ${JSON.stringify(ruleset)}`);
+    }
+    out.push(...(await this.#activityBack()));
+    return out;
+  }
+
+  async #settingsBack(at, variables, secrets, where = "") {
+    const out = [];
+    const base = at || "/actions";
+    for (const [name, value] of Object.entries(variables)) {
+      const found = await this.answer(`${base}/variables/${enc(name)}`);
+      if (found?.value !== value) out.push(`${where}variables.${name} is ${py(found?.value)}, not ${py(value)}`);
+    }
+    for (const secret of secrets) if ((await this.answer(`${base}/secrets/${enc(secret)}`)) === null) out.push(`${where}secrets.${secret} is not there`);
+    return out;
+  }
+
+  async #shaOrNull(ref) {
+    return (await this.answer(`/commits/${enc(ref)}`))?.sha ?? null;
+  }
+
+  async #activityBack() {
+    const { world } = this;
+    const out = [];
+    for (const check of world.checks ?? []) {
+      const at = await this.#shaOrNull(check.ref);
+      const runs = at ? ((await this.answer(`/commits/${at}/check-runs?check_name=${enc(check.name)}`))?.check_runs ?? []) : [];
+      const status = check.status ?? "completed";
+      const conclusion = status === "completed" ? check.conclusion ?? "success" : null;
+      if (!runs.some((r) => r.status === status && (r.conclusion ?? null) === conclusion)) out.push(`checks.${check.name} on ${check.ref} is not ${status} ${conclusion ?? ""}`.trimEnd());
+    }
+    for (const status of world.statuses ?? []) {
+      const at = await this.#shaOrNull(status.ref);
+      const found = at ? ((await this.answer(`/commits/${at}/status`))?.statuses ?? []) : [];
+      if (!found.some((s) => s.context === status.context && s.state === status.state)) out.push(`statuses.${status.context} on ${status.ref} is not ${status.state}`);
+    }
+    const pulls = (await this.answer("/pulls?state=all&per_page=100")) ?? [];
+    for (const pull of world.pulls ?? []) {
+      const found = pulls.find((p) => p.head?.ref === pull.head && p.base?.ref === pull.base);
+      const state = pull.state ?? "open";
+      const got = found ? (found.merged_at ? "merged" : found.state) : null;
+      if (got !== state) out.push(`pulls.${pull.head} is ${got}, not ${state}`);
+    }
+    for (const release of world.releases ?? []) {
+      const found = await this.answer(`/releases/tags/${enc(release.tag)}`);
+      if (found === null) {
+        out.push(`releases.${release.tag} is not there`);
+        continue;
+      }
+      if (Boolean(found.prerelease) !== Boolean(release.prerelease)) out.push(`releases.${release.tag}.prerelease is ${found.prerelease}`);
+      const names = new Set((found.assets ?? []).map((a) => a.name));
+      for (const asset of Object.keys(release.assets ?? {})) if (!names.has(asset)) out.push(`releases.${release.tag}.assets.${asset} is not there`);
+    }
+    for (const tag of world.tags ?? []) {
+      const found = await this.answer(`/git/ref/tags/${enc(tag.name)}`);
+      if (found?.object?.sha !== (await this.#shaOrNull(tag.ref))) out.push(`tags.${tag.name} is not on ${tag.ref}`);
+    }
+    return out;
+  }
+}
