@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "A Recorder narrows the test org's listings of repositories, variables and secrets to the scenario's own (a plugin's record.narrow), marks the call narrowed, gives the caller the same answer, and raises CannotNarrow for one it cannot narrow"
-}

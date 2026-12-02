@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "A fault's status N on METHOD PATH meets gh api runs too, as what gh makes of it: an exit of 1, the body on stdout and gh: MESSAGE (HTTP N) on stderr; it raises FaultCannotApply under 400 and with --jq, --template or --paginate"
-}
