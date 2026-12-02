@@ -655,6 +655,15 @@ them. The client id (`Iv`, then letters, digits and `.`) is the JWT's issuer, wh
 GitHub takes in place of the app's id; one of another shape stops it too, without
 showing the value. The calls are `github.repo-ops`' `test-org`, the token `github.app-token`'s.
 
+The recorder app (`sustenaut-test-recorder`), installed on the test org's every
+repository, may write contents, administration, workflows, actions, checks, pull requests,
+issues, secrets, variables, environments and statuses, and read metadata and members: what
+making, filling and deleting a scenario's repository takes, and what the code under test
+does there. Its installation also holds organization administration, organization secrets
+and organization custom properties, which no recording needs. Every program a recording
+runs is given its token (gh's `GH_TOKEN`, and git's password for github.com), so they may
+do all of that too, in the test org alone.
+
 **The janitor.** `integrations test-org sweep [--org ORG] [--older-than-hours 24]` deletes
 the test org's `rec-*` repositories made more than that long ago (`github.repo-ops`'
 `test-org-sweep`), for a run cut short. The `test-org` workflow runs it daily as the
