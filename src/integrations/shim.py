@@ -21,8 +21,8 @@ import sys
 
 from .calls import SHIM, POLICIES, ProgramResult, SecretInArgv, UndeclaredProgram, program_request
 from .registry import program_name, programs, reads_input
-from .transports import (CannotNarrow, CassettePathError, FaultCannotApply, ModeError, NoSnapshot, check_mode,
-                         current_transport, secrets_of, write_report)
+from .transports import (CannotNarrow, CassettePathError, FaultCannotApply, ModeError, NoSnapshot, OutsideTestOrg,
+                         check_mode, current_transport, secrets_of, write_report)
 
 # What a shell and `timeout` exit with for a program that is not there, or took too long.
 NOT_INSTALLED, TIMED_OUT = 127, 124
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = answered(argv)
     except (UndeclaredProgram, SecretInArgv, NoSnapshot, ModeError, CassettePathError, FaultCannotApply, CannotNarrow,
-            OSError) as e:
+            OutsideTestOrg, OSError) as e:
         print(f"integrations-shim: {argv[0]}: {e}", file=sys.stderr)
         return REFUSED
     finally:

@@ -622,6 +622,33 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
       {"settings": {"fork_of": "octocat/Hello-World"}}
       """
 
+  Scenario: Recording, a fork of a repository the test org has a fork of already is refused, naming that fork
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the scenario runs under pubtest's harness
+    And the stand-in's public repository "octocat/Hello-World" holds "README"
+    And the stand-in test org has a fork of "octocat/Hello-World" already, "rec-old-1"
+    When I declare the GitHub repository "o/r" as '{"settings": {"fork_of": "octocat/Hello-World"}}'
+    Then it is refused, saying "the test org has a fork of octocat/Hello-World already (SustenautTest/rec-old-1)"
+
+  Scenario: Recording, a fork GitHub refuses as a name taken, where no repository has that name, is refused at once, naming the parent
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the scenario runs under pubtest's harness
+    And the stand-in's public repository "octocat/Hello-World" holds "README"
+    And the stand-in test org has a fork of "octocat/Hello-World" already, "rec-old-1"
+    And the stand-in test org refuses a second fork of a repository, as a name taken
+    When I declare the GitHub repository "o/r" as '{"settings": {"fork_of": "octocat/Hello-World"}}'
+    Then it is refused, saying "the test org has a fork of octocat/Hello-World already (one)"
+
   Scenario: Recording, a renamed repository is made under its old name, then renamed, and both names are the scenario's
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"

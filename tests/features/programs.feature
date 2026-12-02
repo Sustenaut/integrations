@@ -238,6 +238,17 @@ Feature: Programs, run through the Caller as any other call
     And the JSON in "c.json" has "current.calls.0.result.exit" equal to "0"
     And the cassette "c.json" has 1 calls
 
+  Scenario: A recording's git push to a remote of the scenario's o/r, which nothing mapped, is refused and not made
+    Given the shims of "git" are first on PATH
+    And the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json" in the scratch directory
+    And the environment sets "INTEGRATIONS_NAMES" to "{\"SustenautTest/rec-x-1\": \"o/r\"}"
+    And the environment sets "GIT_TERMINAL_PROMPT" to "0"
+    And the scenario's processes share the directory "shared"
+    When the shell runs "git init -q w && git -C w remote add origin https://github.com/o/r.git && git -C w push origin main"
+    Then the result's "exit" is "70"
+    And the result's "stderr" includes "git push reaches github.com/o/r, which is not the test org's (sustenauttest)"
+
   Scenario: A shim answers from the cassette, as the program would
     Given a cassette "c.json" of the calls:
       | operation | argv         | exit | stdout | stderr |

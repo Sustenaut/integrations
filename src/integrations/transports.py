@@ -1276,6 +1276,58 @@ class CannotNarrow(ValueError):
     so it is not recorded."""
 
 
+class OutsideTestOrg(ValueError):
+    """A recording's git call that reaches a GitHub repository not of the test org: a
+    name the scenario says (`o/r`) that nothing mapped, or another owner's. It is not
+    made."""
+
+
+# The git operations that reach a remote: a recording against a test org makes them of
+# its repositories alone.
+GIT_REMOTE = ("git-push", "git-fetch", "git-ls-remote")
+GITHUB_REPO = re.compile(r"(?:^|[/@])github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", re.IGNORECASE)
+REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# The options of git's fetch, pull, push, ls-remote and clone that take the next argument as their value.
+GIT_VALUED = frozenset(("-b", "-c", "-j", "-o", "--branch", "--config", "--deepen", "--depth", "--exec", "--filter",
+                        "--jobs", "--negotiation-tip", "--origin", "--push-option", "--receive-pack", "--reference",
+                        "--reference-if-able", "--refmap", "--repo", "--separate-git-dir", "--server-option",
+                        "--shallow-exclude", "--shallow-since", "--sort", "--template", "--upload-pack"))
+
+
+def _test_owners(names: dict[str, str]) -> set[str]:
+    """The owners of the real repositories a recording names: the test org."""
+    return {k.split("/", 1)[0].lower() for k in names if "/" in k and not is_label(k)}
+
+
+def _git_remote(request: ProgramRequest, run: Callable[[ProgramRequest], ProgramResult]) -> str | None:
+    """The URL of the remote a git call reaches: its first argument that is no option,
+    a URL, or a remote's name, whose URL `run` reads from git's configuration; `origin`'s
+    when it names none. None where that can't be told."""
+    called = registry.program_call(request.argv)
+    words = called[1]["words"].split("\0")[:-1] if called else []
+    if not words or words[0] in ("remote", "submodule"):
+        return None
+    leading = list(request.argv[1:len(request.argv) - len(words)])
+    word, after = "origin", iter(words[1:])
+    for each in after:
+        if each == "--":
+            word = next(after, word)
+            break
+        if each in GIT_VALUED:
+            next(after, None)
+        elif not each.startswith("-"):
+            word = each
+            break
+    if "://" in word or GITHUB_REPO.search(word):
+        return word
+    if not REMOTE_NAME.match(word):
+        return None
+    said = run(ProgramRequest((request.argv[0], *leading, "config", "--get", f"remote.{word}.url"),
+                              env=request.env, cwd=request.cwd, plugin=request.plugin, operation="git-local",
+                              local=True))
+    return said.text().strip() if said.ok else None
+
+
 def _path_regex(pattern: str, org: str) -> re.Pattern:
     out = ""
     for part in re.findall(r"\{org\}|\*|[(|)]|[^{*(|)]+", pattern):
@@ -1439,9 +1491,13 @@ class Recorder:
         return response
 
     def run(self, request: ProgramRequest, timeout: float) -> ProgramResult:
-        """Runs it through `inner` and keeps it, unless it is local."""
+        """Runs it through `inner` and keeps it, unless it is local. A git call that
+        reaches a GitHub repository not of the test org raises `OutsideTestOrg`, and is
+        not made."""
         if request.local:
             return self.inner.run(request, timeout)
+        if request.operation in GIT_REMOTE:
+            self._only_test_org(request, timeout)
         started = self.clock()
         result = self.inner.run(request, timeout)
         seen = _seen_by(request, self.plugins.record(request.plugin or None))
@@ -1449,6 +1505,22 @@ class Recorder:
             result = replace(result, stdout=self._narrow(seen, result.stdout))
         self.calls.append((seen, result, int(round((self.clock() - started) * 1000))))
         return result
+
+    def _only_test_org(self, request: ProgramRequest, timeout: float) -> None:
+        """Refuses a git call to a GitHub repository whose owner is not the test org's,
+        where the recording names the test org's repositories (INTEGRATIONS_NAMES, its
+        own `names`): one the scenario says as `o/r`, with nothing to map it, reaches
+        whoever owns o/r on GitHub."""
+        owners = _test_owners({**names_from(), **self.names})
+        if not owners:
+            return
+        url = _git_remote(request, lambda asked: self.inner.run(asked, timeout))
+        m = GITHUB_REPO.search(url or "")
+        if m and m.group(1).lower() not in owners:
+            said = request.operation.replace("-", " ", 1)
+            raise OutsideTestOrg(f"{said} reaches github.com/{m.group(1)}/{m.group(2)}, "
+                                 f"which is not the test org's ({', '.join(sorted(owners))}): a recording reaches "
+                                 "only its scenario's repositories, so give the remote from a name a step maps (o/r)")
 
     def is_secret(self, value: str) -> bool:
         """Whether `value` is a secret this recording has seen, in this process's calls or
@@ -1652,7 +1724,11 @@ class Fault:
             raise ValueError(f"the fault {rule['effect']!r} needs the program it is of")
         self.seen = 0
 
-    def matches(self, request: Request | ProgramRequest) -> bool:
+    def matches(self, request: Request | ProgramRequest, rename: Callable[[str], str] | None = None) -> bool:
+        """Whether this rule is of `request`; its path and arguments are read through
+        `rename` first, when given, so that a rule says the scenario's names (`o/r`)
+        while recording, when the call holds the test org's."""
+        said = rename or (lambda text: text)
         plugin = request.plugin or ""
         if self.plugin != "*" and plugin != self.plugin and not plugin.startswith(self.plugin + "."):
             return False
@@ -1662,13 +1738,13 @@ class Fault:
             if self.method:  # an answer's status, of a call of the API through gh
                 asked = None if self.program or self.effect != "status" else gh_api_call(request.argv)
                 return (asked is not None and self.method == asked[0]
-                        and (not self.path or bool(self.path.match(asked[1]))))
+                        and (not self.path or bool(self.path.match(said(asked[1])))))
             return (self.program in (None, request.name)
-                    and (not self.argv or registry.argv_matches(self.argv, request.argv[1:])))
+                    and (not self.argv or registry.argv_matches(self.argv, [said(a) for a in request.argv[1:]])))
         if self.program or (self.method and self.method != request.method.upper()):
             return False
         m = URL.match(request.url)
-        return not self.path or bool(self.path.match(m.group(3) or "/" if m else request.url))
+        return not self.path or bool(self.path.match(said(m.group(3) or "/" if m else request.url)))
 
     def applies(self) -> bool:
         if self.nth == "*":
@@ -1731,7 +1807,12 @@ class Faulty:
     The first rule that matches a call and whose `nth` it is decides; a call no rule
     decides passes through. Only slow, malformed and then-recorded reach `inner`, so a
     cassette under it still holds the recorded call. With `shared`, `nth` counts the
-    calls of every process of the scenario."""
+    calls of every process of the scenario.
+
+    A rule says the scenario's names (`repos/o/r/...`) in both modes: around a Recorder,
+    a call's path and arguments are read with the test org's names as the scenario's
+    (INTEGRATIONS_NAMES, and the Recorder's), so a fault holds while recording and the
+    real call is never made."""
 
     def __init__(self, inner: Transport, rules: list[dict], *, advance: Callable[[float], None] | None = None,
                  shared: Shared | None = None):
@@ -1739,14 +1820,23 @@ class Faulty:
         self.advance = advance or (lambda seconds: None)
         self.slept = 0.0
 
+    def _scenarios(self) -> Callable[[str], str] | None:
+        """While recording (`inner` is a Recorder), the test org's names as the
+        scenario's, by INTEGRATIONS_NAMES and the Recorder's own: a rule says `o/r` in
+        both modes, and so holds before the real call is made."""
+        if not isinstance(self.inner, Recorder):
+            return None
+        return _renamer({**names_from(), **self.inner.names})
+
     def _choose(self, request: Request | ProgramRequest) -> Fault | None:
         chosen = None
+        rename = self._scenarios()
         with self.shared or nullcontext():
             for entry in self.shared.news() if self.shared is not None else ():
                 if "fault" in entry and entry["pid"] != os.getpid():
                     self.rules[entry["fault"]].seen += 1
             for i, fault in enumerate(self.rules):
-                if fault.matches(request):
+                if fault.matches(request, rename):
                     fault.seen += 1
                     if self.shared is not None:
                         self.shared.tell({"fault": i})
