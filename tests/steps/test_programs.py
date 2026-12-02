@@ -183,6 +183,16 @@ def the_shell_runs(ctx, command):
     ctx.attempt(lambda: in_shell(ctx, command))
 
 
+@when(parsers.parse('I ask which HTTP call "{argv}" is'))
+def ask_http(ctx, argv):
+    from integrations.transports import program_http  # noqa: PLC0415
+
+    def which():
+        found = program_http(argv.split())
+        return "none" if found is None else " ".join(p for p in found if p)
+    ctx.attempt(which)
+
+
 @when(parsers.parse('I ask whether "{argv}" reads standard input'))
 def ask_reads(ctx, argv):
     ctx.attempt(lambda: reads_input(argv.split()))

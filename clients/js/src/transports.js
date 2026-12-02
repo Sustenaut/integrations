@@ -428,7 +428,18 @@ export function ghApiCall(argv) {
     else if (kind === undefined && path === null && !word.startsWith("-")) path = word;
   }
   path = (path ?? "").replace(/^https?:\/\/[^/]+/, "").split("?")[0].replace(/^\/+/, "");
+  if (path.replace(/\/+$/, "") === "graphql") body = true; // gh posts every GraphQL request, a query too
   return [(method ?? (body ? "POST" : "GET")).toUpperCase(), `/${path}`, shaped];
+}
+
+// The HTTP method a program run is, and its path where it has one: a gh api run's METHOD
+// PATH, as a fault matches it; another's, the method its program row declares (method).
+// null for a run no row declares a method for.
+export function programHttp(argv) {
+  const asked = ghApiCall(argv);
+  if (asked !== null) return [asked[0], asked[1]];
+  const method = programCall(argv)?.[1].method;
+  return method ? [method, null] : null;
 }
 
 // A listing of the test org whose answer cannot be narrowed to the scenario's own, so it

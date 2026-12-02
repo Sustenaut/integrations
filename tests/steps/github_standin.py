@@ -37,6 +37,8 @@ class StandInGitHub:
         self.refuse: dict[str, int] = {}  # "METHOD /path-pattern" -> status
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
+        self.upstreams: dict[str, dict[str, str]] = {}  # public repositories outside the org, by OWNER/REPO
+        self.moved: dict[str, str] = {}  # a renamed repository's old name -> its new one
         self.forgets: set[str] = set()  # what it answers it made, and then has not
         self.lag = 0  # what it made shows only after this many reads back
         self.secret_key = PrivateKey.generate()  # each repository's and environment's secrets, as GitHub's
@@ -102,7 +104,13 @@ class StandInGitHub:
             if unquote(m.group(1)) != self.org:
                 return self._json(404, {"message": "Not Found"})
             return self._list(query) if request.method == "GET" else self._create(body)
+        m = re.fullmatch(r"/repos/([^/]+)/([^/]+)/forks", path)
+        if m and request.method == "POST":
+            return self._fork(f"{unquote(m.group(1))}/{unquote(m.group(2))}", body)
         m = re.fullmatch(r"/repos/([^/]+)/([^/]+)(/.*)?", path)
+        if m and unquote(m.group(1)) == self.org and unquote(m.group(2)) in self.moved:
+            m = re.fullmatch(r"/repos/([^/]+)/([^/]+)(/.*)?",  # GitHub's redirect, followed
+                             f"/repos/{self.org}/{self.moved[unquote(m.group(2))]}{m.group(3) or ''}")
         if not m or unquote(m.group(1)) != self.org or unquote(m.group(2)) not in self.repos:
             return self._json(404, {"message": "Not Found"})
         name, rest = unquote(m.group(2)), m.group(3) or ""
@@ -165,17 +173,32 @@ class StandInGitHub:
     def _world(self, repo: dict, method: str, rest: str, query: dict, body):  # noqa: C901, PLR0911, PLR0912
         """The calls a declared repository's making and reading back make; None for another."""
         ok, none = (lambda data, status=200: self._json(status, data)), self._json(404, {"message": "Not Found"})
+        if rest == "" and method == "PATCH" and "name" in body:
+            old, new = repo["name"], body["name"]
+            self.repos[new] = self.repos.pop(old)
+            repo["name"] = new
+            self.moved[old] = new
+            return ok(self._shown(repo))
         if rest == "" and method == "PATCH":
             if repo["archived"]:
                 return self._json(403, {"message": "Repository was archived so is read-only."})
             if "default_branch" in body and body["default_branch"] not in repo["refs"]:
                 return self._json(422, {"message": "Validation Failed"})
-            repo.update({k: v for k, v in body.items() if k in ("visibility", "archived", "default_branch")})
+            repo.update({k: v for k, v in body.items() if k in ("visibility", "archived", "default_branch",
+                                                                "allow_auto_merge")})
+            for name, status in (body.get("security_and_analysis") or {}).items():
+                if repo["visibility"] == "private":
+                    return self._json(422, {"message": "Secret scanning is not available for this repository"})
+                repo.setdefault("scanning", {})[name] = status["status"]
             repo["private"] = repo["visibility"] == "private"
             return ok(self._shown(repo))
         if method == "GET" and self.lag > 0 and rest.startswith("/actions/variables/"):
             self.lag -= 1
             return none
+        if rest == "/vulnerability-alerts":
+            if method in ("PUT", "DELETE"):
+                repo["alerts"] = method == "PUT"
+            return Response(204) if method != "GET" or repo.get("alerts") else none
         m = re.fullmatch(r"/commits/([^/]+)", rest)
         if m and method == "GET":
             sha = self.sha_of(repo, unquote(m.group(1)))
@@ -296,8 +319,24 @@ class StandInGitHub:
     def _shown(self, repo: dict) -> dict:
         return {"name": repo["name"], "full_name": f"{self.org}/{repo['name']}", "private": repo["private"],
                 "visibility": repo.get("visibility", "private"), "archived": repo.get("archived", False),
+                "fork": repo.get("fork", False), "allow_auto_merge": repo.get("allow_auto_merge", False),
+                "security_and_analysis": {k: {"status": v} for k, v in repo.get("scanning", {}).items()},
+                **({"parent": {"full_name": repo["parent"]}} if repo.get("parent") else {}),
                 "default_branch": repo["default_branch"], "created_at": repo["created_at"],
                 "owner": {"login": self.org}, "html_url": f"https://github.com/{self.org}/{repo['name']}"}
+
+    def _fork(self, upstream: str, body: dict) -> Response:
+        """A fork of a public repository outside the org: made at once here, though GitHub
+        answers 202 and makes it after (the unsettled asks stand for that)."""
+        if upstream not in self.upstreams or body.get("organization") != self.org:
+            return self._json(404, {"message": "Not Found"})
+        name = body["name"]
+        if name in self.repos:
+            return self._json(422, {"message": "Repository creation failed: name already exists on this account"})
+        self.add_repo(name, self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), dict(self.upstreams[upstream]))
+        self.repos[name].update(fork=True, parent=upstream, visibility="public", private=False,
+                                forked=body.get("default_branch_only"))
+        return self._json(202, self._shown(self.repos[name]))
 
     def _create(self, body: dict) -> Response:
         name = body["name"]

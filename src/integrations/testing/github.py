@@ -69,7 +69,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pytest_bdd import given, parsers
+from pytest_bdd import given, parsers, then
 
 from ..calls import Caller, IntegrationError, Network, Programs, Transport
 from ..clients.github_test_org import GitHubTestOrg, NameTaken, org_name, token_from_env
@@ -101,6 +101,8 @@ class Repository:
     pushes: list[dict] = field(default_factory=list)
     # Each labelled commit: its real sha recording, its placeholder replaying.
     commits: dict[str, str] = field(default_factory=dict)
+    # Recording, the name it was made under before it was renamed.
+    old: str | None = None
 
 
 def recording_mode() -> bool:
@@ -162,26 +164,43 @@ class Recording:
         self.names[sha] = label("commit", name)
         os.environ[NAMES] = json.dumps({**names_from(), **self.names})
 
-    def create(self, logical: str, files: dict[str, str]) -> Repository:
-        owner, repo = _owner_and_name(logical)
-        if self.owner is not None and owner != self.owner:
-            raise ValueError(f'a scenario\'s repositories are all in the test org, so they share one owner: '
-                             f'"{logical}" is not "{self.owner}/…"')
+    def _made(self, make: Any) -> tuple[str, tuple[str, str | None]]:
+        """A new name in the org, and what `make(name)` made under it."""
         for _ in range(100):
             name = self._name()
             try:
                 self.made.append(name)  # deleted when the scenario ends, however far this gets
-                branch, head = self.org.create(name, files)
-                break
+                return name, make(name)
             except NameTaken:
                 self.made.remove(name)  # another process's: the next number
+        raise RuntimeError(f"the test org has every name rec-{self.consumer}-{self.run}-{_PROCESS}-N tried")
+
+    def create(self, logical: str, files: dict[str, str], *, fork_of: str | None = None,
+               renamed_from: str | None = None) -> Repository:
+        """The repository `logical` made in the org holding `files`: a fork of the public
+        `fork_of` with them on top, or made under the name `renamed_from` names and then
+        renamed, that old name mapped too."""
+        owner, repo = _owner_and_name(logical)
+        if self.owner is not None and owner != self.owner:
+            raise ValueError(f'a scenario\'s repositories are all in the test org, so they share one owner: '
+                             f'"{logical}" is not "{self.owner}/…"')
+        old = None
+        if fork_of:
+            name, (branch, head) = self._made(lambda n: self.org.fork(fork_of, n, files))
+        elif renamed_from:
+            old_owner, old_repo = _owner_and_name(renamed_from)
+            if old_owner != owner:
+                raise ValueError(f'"{renamed_from}" was renamed to "{logical}", so they share one owner')
+            old, (branch, head) = self._made(lambda n: self.org.create(n, files))
+            name, _ = self._made(lambda n: (self.org.rename(old, n), None))
+            self.names.update({f"{self.org.org}/{old}": renamed_from, old: old_repo})
         else:
-            raise RuntimeError(f"the test org has every name rec-{self.consumer}-{self.run}-{_PROCESS}-N tried")
+            name, (branch, head) = self._made(lambda n: self.org.create(n, files))
         self.owner = owner
         real = f"{self.org.org}/{name}"
         self.names.update({real: logical, name: repo, self.org.org: owner})
         os.environ[NAMES] = json.dumps({**names_from(), **self.names})
-        return Repository(logical, real, dict(files), branch, head)
+        return Repository(logical, real, dict(files), branch, head, old=f"{self.org.org}/{old}" if old else None)
 
     def seeds(self, names: Any) -> None:
         """The variables and secrets a declared repository makes, for the Recorder's
@@ -282,7 +301,7 @@ def _labelled(ctx, request, repository: Repository, wanted: str, sha: str | None
         repository.commits[name] = label("commit", name)
 
 
-def hold(ctx, name: str, files: dict[str, str], request: Any = None) -> Repository:
+def hold(ctx, name: str, files: dict[str, str], request: Any = None, **made: Any) -> Repository:
     """Registers the repository `name` holding `files`: replaying, under its own name;
     recording, made in the test org (which needs pytest's `request`). The commit its
     files are in is labelled (`start_label()`)."""
@@ -291,7 +310,7 @@ def hold(ctx, name: str, files: dict[str, str], request: Any = None) -> Reposito
     if recording_mode():
         if request is None:
             raise ValueError("recording a GitHub repository needs the scenario's pytest request")
-        repository = recording(ctx, request).create(name, files)
+        repository = recording(ctx, request).create(name, files, **made)
     else:
         repository = Repository(name, name, dict(files))
     if files:
@@ -342,14 +361,52 @@ def declare(ctx, name: str, world: Any, request: Any = None) -> Repository:
     from ..clients.github_world import World, made_names, problems  # noqa: PLC0415
     if bad := problems(world):
         raise ValueError(f'the GitHub repository "{name}" is declared wrongly: ' + "; ".join(bad))
-    repository = hold(ctx, name, world.get("files", {}), request)
+    settings = world.get("settings", {})
+    repository = hold(ctx, name, world.get("files", {}), request, fork_of=settings.get("fork_of"),
+                      renamed_from=settings.get("renamed_from"))
     if recording_mode():
         found = recording(ctx, request)
         found.seeds(made_names(world))
-        made = World(found.org, repository.recorded.split("/", 1)[1], world)
+        made = World(found.org, repository.recorded.split("/", 1)[1], world,
+                     old=repository.old.split("/", 1)[1] if repository.old else None)
         made.converge()
         made.verify()
     return repository
+
+
+def now(ctx, name: str, world: Any) -> None:
+    """The repository `name` read back against `world`, a part of the document `is:` takes:
+    only the fields it names. Its GETs go through the scenario's transport, as the code
+    under test's do, so they are recorded, and replayed; they are github.repo-ops'
+    test-assert operation, which counts of the code's calls leave out. Recording, a read
+    that differs is tried again a second later, up to five times, each try recorded, so the
+    replay meets the same tries."""
+    from ..calls import Caller, Request  # noqa: PLC0415
+    from ..clients.github_world import World, problems  # noqa: PLC0415
+    if bad := problems(world):
+        raise ValueError(f'the GitHub repository "{name}" is described wrongly: ' + "; ".join(bad))
+    repository = repositories(ctx).get(name)
+    if repository is None:
+        raise LookupError(f'no GitHub repository "{name}": a step says what it holds first')
+    caller = Caller("integrations", "testing")
+    auth = {"Authorization": f"Bearer {token(ctx)}", "Accept": "application/vnd.github+json"}
+
+    def get(path: str) -> Any:
+        return caller.call("github.repo-ops", "test-assert", Request("GET", f"https://api.github.com{path}", auth))
+
+    def read(path: str) -> Any:
+        answer = get(path)
+        return answer.json() if answer.ok and answer.body else None
+
+    old = repository.old if recording_mode() else world.get("settings", {}).get("renamed_from")
+    owner, _, real = (repository.recorded if recording_mode() else repository.name).partition("/")
+    World(None, real, world, owner=owner, read=read, exists=lambda path: get(path).ok, partial=True, old=old.split("/", 1)[1] if old else None,
+          sleep=caller.sleep, tries=5).verify()
+
+
+@then(parsers.parse('the GitHub repository "{name}" is now:'))
+def repository_is_now(ctx, name, docstring):
+    now(ctx, name, json.loads(docstring))
 
 
 @given(parsers.parse('the GitHub repository "{name}" is:'))

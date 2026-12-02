@@ -17,6 +17,8 @@ export class StandInGitHub {
   taken = 0;
   refuse = {}; // "METHOD /path-pattern" -> status
   unsettled = 0; // a new repository's first branch is not there for this many asks
+  upstreams = {}; // public repositories outside the org, by OWNER/REPO
+  moved = {}; // a renamed repository's old name -> its new one
   forgets = new Set(); // what it answers it made, and then has not
   lag = 0; // a variable it made shows only after this many reads back
   keys = null;
@@ -63,7 +65,7 @@ export class StandInGitHub {
   }
 
   shown(repo) {
-    return { name: repo.name, full_name: `${this.org}/${repo.name}`, private: repo.private, visibility: repo.visibility ?? "private", archived: repo.archived ?? false, default_branch: repo.default_branch, created_at: repo.created_at, owner: { login: this.org }, html_url: `https://github.com/${this.org}/${repo.name}` };
+    return { name: repo.name, full_name: `${this.org}/${repo.name}`, private: repo.private, visibility: repo.visibility ?? "private", archived: repo.archived ?? false, fork: repo.fork ?? false, ...(repo.parent ? { parent: { full_name: repo.parent } } : {}), allow_auto_merge: repo.allow_auto_merge ?? false, security_and_analysis: Object.fromEntries(Object.entries(repo.scanning ?? {}).map(([k, v]) => [k, { status: v }])), default_branch: repo.default_branch, created_at: repo.created_at, owner: { login: this.org }, html_url: `https://github.com/${this.org}/${repo.name}` };
   }
 
   fetch = async (url, init = {}) => {
@@ -91,7 +93,10 @@ export class StandInGitHub {
       if (decodeURIComponent(m[1]) !== this.org) return json(404, { message: "Not Found" });
       return method === "GET" ? this.#list(target.searchParams) : this.#create(body);
     }
+    if ((m = /^\/repos\/([^/]+)\/([^/]+)\/forks$/.exec(path)) && method === "POST") return this.#fork(`${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`, body);
     m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path);
+    // GitHub's redirect from a renamed repository's old name, followed.
+    if (m && decodeURIComponent(m[1]) === this.org && decodeURIComponent(m[2]) in this.moved) m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(`/repos/${this.org}/${this.moved[decodeURIComponent(m[2])]}${m[3] ?? ""}`);
     if (!m || decodeURIComponent(m[1]) !== this.org || !(decodeURIComponent(m[2]) in this.repos)) return json(404, { message: "Not Found" });
     const name = decodeURIComponent(m[2]);
     const rest = m[3] ?? "";
@@ -150,10 +155,26 @@ export class StandInGitHub {
     const ok = (data, status = 200) => json(status, data);
     const none = () => json(404, { message: "Not Found" });
     let m;
+    if (rest === "" && method === "PATCH" && "name" in body) {
+      const old = repo.name;
+      delete this.repos[old];
+      this.repos[body.name] = repo;
+      repo.name = body.name;
+      this.moved[old] = body.name;
+      return ok(this.shown(repo));
+    }
+    if (rest === "/vulnerability-alerts") {
+      if (method === "PUT" || method === "DELETE") repo.alerts = method === "PUT";
+      return method !== "GET" || repo.alerts ? new Response(null, { status: 204 }) : none();
+    }
     if (rest === "" && method === "PATCH") {
       if (repo.archived) return json(403, { message: "Repository was archived so is read-only." });
       if ("default_branch" in body && !(body.default_branch in repo.refs)) return json(422, { message: "Validation Failed" });
-      for (const k of ["visibility", "archived", "default_branch"]) if (k in body) repo[k] = body[k];
+      for (const k of ["visibility", "archived", "default_branch", "allow_auto_merge"]) if (k in body) repo[k] = body[k];
+      for (const [k, v] of Object.entries(body.security_and_analysis ?? {})) {
+        if (repo.visibility === "private") return json(422, { message: "Secret scanning is not available for this repository" });
+        (repo.scanning ??= {})[k] = v.status;
+      }
       repo.private = repo.visibility === "private";
       return ok(this.shown(repo));
     }
@@ -293,6 +314,16 @@ export class StandInGitHub {
   async open(sealed) {
     const sodium = await this.#sodium();
     return sodium.to_string(sodium.crypto_box_seal_open(sodium.from_base64(sealed, sodium.base64_variants.ORIGINAL), this.keys.publicKey, this.keys.privateKey));
+  }
+
+  // A fork of a public repository outside the org: made at once here, though GitHub answers
+  // 202 and makes it after (the unsettled asks stand for that).
+  #fork(upstream, body) {
+    if (!(upstream in this.upstreams) || body.organization !== this.org) return json(404, { message: "Not Found" });
+    if (body.name in this.repos) return json(422, { message: "Repository creation failed: name already exists on this account" });
+    this.addRepo(body.name, new Date().toISOString().slice(0, 19) + "Z", { ...this.upstreams[upstream] });
+    Object.assign(this.repos[body.name], { fork: true, parent: upstream, visibility: "public", private: false });
+    return json(202, this.shown(this.repos[body.name]));
   }
 
   #create(body) {

@@ -465,3 +465,19 @@ Feature: Programs, run through the Caller as any other call
       | not-installed | 127  |
       | timeout       | 124  |
       | exit -15      | 143  |
+
+  Scenario Outline: The HTTP method and path a program run is, for counting a scenario's writes: <argv>
+    When I ask which HTTP call "<argv>" is
+    Then the result is "<call>"
+
+    Examples:
+      | argv                                   | call                |
+      | gh api -X GET repos/o/r                | GET /repos/o/r      |
+      | gh api -X PUT repos/o/r/x?y=1          | PUT /repos/o/r/x    |
+      | gh api repos/o/r/dispatches -f ref=main | POST /repos/o/r/dispatches |
+      | gh api graphql -f query=x              | POST /graphql       |
+      | gh secret set A                        | PUT                 |
+      | gh variable set A                      | POST                |
+      | gh repo view                           | GET                 |
+      | gh release view v1                     | GET                 |
+      | git ls-files                           | none                |

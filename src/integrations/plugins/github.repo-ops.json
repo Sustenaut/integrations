@@ -37,6 +37,12 @@
       "route": "routed"
     },
     {
+      "name": "test-assert",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true
+    },
+    {
       "name": "test-org",
       "class": "E",
       "route": "reported"
@@ -96,20 +102,24 @@
       {
         "argv": "secret set *",
         "operation": "secret-set",
-        "secret_input": true
+        "secret_input": true,
+        "method": "PUT"
       },
       {
         "argv": "variable set *",
         "operation": "secret-set",
-        "input": true
+        "input": true,
+        "method": "POST"
       },
       {
         "argv": "release view *",
-        "operation": "release-read"
+        "operation": "release-read",
+        "method": "GET"
       },
       {
         "argv": "(repo|pr) view *",
-        "operation": "repo-read"
+        "operation": "repo-read",
+        "method": "GET"
       }
     ],
     "transient": {

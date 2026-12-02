@@ -1254,7 +1254,21 @@ def gh_api_call(argv: Any) -> tuple[str, str, list[str]] | None:
         elif kind is None and path is None and not word.startswith("-"):
             path = word
     path = re.sub(r"^https?://[^/]+", "", path or "")
+    if path.strip("/") == "graphql":
+        body = True  # gh posts every GraphQL request, a query too
     return (method or ("POST" if body else "GET")).upper(), "/" + path.partition("?")[0].lstrip("/"), shaped
+
+
+def program_http(argv: Any) -> tuple[str, str | None] | None:
+    """The HTTP method a program run is, and its path where it has one: a `gh api` run's
+    METHOD PATH, as a fault matches it; another's, the method its program row declares
+    (`method`). None for a run no row declares a method for."""
+    asked = gh_api_call(argv)
+    if asked is not None:
+        return asked[0], asked[1]
+    called = registry.program_call(argv)
+    method = called[1].get("method") if called else None
+    return (method, None) if method else None
 
 
 class CannotNarrow(ValueError):

@@ -218,6 +218,29 @@ export class TestOrg {
     return [branch, commit];
   }
 
+  // Fork the public repository upstream ("OWNER/REPO") into the org as name, its default
+  // branch only, and wait until GitHub has made it (a fork is made after its 202); then
+  // files on its default branch as one commit: [branch, commit].
+  async fork(upstream, name, files) {
+    const [owner, repo] = upstream.split("/");
+    const made = await this.#call("POST", `/repos/${enc(owner)}/${enc(repo)}/forks`, { organization: this.org, name, default_branch_only: true });
+    if (made.status === 422 && new TextDecoder().decode(made.body).includes("already exists")) throw Object.assign(new Refused(`the test org has a repository ${name} already`), { taken: true });
+    const branch = this.#ok(made, `forking ${upstream} into ${this.org}/${name}`)?.default_branch ?? "main";
+    let head = null;
+    for (let i = 0; i < SETTLE_TRIES && head === null; i++) {
+      head = await this.#ref(name, branch);
+      if (head === null) await this.sleep(1);
+    }
+    if (head === null) throw new Refused(`${this.org}/${name} has no ${branch} after ${SETTLE_TRIES} s`);
+    if (Object.keys(files).length) head = await this.push(name, branch, files);
+    return [branch, head];
+  }
+
+  // Rename the repository name to to; GitHub keeps the old name redirecting.
+  async rename(name, to) {
+    this.#ok(await this.#call("PATCH", this.#repo(name), { name: to }), `renaming ${this.org}/${name} to ${to}`);
+  }
+
   // Someone else's commit on branch: each file set to its text, or deleted where it is
   // null; a branch that does not exist is made from the default branch. The commit.
   async push(name, branch, files) {
@@ -282,27 +305,46 @@ export class Recording {
     Object.assign(this, { org, consumer: slug(consumer, 40), run: slug(run, 16), seeded: [], before: { [NAMES]: env()[NAMES], [SEEDED]: env()[SEEDED] } });
   }
 
-  async create(logical, files) {
-    const [owner, repo] = ownerAndName(logical);
-    if (this.owner !== null && owner !== this.owner) throw new Error(`a scenario's repositories are all in the test org, so they share one owner: "${logical}" is not "${this.owner}/…"`);
-    let name = null;
-    let result = null;
-    for (let i = 0; i < 100 && result === null; i++) {
-      name = `rec-${this.consumer}-${this.run}-${PROCESS}-${(numbers += 1)}`;
+  // A new name in the org, and what make(name) made under it.
+  async #made(make) {
+    for (let i = 0; i < 100; i++) {
+      const name = `rec-${this.consumer}-${this.run}-${PROCESS}-${(numbers += 1)}`;
       this.made.push(name); // deleted when the scenario ends, however far this gets
       try {
-        result = await this.org.create(name, files);
+        return [name, await make(name)];
       } catch (err) {
         if (!err.taken) throw err;
         this.made.splice(this.made.indexOf(name), 1); // another process's: the next number
       }
     }
-    if (result === null) throw new Error(`the test org has every name rec-${this.consumer}-${this.run}-${PROCESS}-N tried`);
+    throw new Error(`the test org has every name rec-${this.consumer}-${this.run}-${PROCESS}-N tried`);
+  }
+
+  // The repository logical made in the org holding files: a fork of the public forkOf with
+  // them on top, or made under the name renamedFrom names and then renamed, that old name
+  // mapped too.
+  async create(logical, files, { forkOf = null, renamedFrom = null } = {}) {
+    const [owner, repo] = ownerAndName(logical);
+    if (this.owner !== null && owner !== this.owner) throw new Error(`a scenario's repositories are all in the test org, so they share one owner: "${logical}" is not "${this.owner}/…"`);
+    let name;
+    let result;
+    let old = null;
+    if (forkOf) [name, result] = await this.#made((n) => this.org.fork(forkOf, n, files));
+    else if (renamedFrom) {
+      const [oldOwner, oldRepo] = ownerAndName(renamedFrom);
+      if (oldOwner !== owner) throw new Error(`"${renamedFrom}" was renamed to "${logical}", so they share one owner`);
+      [old, result] = await this.#made((n) => this.org.create(n, files));
+      [name] = await this.#made(async (n) => {
+        await this.org.rename(old, n);
+        return null;
+      });
+      Object.assign(this.names, { [`${this.org.org}/${old}`]: renamedFrom, [old]: oldRepo });
+    } else [name, result] = await this.#made((n) => this.org.create(n, files));
     this.owner = owner;
     const real = `${this.org.org}/${name}`;
     Object.assign(this.names, { [real]: logical, [name]: repo, [this.org.org]: owner });
     process.env[NAMES] = JSON.stringify({ ...namesFrom(), ...this.names });
-    return { name: logical, recorded: real, files: { ...files }, branch: result[0], head: result[1], pushes: [], commits: {} };
+    return { name: logical, recorded: real, files: { ...files }, branch: result[0], head: result[1], pushes: [], commits: {}, old: old ? `${this.org.org}/${old}` : null };
   }
 
   // A labelled commit's real sha is written as its label, ⟦integrations:commit:L⟧.
@@ -400,10 +442,10 @@ async function labelled(ctx, repository, wanted, sha) {
 
 // Registers the repository name holding files: replaying, under its own name; recording,
 // made in the test org. The commit its files are in is labelled (startLabel()).
-export async function hold(ctx, name, files) {
+export async function hold(ctx, name, files, made = {}) {
   ownerAndName(name);
   checkFiles(name, files, false);
-  const repository = recordingMode() ? await (await recording(ctx)).create(name, files) : { name, recorded: name, files: { ...files }, branch: null, head: null, pushes: [], commits: {} };
+  const repository = recordingMode() ? await (await recording(ctx)).create(name, files, made) : { name, recorded: name, files: { ...files }, branch: null, head: null, pushes: [], commits: {} };
   if (Object.keys(files).length) await labelled(ctx, repository, startLabel(ctx, name), repository.head);
   repositories(ctx)[name] = repository;
   return repository;
@@ -430,15 +472,37 @@ export async function push(ctx, name, branch, files, asCommit = null) {
 export async function declare(ctx, name, world) {
   const bad = problems(world);
   if (bad.length) throw new Error(`the GitHub repository "${name}" is declared wrongly: ${bad.join("; ")}`);
-  const repository = await hold(ctx, name, world.files ?? {});
+  const repository = await hold(ctx, name, world.files ?? {}, { forkOf: world.settings?.fork_of, renamedFrom: world.settings?.renamed_from });
   if (recordingMode()) {
     const found = await recording(ctx);
     found.seeds(madeNames(world));
-    const made = new World(found.org, repository.recorded.split("/").slice(1).join("/"), world);
+    const made = new World(found.org, repository.recorded.split("/").slice(1).join("/"), world, { old: repository.old ? repository.old.split("/")[1] : null });
     await made.converge();
     await made.verify();
   }
   return repository;
+}
+
+// The repository name read back against world, a part of the document is: takes: only the
+// fields it names. Its GETs go through the scenario's transport, as the code under test's
+// do, so they are recorded, and replayed; they are github.repo-ops' test-assert operation,
+// which counts of the code's calls leave out. A read that differs is tried again a second
+// later, up to five times, each try recorded, so the replay meets the same tries.
+export async function now(ctx, name, world) {
+  const bad = problems(world);
+  if (bad.length) throw new Error(`the GitHub repository "${name}" is described wrongly: ${bad.join("; ")}`);
+  const repository = repositories(ctx)[name];
+  if (!repository) throw new Error(`no GitHub repository "${name}": a step says what it holds first`);
+  const caller = new Caller("integrations", "testing");
+  const auth = { Authorization: `Bearer ${await token(ctx)}`, Accept: "application/vnd.github+json" };
+  const get = (path) => caller.call(PLUGIN, "test-assert", { method: "GET", url: `${API}${path}`, headers: auth });
+  const read = async (path) => {
+    const got = await get(path);
+    return got.ok && got.body.length ? got.json() : null;
+  };
+  const old = recordingMode() ? repository.old : world.settings?.renamed_from ?? null;
+  const [owner, real] = (recordingMode() ? repository.recorded : repository.name).split("/");
+  await new World(null, real, world, { owner, read, exists: async (path) => (await get(path)).ok, partial: true, old: old ? old.split("/")[1] : null, sleep: (s) => caller.sleep(s), tries: 5 }).verify();
 }
 
 // The commit of name a step labelled wanted: its real sha recording, its placeholder
@@ -475,5 +539,6 @@ export const github = {
     ["Given", "someone else pushes to {string} of {string}:", (ctx, branch, name, doc) => push(ctx, name, branch, JSON.parse(doc))],
     ["Given", "someone else pushes to {string} of {string} as commit {string}:", (ctx, branch, name, asCommit, doc) => push(ctx, name, branch, JSON.parse(doc), asCommit)],
     ["Given", "the GitHub repository {string} is:", (ctx, name, doc) => declare(ctx, name, JSON.parse(doc))],
+    ["Then", "the GitHub repository {string} is now:", (ctx, name, doc) => now(ctx, name, JSON.parse(doc))],
   ],
 };
