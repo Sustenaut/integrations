@@ -430,7 +430,7 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
        "environments": {"live": {"variables": {"B": "2"}, "secrets": ["T"]}},
        "rulesets": [{"name": "main", "target": "branch", "enforcement": "active", "rules": [{"type": "deletion"}]}],
        "pulls": [{"head": "topic", "base": "trunk", "title": "Topic", "files": {"b.txt": "new\n"}, "state": "merged"},
-                 {"head": "other", "base": "trunk", "state": "open"}],
+                 {"head": "other", "base": "trunk", "files": {"c.txt": "c\n"}, "state": "open"}],
        "tags": [{"name": "v0.1.0", "ref": "trunk"}],
        "checks": [{"ref": "trunk", "name": "ci / passed", "status": "completed", "conclusion": "success"}],
        "statuses": [{"ref": "v0.1.0", "context": "deploy", "state": "pending"}],
@@ -507,7 +507,7 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
     And the GitHub repository "o/r" is:
       """
       {"files": {"a.txt": "old\n"}, "variables": {"A": "1"}, "secrets": ["S"], "rulesets": [{"name": "main"}],
-       "pulls": [{"head": "topic", "base": "main"}], "releases": [{"tag": "v1"}]}
+       "pulls": [{"head": "topic", "base": "main", "files": {"b.txt": "b"}}], "releases": [{"tag": "v1"}]}
       """
     When I ask how many calls the stand-in test org was asked
     Then the result is "0"
@@ -525,4 +525,6 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
       | private with rulesets        | {"settings": {"visibility": "private"}, "rulesets": [{"name": "x"}]} | make it public                                       |
       | secrets with values          | {"secrets": {"S": "v"}}                                       | secrets is a list of names                                  |
       | a pull of no head            | {"pulls": [{"base": "main"}]}                                 | each of pulls names its head                                |
-      | a pull of another state      | {"pulls": [{"head": "a", "base": "main", "state": "draft"}]}  | a pull's state is open, closed or merged                    |
+      | a pull of another state      | {"pulls": [{"head": "a", "base": "main", "files": {"x": "y"}, "state": "draft"}]} | a pull's state is open, closed or merged |
+      | a pull of no files           | {"pulls": [{"head": "a", "base": "main", "state": "merged"}]} | the pull from a needs files: GitHub opens no pull request whose head branch has no commits of its own |
+      | a pull of empty files        | {"pulls": [{"head": "a", "base": "main", "files": {}}]}       | the pull from a needs files                                 |

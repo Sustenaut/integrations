@@ -69,9 +69,14 @@ export function problems(world) {
   if (!Array.isArray(rulesets) || !rulesets.every((r) => isObject(r) && typeof r.name === "string")) out.push("rulesets is a list of the bodies the API takes, each with its name");
   items("checks", ["ref", "name"]);
   items("statuses", ["ref", "context", "state"]);
-  for (const pull of items("pulls", ["head", "base"])) {
+  const pulls = items("pulls", ["head", "base"]);
+  const withFiles = new Set(pulls.filter((p) => isObject(p.files) && Object.keys(p.files).length).map((p) => p.head));
+  for (const pull of pulls) {
     if (!["open", "closed", "merged"].includes(pull.state ?? "open")) out.push("a pull's state is open, closed or merged");
     if ("files" in pull) texts("a pull's files", pull.files);
+    // The step makes its head branch from its base: with no files, it has no commit of its
+    // own, and GitHub opens no pull request for it, nor merges one.
+    if (!withFiles.has(pull.head)) out.push(`the pull from ${pull.head} needs files: GitHub opens no pull request whose head branch has no commits of its own`);
   }
   for (const release of items("releases", ["tag"])) if ("assets" in release) texts("a release's assets", release.assets);
   items("tags", ["name", "ref"]);
