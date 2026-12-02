@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.20.1 is released as v0.20.1 from commit 7fe82061891bf5dc9e85bcb32d3a0e567f25c5f9.",
+      "content": "integrations 0.21.0 is released as v0.21.0 from commit 5df54b4483a048accf195737bb837abebd69ddca.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.20.1",
+            "0.21.0",
             "",
             "",
-            "v0.20.1",
-            "7fe82061891bf5dc9e85bcb32d3a0e567f25c5f9"
+            "v0.21.0",
+            "5df54b4483a048accf195737bb837abebd69ddca"
           ]
         ]
       },
-      "scope": "the published release v0.20.1 of integrations",
+      "scope": "the published release v0.21.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7fe82061891bf5dc9e85bcb32d3a0e567f25c5f9"
+          "revision": "5df54b4483a048accf195737bb837abebd69ddca"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.20.1 was released on 2026-12-02 from commit 7fe82061891bf5dc9e85bcb32d3a0e567f25c5f9 with these changes.",
+      "content": "integrations 0.21.0 was released on 2026-12-02 from commit 5df54b4483a048accf195737bb837abebd69ddca with these changes.",
       "data": {
         "columns": [
           {
@@ -57,31 +57,27 @@
         ],
         "rows": [
           [
-            "internal",
-            "The suites test on pubtestrules 0.5.0 and @sustenaut/pubtest v0.5.0, whose harness sets its clock through useClock(), with scenarios for a fault that reaches a program, and for step code that changed outside the suite's test directories"
+            "added",
+            "integrations storage-token prints a five-minute token for storage for the person at this machine, signing them in at auth.sustenaut.eu's team sign-in in a browser (or --device) and refreshing for a day; --sign-out ends the session; the plugin auth.sign-in and integrations.clients.sign_in"
           ],
           [
-            "internal",
-            "Harness scenarios for programs recorded and replayed through pubtest 0.6.0 (harness-programs.feature), under pytest-bdd and cucumber-js"
+            "changed",
+            "A fault's status N on METHOD PATH meets gh api runs too, as what gh makes of it: an exit of 1, the body on stdout and gh: MESSAGE (HTTP N) on stderr; it raises FaultCannotApply under 400 and with --jq, --template or --paginate"
           ],
           [
-            "fixed",
-            "A replay with no cassette says so (no cassette for demo/reads: record it) in a process of the scenario's, in place of the missing file's error"
-          ],
-          [
-            "fixed",
-            "integrations-shim reads standard input only for a run that takes it (a program row's input or secret_input, or an argument that names it), so it no longer waits on a pipe its caller never closes"
+            "changed",
+            "A Recorder narrows the test org's listings of repositories, variables and secrets to the scenario's own (a plugin's record.narrow), marks the call narrowed, gives the caller the same answer, and raises CannotNarrow for one it cannot narrow"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.1 of integrations",
+      "scope": "the published release v0.21.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7fe82061891bf5dc9e85bcb32d3a0e567f25c5f9"
+          "revision": "5df54b4483a048accf195737bb837abebd69ddca"
         }
       ]
     }
