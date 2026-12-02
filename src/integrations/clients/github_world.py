@@ -106,11 +106,18 @@ def problems(world: Any) -> list[str]:
         out.append("rulesets is a list of the bodies the API takes, each with its name")
     items("checks", ("ref", "name"))
     items("statuses", ("ref", "context", "state"))
-    for pull in items("pulls", ("head", "base")):
+    pulls = items("pulls", ("head", "base"))
+    with_files = {p.get("head") for p in pulls if isinstance(p.get("files"), dict) and p["files"]}
+    for pull in pulls:
         if pull.get("state", "open") not in ("open", "closed", "merged"):
             out.append("a pull's state is open, closed or merged")
         if "files" in pull:
             texts("a pull's files", pull["files"])
+        if pull.get("head") not in with_files:
+            # The step makes its head branch from its base: with no files, it has no commit
+            # of its own, and GitHub opens no pull request for it, nor merges one.
+            out.append(f"the pull from {pull.get('head')} needs files: GitHub opens no pull request whose head "
+                       "branch has no commits of its own")
     for release in items("releases", ("tag",)):
         if "assets" in release:
             texts("a release's assets", release["assets"])

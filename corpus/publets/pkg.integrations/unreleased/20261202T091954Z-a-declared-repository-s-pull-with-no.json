@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "A declared repository's pull with no files is refused when it is declared, as GitHub opens no pull request whose head branch has no commits of its own"
+}

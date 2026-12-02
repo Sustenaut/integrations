@@ -632,7 +632,8 @@ A ruleset is the body `POST /repos/{o}/{r}/rulesets` takes. A commit is named by
 branch or a tag), never a sha. A secret holds a dummy value, sealed to the repository's (or
 the environment's) public key: PyNaCl in Python (`integrations[testing]`), libsodium-wrappers
 in Node (an optional peer). A pull's files are committed on its head branch, made from its
-base; its state is `open`, `closed` or `merged`.
+base, and it needs some: GitHub opens no pull request whose head branch has no commits of
+its own. Its state is `open`, `closed` or `merged`.
 
 Recording, the repository is made in this order, through the steps' own calls, none of them
 recorded: its files; its settings but `archived`; variables, environments and secrets;
@@ -643,6 +644,8 @@ secrets go in `INTEGRATIONS_SEEDED`, so a listing of them keeps them (below). Th
 read back with plain GETs of its own, field by field, tried again a second later up to five
 times for what GitHub has not settled, and any difference left fails the step, naming each.
 A ruleset's read-back holds what was declared, and may hold more (GitHub's own fields).
+`archived` comes last because an archived repository takes no change; deleting one still
+works, so the scenario's end and the janitor remove it as any other.
 Replaying, nothing is called. A document that is not of this shape is refused in both modes.
 
 TODO: `Given the GitHub repository "o/r" as configured, except:`, which converges what a
