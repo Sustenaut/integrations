@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "Given the GitHub repository \"o/r\" is: declares a whole repository in one JSON document (files, settings, variables, secrets, environments, rulesets, checks, statuses, pulls, releases, tags), made in the test org while recording and read back field by field; nothing replaying. Secrets are sealed with PyNaCl (the testing extra) or libsodium-wrappers (an optional peer)"
-}
