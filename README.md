@@ -288,6 +288,20 @@ A shell script posts to Slack with a command, which takes the token from
 integrations slack post --channel "$USER_ID" --text "the nightly finished"
 ```
 
+A person uploads to storage from their own machine with a token of their own, which this
+signs them in for, at auth.sustenaut.eu's team sign-in, and prints alone on standard output:
+
+```sh
+export SOURCES_TOKEN="$(integrations storage-token)"
+```
+
+The first time it opens a browser (`--device` prints an address to open elsewhere instead, as
+over ssh). Until the session ends, a day after signing in, it only refreshes. The token lasts
+five minutes and is for storage alone. What is kept is the session's refresh token, in
+`$XDG_STATE_HOME/integrations/storage-sign-in.json`, which only its owner may read (a file
+anyone else could read is refused); `--sign-out` ends the session and removes it.
+`--no-sign-in` fails, with 2, where there is no session. Its calls are plugin `auth.sign-in`.
+
 Install it from PyPI, where its distribution is `pubint` (PyPI's `integrations` is another
 project; `import integrations` and the `integrations` command keep their names), pinned by version
 and hash:

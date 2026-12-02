@@ -1,0 +1,38 @@
+{
+  "id": "auth.sign-in",
+  "provider": "Our sign-in service",
+  "use": "Sign a person in at their own machine, for a short token for one of our services",
+  "operations": [
+    {
+      "name": "token",
+      "class": "H",
+      "route": "routed"
+    },
+    {
+      "name": "device",
+      "class": "H",
+      "route": "routed"
+    },
+    {
+      "name": "revoke",
+      "class": "H",
+      "route": "routed"
+    }
+  ],
+  "setup": [
+    "Have the sign-in's realm hold a public client for the service"
+  ],
+  "record": {
+    "keep_headers": ["Content-Type", "Retry-After"],
+    "secret": {
+      "headers": ["Authorization"],
+      "json": ["$.access_token", "$.refresh_token", "$.id_token", "$.device_code", "$.user_code", "$.verification_uri_complete"]
+    }
+  },
+  "detect": {
+    "patterns": [
+      "\\bintegrations\\.clients\\.sign_in\\b",
+      "\\bclients\\.sign_in import\\b"
+    ]
+  }
+}

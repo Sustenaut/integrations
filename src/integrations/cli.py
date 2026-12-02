@@ -182,6 +182,13 @@ def test_org_sweep(org: str | None, older_than_hours: float, caller: Caller | No
     return 0
 
 
+def storage_token(device: bool, sign_in: bool, sign_out: bool) -> int:
+    from .storage_token import run  # noqa: PLC0415
+
+    return run(Caller(os.environ.get("GITHUB_REPOSITORY", "unknown"), "cli"), device=device, sign_in_here=sign_in,
+               sign_out=sign_out)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="integrations", description=__doc__)
     parser.add_argument("--version", action="version", version=f"integrations {__version__}")
@@ -213,7 +220,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--org", default=None, help="the test org: INTEGRATIONS_TEST_ORG, else SustenautTest")
     p.add_argument("--older-than-hours", type=float, default=24.0,
                    help="delete only those made longer ago than this (24: a day)")
+    p = commands.add_parser("storage-token", help="print a five-minute token for storage, for the person at this "
+                                                  "machine, signing them in when needed")
+    p.add_argument("--device", action="store_true", help="sign in on another machine: print the address to open there")
+    p.add_argument("--no-sign-in", action="store_true", help="fail when there is no session, and start none")
+    p.add_argument("--sign-out", action="store_true", help="end the session, and print no token")
     args = parser.parse_args(argv)
+    if args.command == "storage-token":
+        return storage_token(args.device, not args.no_sign_in, args.sign_out)
     if args.command == "test-org":
         return test_org_sweep(args.org, args.older_than_hours)
     if args.command == "migrate":

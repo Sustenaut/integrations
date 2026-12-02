@@ -2,6 +2,14 @@
   "version": 2,
   "uses": [
     {
+      "plugin": "auth.sign-in",
+      "paths": [
+        "src/integrations/clients/sign_in.py",
+        "src/integrations/storage_token.py"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "bitwarden.secrets",
       "paths": [
         "with-secrets.json",

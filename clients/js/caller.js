@@ -13,6 +13,7 @@ export const POLICIES = Object.freeze({
 // timeout and tries where its class's don't fit.
 export const OPERATIONS = Object.freeze({
   "anthropic.api": {"draft":{"class":"M","route":"none"}},
+  "auth.sign-in": {"token":{"class":"H","route":"routed"},"device":{"class":"H","route":"routed"},"revoke":{"class":"H","route":"routed"}},
   "bitwarden.secrets": {"setup":{"class":"M","route":"none"},"read":{"class":"E","route":"reported","repeatable":true},"write":{"class":"E","route":"reported"}},
   "calcom.booking": {"book":{"class":"H","route":"none"},"check":{"class":"S","route":"routed"}},
   "cloudflare.dns": {"reconcile":{"class":"E","route":"routed"},"check":{"class":"S","route":"routed"}},
