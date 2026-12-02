@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.21.0 is released as v0.21.0 from commit 5df54b4483a048accf195737bb837abebd69ddca.",
+      "content": "integrations 0.21.1 is released as v0.21.1 from commit fffb5e9d06713b9bcb76613055bc547fb7cd4e0e.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.21.0",
+            "0.21.1",
             "",
             "",
-            "v0.21.0",
-            "5df54b4483a048accf195737bb837abebd69ddca"
+            "v0.21.1",
+            "fffb5e9d06713b9bcb76613055bc547fb7cd4e0e"
           ]
         ]
       },
-      "scope": "the published release v0.21.0 of integrations",
+      "scope": "the published release v0.21.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "5df54b4483a048accf195737bb837abebd69ddca"
+          "revision": "fffb5e9d06713b9bcb76613055bc547fb7cd4e0e"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.21.0 was released on 2026-12-02 from commit 5df54b4483a048accf195737bb837abebd69ddca with these changes.",
+      "content": "integrations 0.21.1 was released on 2026-12-02 from commit fffb5e9d06713b9bcb76613055bc547fb7cd4e0e with these changes.",
       "data": {
         "columns": [
           {
@@ -58,26 +58,18 @@
         "rows": [
           [
             "added",
-            "integrations storage-token prints a five-minute token for storage for the person at this machine, signing them in at auth.sustenaut.eu's team sign-in in a browser (or --device) and refreshing for a day; --sign-out ends the session; the plugin auth.sign-in and integrations.clients.sign_in"
-          ],
-          [
-            "changed",
-            "A fault's status N on METHOD PATH meets gh api runs too, as what gh makes of it: an exit of 1, the body on stdout and gh: MESSAGE (HTTP N) on stderr; it raises FaultCannotApply under 400 and with --jq, --template or --paginate"
-          ],
-          [
-            "changed",
-            "A Recorder narrows the test org's listings of repositories, variables and secrets to the scenario's own (a plugin's record.narrow), marks the call narrowed, gives the caller the same answer, and raises CannotNarrow for one it cannot narrow"
+            "Given the GitHub repository \"o/r\" is: declares a whole repository in one JSON document (files, settings, variables, secrets, environments, rulesets, checks, statuses, pulls, releases, tags), made in the test org while recording and read back field by field; nothing replaying. Secrets are sealed with PyNaCl (the testing extra) or libsodium-wrappers (an optional peer)"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.21.0 of integrations",
+      "scope": "the published release v0.21.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "5df54b4483a048accf195737bb837abebd69ddca"
+          "revision": "fffb5e9d06713b9bcb76613055bc547fb7cd4e0e"
         }
       ]
     }
