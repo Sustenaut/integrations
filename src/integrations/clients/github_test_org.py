@@ -187,6 +187,26 @@ class GitHubTestOrg:
                  f"pointing {branch} of {self.org}/{name} at its files (from {first})")
         return branch, commit
 
+    def fork(self, upstream: str, name: str, files: dict[str, str]) -> tuple[str, str | None]:
+        """Fork the public repository `upstream` ("OWNER/REPO") into the org as `name`, its
+        default branch only, and wait until GitHub has made it (a fork is made after its 202);
+        then `files` on its default branch as one commit. Returns the default branch and its
+        commit."""
+        owner, _, repo = upstream.partition("/")
+        made = self._call("POST", f"/repos/{quote(owner)}/{quote(repo)}/forks",
+                          {"organization": self.org, "name": name, "default_branch_only": True})
+        if made.status == 422 and b"already exists" in made.body:
+            raise NameTaken(name)
+        branch = (self._ok(made, f"forking {upstream} into {self.org}/{name}") or {}).get("default_branch") or "main"
+        head = self._settled_ref(name, branch)
+        if files:
+            head = self.push(name, branch, files)
+        return branch, head
+
+    def rename(self, name: str, to: str) -> None:
+        """Rename the repository `name` to `to`; GitHub keeps the old name redirecting."""
+        self._ok(self._call("PATCH", self._repo(name), {"name": to}), f"renaming {self.org}/{name} to {to}")
+
     def push(self, name: str, branch: str, files: dict[str, str | None]) -> str:
         """Someone else's commit on `branch`: each file of `files` set to its text, or
         deleted where it is None. A branch that does not exist is made from the default

@@ -16,6 +16,9 @@ from integrations.transports import NAMES, Cassette, Recorder, names_from, use, 
 from pubtest.core import dig, same, show
 from pytest_bdd import given, parsers, scenarios, then, when
 
+# "is now", as a suite that loads integrations.testing.github gets it.
+from integrations.testing.github import repository_is_now  # noqa: F401
+
 from .github_standin import StandInGitHub
 from .providers import records
 
@@ -190,6 +193,54 @@ def how_many_calls(ctx):
 @when("I read INTEGRATIONS_SEEDED")
 def read_seeded(ctx):
     ctx.attempt(lambda: json.loads(os.environ.get("INTEGRATIONS_SEEDED", "null")))
+
+
+@then("every call recorded is github.repo-ops' test-assert")
+def all_asserts(ctx):
+    calls = ctx.recorder.recording()["calls"]
+    assert calls and all((c["plugin"], c["operation"]) == ("github.repo-ops", "test-assert") for c in calls), calls
+
+
+@then(parsers.parse("{count:d} calls were recorded"))
+def calls_recorded(ctx, count):
+    assert len(ctx.recorder.calls) == count, len(ctx.recorder.calls)
+
+
+@when("the scenario replays what it recorded")
+def replays_recorded(ctx, monkeypatch):
+    data = {"format": "integrations.cassette/1", "scenario": "replayed", "current": ctx.recorder.recording()}
+    monkeypatch.setenv("INTEGRATIONS_MODE", "replay")
+    ctx.cassette = Cassette(data, mode="replay")
+    block = use(ctx.cassette)
+    block.__enter__()
+    ctx.cleanup(lambda: block.__exit__(None, None, None))
+    ctx.asked = len(standin(ctx).requests)
+
+
+@then("the stand-in test org was asked nothing since")
+def asked_nothing(ctx):
+    assert len(standin(ctx).requests) == ctx.asked, standin(ctx).requests[ctx.asked:]
+
+
+@when(parsers.parse("I ask whether the GitHub repository \"{name}\" is now '{world}'"))
+def ask_now(ctx, name, world):
+    ctx.attempt(lambda: github.now(ctx, name, json.loads(world)))
+
+
+@given(parsers.parse('the stand-in\'s public repository "{upstream}" holds "{path}"'))
+def upstream(ctx, upstream, path):
+    standin(ctx).upstreams[upstream] = {path: "upstream\n"}
+
+
+@when(parsers.parse('I ask which names INTEGRATIONS_NAMES gives "{old}" and "{new}"'))
+def two_names(ctx, old, new):
+    def which():
+        names = names_from()
+        real_old = next(k for k, v in names.items() if v == old)
+        real_new = next(k for k, v in names.items() if v == new)
+        assert real_old != real_new and real_old.startswith("SustenautTest/rec-") and real_new.startswith("SustenautTest/rec-")
+        return f"{names[real_old.split('/')[1]]} then {names[real_new.split('/')[1]]}, two names in the org"
+    ctx.attempt(which)
 
 
 @when("the scenario's recording ends")

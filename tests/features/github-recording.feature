@@ -665,3 +665,142 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
       | a pull of another state      | {"pulls": [{"head": "a", "base": "main", "files": {"x": "y"}, "state": "draft"}]} | a pull's state is open, closed or merged |
       | a pull of no files           | {"pulls": [{"head": "a", "base": "main", "state": "merged"}]} | the pull from a needs files: GitHub opens no pull request whose head branch has no commits of its own |
       | a pull of empty files        | {"pulls": [{"head": "a", "base": "main", "files": {}}]}       | the pull from a needs files                                 |
+
+  Scenario: Recording, "is now" reads back through the scenario's transport, as test-assert calls, and the replay reads the same
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "old\n"}, "variables": {"A": "1", "WHERE": "{\"repo\": \"o/r\"}"}}
+      """
+    Then the GitHub repository "o/r" is now:
+      """
+      {"variables": {"A": "1", "WHERE": "{\"repo\": \"o/r\"}"}}
+      """
+    And every call recorded is github.repo-ops' test-assert
+    When the scenario replays what it recorded
+    Then the GitHub repository "o/r" is now:
+      """
+      {"variables": {"A": "1", "WHERE": "{\"repo\": \"o/r\"}"}}
+      """
+    And the stand-in test org was asked nothing since
+    And every call the cassette holds was made
+
+  Scenario: Recording, "is now" tries again while what it reads differs, each try recorded, and the replay meets the same tries
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "old\n"}, "variables": {"A": "1"}}
+      """
+    And the code under test records its calls
+    And the stand-in test org shows what it made only after 2 reads
+    Then the GitHub repository "o/r" is now:
+      """
+      {"variables": {"A": "1"}}
+      """
+    And 3 calls were recorded
+    When the scenario replays what it recorded
+    Then the GitHub repository "o/r" is now:
+      """
+      {"variables": {"A": "1"}}
+      """
+    And every call the cassette holds was made
+
+  Scenario: Recording, "is now" fails naming what differs, after its tries
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "old\n"}, "variables": {"A": "1"}}
+      """
+    When I ask whether the GitHub repository "o/r" is now '{"variables": {"A": "2"}, "settings": {"archived": false}}'
+    Then it is refused, saying "is not as the scenario declares it: variables.A is '1', not '2'"
+    When I ask how long the harness slept
+    Then the result is "[1, 1, 1, 1]"
+
+  Scenario: Recording, a fork of a public repository is made in the test org, with the scenario's files on top
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the stand-in's public repository "octocat/Hello-World" holds "README"
+    And the stand-in test org makes a new repository's first branch only after 2 asks
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "mine\n"}, "settings": {"fork_of": "octocat/Hello-World"}}
+      """
+    When I read the stand-in's "o/r"
+    Then the result's "files" is:
+      """
+      {"README": "upstream\n", "a.txt": "mine\n"}
+      """
+    And the GitHub repository "o/r" is now:
+      """
+      {"settings": {"fork_of": "octocat/Hello-World"}}
+      """
+
+  Scenario: Recording, a renamed repository is made under its old name, then renamed, and both names are the scenario's
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_NAMES"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the GitHub repository "o/moved" is:
+      """
+      {"files": {"a.txt": "x\n"}, "settings": {"renamed_from": "o/two"}}
+      """
+    When I ask which names INTEGRATIONS_NAMES gives "o/two" and "o/moved"
+    Then the result is "two then moved, two names in the org"
+    And the GitHub repository "o/moved" is now:
+      """
+      {"settings": {"renamed_from": "o/two"}}
+      """
+
+  Scenario Outline: A declaration of fork or rename that can't be is refused: <why>
+    Given the environment does not set "INTEGRATIONS_MODE"
+    When I declare the GitHub repository "o/r" as '<world>'
+    Then it is refused, saying "<says>"
+
+    Examples:
+      | why                 | world                                                              | says                                                     |
+      | a fork of no owner  | {"settings": {"fork_of": "Hello-World"}}                           | fork_of is the public repository OWNER/REPO              |
+      | both                | {"settings": {"fork_of": "a/b", "renamed_from": "o/c"}}            | a repository is a fork or renamed, not both              |
+
+  Scenario: Recording, auto-merge, secret scanning and vulnerability alerts are made, the repository public for scanning
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "x\n"},
+       "settings": {"allow_auto_merge": true, "vulnerability_alerts": true,
+                    "security_and_analysis": {"secret_scanning": "enabled", "secret_scanning_push_protection": "disabled"}}}
+      """
+    When I ask whether the GitHub repository "o/r" is now '{"settings": {"visibility": "public", "allow_auto_merge": true, "vulnerability_alerts": true, "security_and_analysis": {"secret_scanning": "enabled"}}}'
+    Then it is not refused
+
+  Scenario: Secret scanning declared on a private repository is refused
+    Given the environment does not set "INTEGRATIONS_MODE"
+    When I declare the GitHub repository "o/r" as '{"settings": {"visibility": "private", "security_and_analysis": {"secret_scanning": "enabled"}}}'
+    Then it is refused, saying "secret scanning on a private repository needs GitHub Advanced Security: make it public"

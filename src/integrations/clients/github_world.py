@@ -36,12 +36,15 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from typing import Any
 from urllib.parse import quote
 
 KEYS = ("files", "settings", "variables", "secrets", "environments", "rulesets", "checks", "statuses", "pulls",
         "releases", "tags")
-SETTINGS = ("visibility", "archived", "default_branch")
+SETTINGS = ("visibility", "archived", "default_branch", "fork_of", "renamed_from", "allow_auto_merge",
+            "security_and_analysis", "vulnerability_alerts")
+SCANNING = ("secret_scanning", "secret_scanning_push_protection")
 # What a seeded secret holds: no scenario reads it back, as GitHub shows none.
 DUMMY = "a seeded secret's value"
 # Tries of the read-back, a second apart, for what GitHub has not settled yet.
@@ -86,6 +89,24 @@ def problems(world: Any) -> list[str]:
         out.append("settings' visibility is public or private")
     elif settings.get("visibility") == "private" and (world.get("rulesets") or world.get("environments")):
         out.append("a private repository has no rulesets or environments on GitHub's free plan: make it public")
+    if isinstance(settings, dict):
+        fork = settings.get("fork_of")
+        if fork is not None and not (isinstance(fork, str) and fork.count("/") == 1 and all(fork.split("/"))):
+            out.append("settings' fork_of is the public repository OWNER/REPO it is a fork of")
+        old = settings.get("renamed_from")
+        if old is not None and not (isinstance(old, str) and old.count("/") == 1 and all(old.split("/"))):
+            out.append("settings' renamed_from is the name it had, OWNER/OLD")
+        if fork and old:
+            out.append("a repository is a fork or renamed, not both")
+        for key in ("allow_auto_merge", "vulnerability_alerts"):
+            if key in settings and not isinstance(settings[key], bool):
+                out.append(f"settings' {key} is true or false")
+        scanning = settings.get("security_and_analysis")
+        if scanning is not None and not (isinstance(scanning, dict) and set(scanning) <= set(SCANNING)
+                                         and all(v in ("enabled", "disabled") for v in scanning.values())):
+            out.append(f"settings' security_and_analysis has {', '.join(SCANNING)}, each enabled or disabled")
+        if settings.get("visibility") == "private" and scanning:
+            out.append("secret scanning on a private repository needs GitHub Advanced Security: make it public")
     if "variables" in world:
         texts("variables", world["variables"])
     if "secrets" in world:
@@ -134,7 +155,10 @@ def made_names(world: dict) -> list[str]:
 
 
 def needs_public(world: dict) -> bool:
-    return bool(world.get("rulesets") or world.get("environments")) and \
+    """Whether the step makes it public: GitHub's free plan has rulesets, environments and
+    secret scanning only on a public repository."""
+    return bool(world.get("rulesets") or world.get("environments")
+                or world.get("settings", {}).get("security_and_analysis")) and \
         world.get("settings", {}).get("visibility") is None
 
 
@@ -153,9 +177,22 @@ class World:
     """Converges and reads back one repository of the test org, through `org`
     (`GitHubTestOrg`), whose calls are never recorded."""
 
-    def __init__(self, org: Any, name: str, world: dict):
-        self.org, self.name, self.world = org, name, world
-        self.repo = f"/repos/{quote(org.org)}/{quote(name)}"
+    def __init__(self, org: Any, name: str, world: dict, *, owner: str | None = None, read: Any = None,
+                 exists: Any = None, partial: bool = False, old: str | None = None, sleep: Any = None,
+                 tries: int = TRIES):
+        """`read`, a GET's JSON or None by its path, reads back where `org` does not (a
+        Then's reads, through the scenario's transport); `partial` compares only what
+        `world` names; `old` is the name it had before it was renamed."""
+        self.org, self.name, self.world, self.partial, self.old = org, name, world, partial, old
+        self.owner = owner or org.org
+        self.repo = f"/repos/{quote(self.owner)}/{quote(name)}"
+        self.read = read or (lambda path: self._org_read(path))
+        self.exists = exists or (lambda path: org.get(path).status in (200, 204))
+        self.sleep, self.tries = sleep or (lambda s: org.sleep(s)), tries
+
+    def _org_read(self, path: str) -> Any:
+        response = self.org.get(path)
+        return response.json() if response.ok and response.body else None
 
     # --- calls ----------------------------------------------------------------------------
 
@@ -163,9 +200,9 @@ class World:
         return self.org.api(method, f"{self.repo}{path}", body, f"{doing or method + ' ' + path} of {self.name}")
 
     def answer(self, path: str) -> Any:
-        """A GET's JSON, or None when GitHub has none (404)."""
-        response = self.org.get(f"{self.repo}{path}")
-        return response.json() if response.ok and response.body else None
+        """A GET's JSON, or None when GitHub has none (404), each real name in it the
+        scenario's (INTEGRATIONS_NAMES), as the document says them."""
+        return named(self.read(f"{self.repo}{path}"))
 
     def sha(self, ref: str) -> str:
         return self.call("GET", f"/commits/{quote(ref, safe='')}", doing=f"reading {ref}")["sha"]
@@ -182,9 +219,19 @@ class World:
 
     def converge(self) -> None:
         world, settings = self.world, self.world.get("settings", {})
-        visibility = settings.get("visibility") or ("public" if needs_public(world) else None)
+        visibility = settings.get("visibility") or ("public" if needs_public(world) and not settings.get("fork_of")
+                                                    else None)
         if visibility:
             self.call("PATCH", "", {"visibility": visibility}, "setting the visibility")
+        if "allow_auto_merge" in settings:
+            self.call("PATCH", "", {"allow_auto_merge": settings["allow_auto_merge"]}, "setting auto-merge")
+        if settings.get("security_and_analysis"):
+            self.call("PATCH", "", {"security_and_analysis": {k: {"status": v} for k, v in
+                                                              settings["security_and_analysis"].items()}},
+                      "setting secret scanning")
+        if "vulnerability_alerts" in settings:
+            self.call("PUT" if settings["vulnerability_alerts"] else "DELETE", "/vulnerability-alerts", None,
+                      "setting vulnerability alerts")
         if settings.get("default_branch"):
             branch = settings["default_branch"]
             if self.org.ref(self.name, branch) is None:
@@ -249,17 +296,17 @@ class World:
         """Read the repository back and compare it with what was declared, trying again
         briefly; raises `NotAsDeclared` with every difference left."""
         differences: list[str] = []
-        for attempt in range(TRIES):
+        for attempt in range(self.tries):
             differences = self.differences()
             if not differences:
                 return
-            if attempt < TRIES - 1:
-                self.org.sleep(1)
+            if attempt < self.tries - 1:
+                self.sleep(1)
         raise NotAsDeclared(f"{self.name} is not as the scenario declares it: " + "; ".join(differences))
 
     def differences(self) -> list[str]:
         world, out = self.world, []
-        repo = self.answer("") or {}
+        repo = (self.answer("") or {}) if world.get("files") or world.get("settings") or not self.partial else {}
         branch = repo.get("default_branch")
         for path, text in world.get("files", {}).items():
             found = self.answer(f"/contents/{quote(path)}?ref={quote(branch or '', safe='')}")
@@ -268,9 +315,26 @@ class World:
             if got != text:
                 out.append(f"files.{path} is {got!r}, not {text!r}")
         settings = world.get("settings", {})
-        wanted = {**({"visibility": "public"} if needs_public(world) else {}), **settings}
+        wanted = {**({"visibility": "public"} if needs_public(world) and not self.partial else {}), **settings}
         for key, value in wanted.items():
-            if repo.get(key) != value:
+            if key == "fork_of":
+                got = (repo.get("parent") or {}).get("full_name") if repo.get("fork") else None
+                if got != value:
+                    out.append(f"settings.fork_of is {got!r}, not {value!r}")
+            elif key == "renamed_from":
+                moved = named(self.read(f"/repos/{quote(self.owner)}/{quote(self.old or '')}")) if self.old else None
+                if (moved or {}).get("full_name") != repo.get("full_name"):
+                    out.append(f"settings.renamed_from: {value} does not lead to {repo.get('full_name')}")
+            elif key == "security_and_analysis":
+                for name, status in value.items():
+                    got = ((repo.get(key) or {}).get(name) or {}).get("status")
+                    if got != status:
+                        out.append(f"settings.{key}.{name} is {got!r}, not {status!r}")
+            elif key == "vulnerability_alerts":
+                got = self.exists(f"{self.repo}/vulnerability-alerts")
+                if got != value:
+                    out.append(f"settings.vulnerability_alerts is {got!r}, not {value!r}")
+            elif repo.get(key) != value:
                 out.append(f"settings.{key} is {repo.get(key)!r}, not {value!r}")
         out += self._settings_back("", world.get("variables", {}), world.get("secrets", []))
         for env, holds in world.get("environments", {}).items():
@@ -279,7 +343,7 @@ class World:
                 out.append(f"environments.{env} is not there")
                 continue
             out += self._settings_back(at, holds.get("variables", {}), holds.get("secrets", []), f"environments.{env}.")
-        listed = self.answer("/rulesets") or []
+        listed = (self.answer("/rulesets") or []) if world.get("rulesets") else []
         for ruleset in world.get("rulesets", []):
             found = next((r for r in listed if r.get("name") == ruleset["name"]), None)
             full = self.answer(f"/rulesets/{found['id']}") if found else None
@@ -319,7 +383,7 @@ class World:
             found = (self.answer(f"/commits/{sha}/status") or {}).get("statuses", []) if sha else []
             if not any(s.get("context") == status["context"] and s.get("state") == status["state"] for s in found):
                 out.append(f"statuses.{status['context']} on {status['ref']} is not {status['state']}")
-        pulls = self.answer("/pulls?state=all&per_page=100") or []
+        pulls = (self.answer("/pulls?state=all&per_page=100") or []) if world.get("pulls") else []
         for pull in world.get("pulls", []):
             found = next((p for p in pulls if (p.get("head") or {}).get("ref") == pull["head"]
                           and (p.get("base") or {}).get("ref") == pull["base"]), None)
@@ -343,6 +407,24 @@ class World:
             if not isinstance(found, dict) or (found.get("object") or {}).get("sha") != want:
                 out.append(f"tags.{tag['name']} is not on {tag['ref']}")
         return out
+
+
+def named(value: Any, names: dict[str, str] | None = None) -> Any:
+    """`value` with each real name a recording mapped (INTEGRATIONS_NAMES) as the
+    scenario's, where it is a whole name: in strings, keys and JSON held in strings."""
+    if names is None:
+        from ..transports import names_from  # noqa: PLC0415
+        names = {k: v for k, v in names_from().items() if not v.startswith("⟦")}
+    if not names:
+        return value
+    if isinstance(value, dict):
+        return {named(k, names): named(v, names) for k, v in value.items()}
+    if isinstance(value, list):
+        return [named(v, names) for v in value]
+    if not isinstance(value, str):
+        return value
+    pattern = re.compile("|".join(rf"(?<![\w.-]){re.escape(k)}(?![\w-])" for k in sorted(names, key=len, reverse=True)))
+    return pattern.sub(lambda m: names[m.group(0)], value)
 
 
 def subset(want: Any, got: Any) -> bool:

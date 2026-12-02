@@ -648,6 +648,39 @@ A ruleset's read-back holds what was declared, and may hold more (GitHub's own f
 works, so the scenario's end and the janitor remove it as any other.
 Replaying, nothing is called. A document that is not of this shape is refused in both modes.
 
+`settings` also takes `allow_auto_merge` (true or false), `vulnerability_alerts` (true or
+false), `security_and_analysis` (`{"secret_scanning": "enabled", "secret_scanning_push_protection":
+"disabled"}`), `fork_of` and `renamed_from`. Secret scanning on a private repository needs
+GitHub Advanced Security, so declaring it makes the repository public too, as rulesets and
+environments do. `"fork_of": "OWNER/REPO"` makes the repository a fork of that public
+repository, outside the test org, under its `rec-*` name, its default branch only, waiting
+until GitHub has made it (a fork comes after its 202), with the document's files committed on
+top. `"renamed_from": "o/OLD"` makes it under a `rec-*` name of its own first, then renames
+it, and maps that old name to `o/OLD` too, so the code under test may call either. A
+repository is a fork or renamed, not both. The read-back checks both: the fork's parent, and
+the old name leading to the new one.
+
+| Step | Recording | Replaying |
+|---|---|---|
+| `Then the GitHub repository "o/r" is now:` + a part of the document | The repository read back against only the fields it names, each real name in what is read written as the scenario's | The same reads, answered by the cassette |
+
+`is now:` (and `now(ctx, "o/r", document)` in Python and Node, for a scenario that builds what
+it checks in code) reads through the scenario's transport, so its reads are recorded and
+replayed. They are `github.repo-ops`' `test-assert` operation, which pubtest's counts of the
+code's calls leave out. A ruleset is compared as a subset of what GitHub has, and a secret by
+its name alone. While recording, a read that differs is tried again a second later, up to five
+times, every try recorded; a replay meets the same tries, on the scenario's clock. It reads
+with GETs of the repository (`/repos/O/R`), its contents, variables and secrets (the
+repository's and each environment's), environments, rulesets, `vulnerability-alerts`,
+commits' check runs and statuses, pulls, releases by tag and tags: what `contents`,
+`administration`, `actions`, `checks`, `pull requests`, `secrets`, `variables`,
+`environments` and `statuses` read take, which the recorder app has.
+
+A program row may declare `method`, the HTTP method a run of it is (`gh secret set`: PUT,
+`gh variable set`: POST, `gh repo view` and `gh release view`: GET), and a `gh api` run is its
+own METHOD PATH, as a fault matches it (`transports.program_http`, `programHttp`; gh posts
+every GraphQL request, a query too), so pubtest can count what a scenario wrote.
+
 TODO: `Given the GitHub repository "o/r" as configured, except:`, which converges what a
 repository's own pubrules.json says of its GitHub settings and then the document's
 differences, waits for that pubrules.json section to be designed.

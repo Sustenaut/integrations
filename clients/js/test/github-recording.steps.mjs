@@ -6,7 +6,7 @@ import { dig } from "@sustenaut/pubtest";
 import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Caller, MemorySink } from "../caller.js";
-import { commit, declare, github, hold, push, repositories, token, useNetwork } from "../testing-github.js";
+import { commit, declare, github, hold, now, push, repositories, token, useNetwork } from "../testing-github.js";
 import { Cassette, NAMES, Recorder, namesFrom, use, useClock } from "../transports.js";
 import { StandInGitHub } from "./github-standin.mjs";
 
@@ -35,9 +35,56 @@ When("the code under test lists the test org's repositories", async function () 
   });
 });
 
-const [, , , declares] = github.steps;
+const [, , , declares, nowIs] = github.steps;
 Given(declares[1], function (name, doc) {
   return declares[2](this.pubtest, name, doc);
+});
+Then(nowIs[1], function (name, doc) {
+  return nowIs[2](this.pubtest, name, doc);
+});
+
+Then("every call recorded is github.repo-ops' test-assert", function () {
+  const { calls } = this.recorder.recording();
+  if (!calls.length || !calls.every((c) => c.plugin === "github.repo-ops" && c.operation === "test-assert")) throw new Error(JSON.stringify(calls));
+});
+
+Then("{int} calls were recorded", function (count) {
+  if (this.recorder.calls.length !== count) throw new Error(`${this.recorder.calls.length} calls were recorded`);
+});
+
+When("the scenario replays what it recorded", function () {
+  const data = { format: "integrations.cassette/1", scenario: "replayed", current: this.recorder.recording() };
+  const was = process.env.INTEGRATIONS_MODE;
+  process.env.INTEGRATIONS_MODE = "replay";
+  this.pubtest.cleanup(() => {
+    if (was === undefined) delete process.env.INTEGRATIONS_MODE;
+    else process.env.INTEGRATIONS_MODE = was;
+  });
+  this.cassette = new Cassette(data, { mode: "replay" });
+  this.pubtest.cleanup(use(this.cassette));
+  this.asked = this.standin.requests.length;
+});
+
+Then("the stand-in test org was asked nothing since", function () {
+  if (this.standin.requests.length !== this.asked) throw new Error(JSON.stringify(this.standin.requests.slice(this.asked)));
+});
+
+When("I ask whether the GitHub repository {string} is now {string}", async function (name, world) {
+  await this.attempt(() => now(this.pubtest, name, JSON.parse(world)));
+});
+
+Given("the stand-in's public repository {string} holds {string}", function (upstream, file) {
+  this.standin.upstreams[upstream] = { [file]: "upstream\n" };
+});
+
+When("I ask which names INTEGRATIONS_NAMES gives {string} and {string}", async function (old, renamed) {
+  await this.attempt(() => {
+    const names = namesFrom();
+    const realOld = Object.keys(names).find((k) => names[k] === old);
+    const realNew = Object.keys(names).find((k) => names[k] === renamed);
+    if (realOld === realNew || !realOld.startsWith("SustenautTest/rec-") || !realNew.startsWith("SustenautTest/rec-")) throw new Error(JSON.stringify(names));
+    return `${names[realOld.split("/")[1]]} then ${names[realNew.split("/")[1]]}, two names in the org`;
+  });
 });
 
 When("I read the stand-in's {string}", async function (name) {
