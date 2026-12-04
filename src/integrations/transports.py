@@ -1739,7 +1739,8 @@ class Fault:
         if len(words) > at and not words[at].isupper():
             self.operation, at = words[at], at + 1
         self.method = words[at] if len(words) > at else None
-        self.path = _glob(words[at + 1]) if len(words) > at + 1 else None
+        # A path is matched without its leading slash: "GET repos/o/r" and "GET /repos/o/r" are one rule.
+        self.path = _glob(words[at + 1].lstrip("/")) if len(words) > at + 1 else None
         self.program, self.argv = rule.get("program"), rule.get("argv")
         self.nth = str(rule.get("nth", "*"))
         self.effect, _, self.argument = str(rule["effect"]).partition(" ")
@@ -1764,13 +1765,13 @@ class Fault:
             if self.method:  # an answer's status, of a call of the API through gh
                 asked = None if self.program or self.effect != "status" else gh_api_call(request.argv)
                 return (asked is not None and self.method == asked[0]
-                        and (not self.path or bool(self.path.match(said(asked[1])))))
+                        and (not self.path or bool(self.path.match(said(asked[1]).lstrip("/")))))
             return (self.program in (None, request.name)
                     and (not self.argv or registry.argv_matches(self.argv, [said(a) for a in request.argv[1:]])))
         if self.program or (self.method and self.method != request.method.upper()):
             return False
         m = URL.match(request.url)
-        return not self.path or bool(self.path.match(said(m.group(3) or "/" if m else request.url)))
+        return not self.path or bool(self.path.match(said(m.group(3) or "/" if m else request.url).lstrip("/")))
 
     def applies(self) -> bool:
         if self.nth == "*":

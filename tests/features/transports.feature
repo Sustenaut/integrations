@@ -262,6 +262,25 @@ Feature: Record and replay: the transport a caller given none uses, cassettes in
       | plugin            | outcome | status |
       | github.board-read | refused | 418    |
 
+  Scenario Outline: A fault's path is the same rule with or without its leading slash: <path>
+    Given a scratch directory
+    And a file "c.json" holding the cassette of "tests/vectors/cassettes/match.json"
+    And the environment sets "INTEGRATIONS_MODE" to "replay"
+    And the environment sets "PUBTEST_RUN" to "1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "INTEGRATIONS_FAULTS" to "[{"match": "github GET <path>", "effect": "status 418", "body": {"message": "no"}}]"
+    When a caller given no transport calls "github.board-read" "read" with "GET https://api.github.com/repos/o/r/pulls?state=open&per_page=100"
+    Then the result is:
+      """
+      {"status": 418, "json": {"message": "no"}}
+      """
+
+    Examples:
+      | path             |
+      | /repos/o/r/pulls |
+      | repos/o/r/pulls  |
+      | repos/*/pulls    |
+
   Scenario: A fault says the scenario's names whatever transport it is around: a cassette, or the harness's own
     Given a scratch directory
     And a file "c.json" holding the cassette of "tests/vectors/cassettes/match.json"
