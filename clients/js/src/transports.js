@@ -451,6 +451,56 @@ export class CannotNarrow extends Error {
   }
 }
 
+// A recording's git call that reaches a GitHub repository not of the test org: a name the
+// scenario says (o/r) that nothing mapped, or another owner's. It is not made.
+export class OutsideTestOrg extends Error {
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+// The git operations that reach a remote: a recording against a test org makes them of its
+// repositories alone.
+const GIT_REMOTE = new Set(["git-push", "git-fetch", "git-ls-remote"]);
+const GITHUB_REPO = /(?:^|[/@])github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
+const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// The options of git's fetch, pull, push, ls-remote and clone that take the next argument as their value.
+const GIT_VALUED = new Set(["-b", "-c", "-j", "-o", "--branch", "--config", "--deepen", "--depth", "--exec", "--filter",
+  "--jobs", "--negotiation-tip", "--origin", "--push-option", "--receive-pack", "--reference", "--reference-if-able",
+  "--refmap", "--repo", "--separate-git-dir", "--server-option", "--shallow-exclude", "--shallow-since", "--sort",
+  "--template", "--upload-pack"]);
+
+// The owners of the real repositories a recording names: the test org.
+const testOwners = (names) => new Set(Object.keys(names).filter((k) => k.includes("/") && !isLabel(k)).map((k) => k.split("/")[0].toLowerCase()));
+
+// The URL of the remote a git call reaches: its first argument that is no option, a URL, or
+// a remote's name, whose URL run reads from git's configuration; origin's when it names
+// none. null where that can't be told.
+async function gitRemote(request, run) {
+  const called = programCall(request.argv);
+  const words = called ? called[2].split("\0").slice(0, -1) : [];
+  if (!words.length || words[0] === "remote" || words[0] === "submodule") return null;
+  const leading = request.argv.slice(1, request.argv.length - words.length);
+  let word = "origin";
+  for (let i = 1; i < words.length; i += 1) {
+    if (words[i] === "--") {
+      word = words[i + 1] ?? word;
+      break;
+    }
+    if (GIT_VALUED.has(words[i])) i += 1;
+    else if (!words[i].startsWith("-")) {
+      word = words[i];
+      break;
+    }
+  }
+  if (word.includes("://") || GITHUB_REPO.test(word)) return word;
+  if (!REMOTE_NAME.test(word)) return null;
+  const argv = [request.argv[0], ...leading, "config", "--get", `remote.${word}.url`];
+  const said = await run({ argv, name: programName(argv[0]), input: null, env: { ...request.env }, cwd: request.cwd, secretInput: false, plugin: request.plugin, operation: "git-local", local: true });
+  return said.ok ? said.text().trim() : null;
+}
+
 // A fault that has no way to answer the call it matched.
 export class FaultCannotApply extends Error {
   constructor(message) {
@@ -1618,6 +1668,22 @@ export class Recorder {
     this.root = cassettesDir(path);
   }
 
+  // Refuses a git call to a GitHub repository whose owner is not the test org's, where the
+  // recording names the test org's repositories (INTEGRATIONS_NAMES, its own names): one the
+  // scenario says as o/r, with nothing to map it, reaches whoever owns o/r on GitHub. A push
+  // is refused so with no repository named too, against the test org (INTEGRATIONS_TEST_ORG,
+  // else SustenautTest).
+  async #onlyTestOrg(request, timeout) {
+    let owners = testOwners({ ...namesFrom(), ...this.names });
+    if (!owners.size && request.operation === "git-push") owners = new Set([(env()[TEST_ORG] || DEFAULT_TEST_ORG).toLowerCase()]); // no repository declared: a push goes to the test org alone
+    if (!owners.size) return;
+    const url = await gitRemote(request, (asked) => this.inner.run(asked, timeout));
+    const m = GITHUB_REPO.exec(url ?? "");
+    if (m && !owners.has(m[1].toLowerCase())) {
+      throw new OutsideTestOrg(`${request.operation.replace("-", " ")} reaches github.com/${m[1]}/${m[2]}, which is not the test org's (${[...owners].sort().join(", ")}): a recording reaches only its scenario's repositories, so give the remote from a name a step maps (o/r)`);
+    }
+  }
+
   fetch = async (url, init = {}) => {
     const request = await readRequest(url, init);
     const started = this.clock();
@@ -1636,8 +1702,11 @@ export class Recorder {
   };
 
   // Runs it through inner and keeps it, unless it is local.
+  // A git call that reaches a GitHub repository not of the test org throws OutsideTestOrg,
+  // and is not made.
   run = async (request, timeout) => {
     if (request.local) return this.inner.run(request, timeout);
+    if (GIT_REMOTE.has(request.operation)) await this.#onlyTestOrg(request, timeout);
     const started = this.clock();
     let result = await this.inner.run(request, timeout);
     const seen = seenBy(request, this.plugins.record(request.plugin));
@@ -1821,21 +1890,25 @@ export class Fault {
     if ((PROGRAM_EFFECTS.has(this.effect) || this.argv) && !this.program) throw new Error(`the fault "${rule.effect}" needs the program it is of`);
   }
 
-  matches(request) {
+  // Whether this rule is of request; its path and arguments are read through rename first,
+  // when given, so that a rule says the scenario's names (o/r) while recording, when the
+  // call holds the test org's.
+  matches(request, rename = null) {
+    const said = rename ?? ((text) => text);
     const plugin = request.plugin ?? "";
     if (this.plugin !== "*" && plugin !== this.plugin && !plugin.startsWith(`${this.plugin}.`)) return false;
     if (this.operation && this.operation !== request.operation) return false;
     if (isProgram(request)) {
       if (this.method) { // an answer's status, of a call of the API through gh
         const asked = this.program === null && this.effect === "status" ? ghApiCall(request.argv) : null;
-        return asked !== null && this.method === asked[0] && (!this.path || this.path.test(asked[1]));
+        return asked !== null && this.method === asked[0] && (!this.path || this.path.test(said(asked[1])));
       }
-      return (this.program === null || this.program === request.name) && (!this.argv || argvMatches(this.argv, request.argv.slice(1)));
+      return (this.program === null || this.program === request.name) && (!this.argv || argvMatches(this.argv, request.argv.slice(1).map(said)));
     }
     if (this.program) return false;
     if (this.method && this.method !== request.method.toUpperCase()) return false;
     const m = URL_PARTS.exec(request.url);
-    return !this.path || this.path.test(m ? m[3] || "/" : request.url);
+    return !this.path || this.path.test(said(m ? m[3] || "/" : request.url));
   }
 
   applies() {
@@ -1868,6 +1941,10 @@ export class Fault {
 // for; that is what gh makes of it, an exit of 1 with the body on stdout and
 // "gh: MESSAGE (HTTP N)" on stderr, and throws FaultCannotApply for N under 400 or with an
 // option that shapes gh's output (--jq, --template, --paginate).
+// A rule says the scenario's names (repos/o/r/...) in both modes: a call's path and
+// arguments are read with the test org's names as the scenario's (INTEGRATIONS_NAMES, and a
+// Recorder's own where inner is one), so a fault holds while recording and the real call is
+// never made.
 export class Faulty {
   slept = 0;
 
@@ -1875,12 +1952,21 @@ export class Faulty {
     Object.assign(this, { inner: asTransport(inner), rules: rules.map((r) => new Fault(r)), advance, shared });
   }
 
+  // The test org's names as the scenario's, by INTEGRATIONS_NAMES, and the Recorder's own
+  // where inner is one: a rule says o/r in both modes, and so holds while recording, before
+  // the real call is made, whatever is under it. A replay's calls say o/r already, so
+  // nothing changes there.
+  #scenarios() {
+    return renamer({ ...namesFrom(), ...(this.inner instanceof Recorder ? this.inner.names : {}) });
+  }
+
   #choose(request) {
+    const rename = this.#scenarios();
     return holding(this.shared, () => {
       for (const entry of others(this.shared)) if ("fault" in entry) this.rules[entry.fault].seen += 1;
       let chosen = null;
       this.rules.forEach((fault, i) => {
-        if (!fault.matches(request)) return;
+        if (!fault.matches(request, rename)) return;
         fault.seen += 1;
         this.shared?.tell({ fault: i });
         if (chosen === null && fault.applies()) chosen = fault;

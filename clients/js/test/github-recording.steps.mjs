@@ -77,6 +77,15 @@ Given("the stand-in's public repository {string} holds {string}", function (upst
   this.standin.upstreams[upstream] = { [file]: "upstream\n" };
 });
 
+Given("the stand-in test org has a fork of {string} already, {string}", function (upstream, name) {
+  this.standin.addRepo(name, new Date().toISOString().slice(0, 19) + "Z", { ...this.standin.upstreams[upstream] });
+  Object.assign(this.standin.repos[name], { fork: true, parent: upstream, visibility: "public", private: false });
+});
+
+Given("the stand-in test org refuses a second fork of a repository, as a name taken", function () {
+  this.standin.secondFork = "refused";
+});
+
 When("I ask which names INTEGRATIONS_NAMES gives {string} and {string}", async function (old, renamed) {
   await this.attempt(() => {
     const names = namesFrom();

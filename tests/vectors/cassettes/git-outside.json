@@ -1,0 +1,213 @@
+{
+  "description": "A recording's git call that reaches a GitHub repository not of the test org is refused and not made: the scenario's o/r that nothing mapped, given or read from the remote's configuration, or another owner's; the test org's own is recorded as o/r",
+  "scenario": "vectors: git outside",
+  "names": {
+    "SustenautTest/rec-x-1": "o/r",
+    "rec-x-1": "r",
+    "SustenautTest": "o"
+  },
+  "record": [
+    {
+      "exit": 0,
+      "stdout": {
+        "text": "https://github.com/o/r.git\n"
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 10
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "text": "abc\trefs/heads/main\n"
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 10
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "text": "https://github.com/SustenautTest/rec-x-1.git\n"
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 10
+    },
+    {
+      "exit": 0,
+      "stdout": {
+        "text": ""
+      },
+      "stderr": {
+        "text": ""
+      },
+      "elapsed_ms": 10
+    }
+  ],
+  "steps": [
+    {
+      "run": {
+        "argv": [
+          "git",
+          "push",
+          "origin",
+          "main"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "git",
+          "-C",
+          "w",
+          "push",
+          "https://github.com/someone/else.git",
+          "main"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "git",
+          "ls-remote",
+          "https://github.com/SustenautTest/rec-x-1.git"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "git",
+          "fetch",
+          "--depth",
+          "1",
+          "upstream"
+        ]
+      }
+    },
+    {
+      "save": true
+    }
+  ],
+  "absent": [
+    "SustenautTest",
+    "rec-x-1"
+  ],
+  "expect": {
+    "results": [
+      {
+        "raises": "OutsideTestOrg",
+        "mentions": [
+          "git push reaches github.com/o/r, which is not the test org's (sustenauttest)"
+        ]
+      },
+      {
+        "raises": "OutsideTestOrg",
+        "mentions": [
+          "git push reaches github.com/someone/else, which"
+        ]
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": "abc\trefs/heads/main\n"
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "exit": 0,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": ""
+        }
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: git outside",
+          "current": {
+            "volatile": {},
+            "calls": [
+              {
+                "kind": "program",
+                "plugin": "local.tools",
+                "operation": "git-ls-remote",
+                "request": {
+                  "argv": [
+                    "git",
+                    "ls-remote",
+                    "https://github.com/o/r.git"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent",
+                    "CARGO_REGISTRY_TOKEN": "absent",
+                    "NODE_AUTH_TOKEN": "absent",
+                    "NPM_TOKEN": "absent",
+                    "UV_PUBLISH_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "text": "abc\trefs/heads/main\n"
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 10
+              },
+              {
+                "kind": "program",
+                "plugin": "local.tools",
+                "operation": "git-fetch",
+                "request": {
+                  "argv": [
+                    "git",
+                    "fetch",
+                    "--depth",
+                    "1",
+                    "upstream"
+                  ],
+                  "input": null,
+                  "env": {
+                    "GH_TOKEN": "absent",
+                    "GITHUB_TOKEN": "absent",
+                    "CARGO_REGISTRY_TOKEN": "absent",
+                    "NODE_AUTH_TOKEN": "absent",
+                    "NPM_TOKEN": "absent",
+                    "UV_PUBLISH_TOKEN": "absent"
+                  }
+                },
+                "result": {
+                  "exit": 0,
+                  "stdout": {
+                    "text": ""
+                  },
+                  "stderr": {
+                    "text": ""
+                  }
+                },
+                "elapsed_ms": 10
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      }
+    ]
+  }
+}

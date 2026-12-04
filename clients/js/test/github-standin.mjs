@@ -18,6 +18,7 @@ export class StandInGitHub {
   refuse = {}; // "METHOD /path-pattern" -> status
   unsettled = 0; // a new repository's first branch is not there for this many asks
   upstreams = {}; // public repositories outside the org, by OWNER/REPO
+  secondFork = "existing"; // how a fork of a repository the org has one of is answered
   moved = {}; // a renamed repository's old name -> its new one
   forgets = new Set(); // what it answers it made, and then has not
   lag = 0; // a variable it made shows only after this many reads back
@@ -320,6 +321,9 @@ export class StandInGitHub {
   // 202 and makes it after (the unsettled asks stand for that).
   #fork(upstream, body) {
     if (!(upstream in this.upstreams) || body.organization !== this.org) return json(404, { message: "Not Found" });
+    const had = Object.values(this.repos).find((r) => r.parent === upstream);
+    if (had && this.secondFork === "refused") return json(422, { message: "Repository creation failed: name already exists on this account" });
+    if (had) return json(202, this.shown(had)); // GitHub answers with the fork the org has
     if (body.name in this.repos) return json(422, { message: "Repository creation failed: name already exists on this account" });
     this.addRepo(body.name, new Date().toISOString().slice(0, 19) + "Z", { ...this.upstreams[upstream] });
     Object.assign(this.repos[body.name], { fork: true, parent: upstream, visibility: "public", private: false });
