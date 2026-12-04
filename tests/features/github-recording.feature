@@ -269,6 +269,33 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     Then the result's "refused" includes "writing a tree in SustenautTest/rec-"
     And the result's "left" is "[]"
 
+  Scenario: Recording, a repository an earlier operation still holds is asked again, waiting longer each time
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/git/trees" that an earlier operation is still in progress 3 times
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When I ask how long the harness slept
+    Then the result is "[1, 2, 4]"
+
+  Scenario: Recording, a repository an earlier operation holds for too long is refused, saying so
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/git/trees" that an earlier operation is still in progress 8 times
+    And the harness's sleep is kept
+    When I set up the GitHub repository "o/r" holding "{"a.txt": "old\n"}", and the scenario's recording ends
+    Then the result's "refused" includes "operation is still in progress"
+    And the result's "left" is "[]"
+
   Scenario: Recording with the app's client id, key and installation id mints its installation token
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"

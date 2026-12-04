@@ -83,6 +83,14 @@ def token_from_env(caller: Caller, env: dict[str, str] | None = None) -> Callabl
     return AppToken(caller, env[CLIENT_ID], env[APP_KEY], env[INSTALLATION_ID], clock=time.time)
 
 
+BUSY_TRIES = 8  # 1+2+4+8*4 = 39 s of waiting at most
+
+
+def _busy(response: Response) -> bool:
+    """GitHub's 422 for a repository an earlier operation still holds, which passes."""
+    return response.status == 422 and b"operation is still in progress" in (response.body or b"")
+
+
 class GitHubTestOrg:
     """The test org's repositories, through `caller` (given its own transport) with
     `token`. `operation` is the github.repo-ops operation its calls are: `test-org` for
@@ -101,13 +109,20 @@ class GitHubTestOrg:
     # --- calls ---------------------------------------------------------------------
 
     def _call(self, method: str, path: str, body: Any = None) -> Response:
-        headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
-                   "X-GitHub-Api-Version": "2022-11-28"}
-        data = None
-        if body is not None:
-            headers["Content-Type"] = "application/json"
-            data = json.dumps(body).encode("utf-8")
-        return self.caller.call(PLUGIN, self.operation, Request(method, f"{API}{path}", headers, data))
+        """One call, asked again while GitHub answers that an earlier operation on the
+        repository (a rename, a visibility change) is still in progress: it waits 1, 2, 4,
+        then 8 s at a time, BUSY_TRIES asks in all."""
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        for attempt in range(BUSY_TRIES):
+            headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
+                       "X-GitHub-Api-Version": "2022-11-28"}
+            if data is not None:
+                headers["Content-Type"] = "application/json"
+            response = self.caller.call(PLUGIN, self.operation, Request(method, f"{API}{path}", headers, data))
+            if not _busy(response) or attempt == BUSY_TRIES - 1:
+                return response
+            self.sleep(min(2 ** attempt, 8))
+        raise AssertionError("unreachable")  # pragma: no cover
 
     def _ok(self, response: Response, doing: str) -> Any:
         if not response.ok:

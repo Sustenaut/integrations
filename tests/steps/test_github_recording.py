@@ -68,6 +68,12 @@ def standin_refuses(ctx, rule, status):
     standin(ctx).refuse[rule] = status
 
 
+@given(parsers.parse('the stand-in test org answers "{rule}" that an earlier operation is still in progress '
+                     '{count:d} times'))
+def standin_busy(ctx, rule, count):
+    standin(ctx).busy[rule] = count
+
+
 @given(parsers.parse('the recorder app\'s client id "{client_id}", installation id "{installation}" and a key of '
                      'its own are in the environment'))
 def app_credentials(ctx, monkeypatch, client_id, installation):
