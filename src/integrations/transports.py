@@ -92,7 +92,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
-from urllib.parse import quote
+from urllib.parse import quote, unquote_plus
 
 from . import __version__, registry
 from .calls import MIN_SECRET, Network, Programs, ProgramRequest, ProgramResult, Request, Response, Transport
@@ -138,6 +138,8 @@ HTTP_DATE = re.compile(r"[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d
 SHA = re.compile(r"[0-9a-f]{40}")
 TOKEN = re.compile(r"gh[opsur]_[A-Za-z0-9_]+")
 DIGITS = re.compile(r"[0-9]+")
+# A form body: name=value pairs joined by &, nothing else.
+FORM = re.compile(r"[^=&\s{\[]+=[^&\s]*(?:&[^=&\s]+=[^&\s]*)*")
 GRAPHQL_NAME = re.compile(r"^\s*(?:query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]*)")
 STAND_IN_EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 
@@ -522,6 +524,7 @@ class _Normaliser:
         self.secret_headers = {h.lower() for h in rules["secret"]["headers"]}
         self.secret_query = set(rules["secret"]["query"])
         self.secret_pairs = [re.compile(rf"(?<=[?&]{re.escape(n)}=)[^&#]+") for n in rules["secret"]["query"]]
+        self.secret_form = set(rules["secret"].get("form", []))
 
     def text(self, text: str, where: str) -> str:
         text = _escape(text, self.map.labels)
@@ -612,7 +615,27 @@ class _Normaliser:
                 return {"json": self.json(json.loads(text), side, f"{where}.{name}", [])}
             except ValueError:
                 pass
-        return {"text": self.text(text, f"{where}.{name}")}
+        form = self.form(text, side, f"{where}.{name}")
+        return {"text": form if form is not None else self.text(text, f"{where}.{name}")}
+
+    def form(self, text: str, side: str, where: str) -> str | None:
+        """A form body (name=value&...) holding a field `secret.form` names: those fields'
+        values replaced, as secret query parameters are, in both their sent and their decoded
+        form; the other fields as text. None for a body that is no such form."""
+        if not self.secret_form or not FORM.fullmatch(text):
+            return None
+        pairs = [pair.partition("=") for pair in text.split("&")]
+        if not any(unquote_plus(n) in self.secret_form for n, _, _ in pairs):
+            return None
+        out = []
+        for name, eq, value in pairs:
+            if unquote_plus(name) not in self.secret_form:
+                out.append(name + eq + self.text(value, f"{where}.{name}"))
+                continue
+            if isinstance(self.map, _Writer):
+                self.map.saw_secret(unquote_plus(value), f"{where}.{name}")
+            out.append(name + eq + self.map.secret(value, side, f"{where}.{name}"))
+        return "&".join(out)
 
     def argument(self, arg: str, where: str) -> str:
         """One of a program's arguments: JSON by its paths, else text, and each part of

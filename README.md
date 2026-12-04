@@ -545,7 +545,7 @@ never loose, and kept as it is where the cassette's map holds it. Real text hold
 
 **Secrets.** A recording never holds a secret's value: secret headers (and
 `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` for every plugin) are
-dropped, secret query parameters and JSON paths replaced (`⟦integrations:secret⟧` in a
+dropped, secret query parameters, form fields and JSON paths replaced (`⟦integrations:secret⟧` in a
 request, `⟦integrations:secret:N⟧` in an answer, replayed as a token). `save()` then looks
 for every secret value it saw, of four characters or more, anywhere in what it would write,
 and raises `SecretInRecording` without writing anything when one is there.
@@ -567,7 +567,7 @@ A plugin's optional `record` says how its calls are recorded:
 | `extends` | A shared file, `"_github"` for `plugins/_github.json`, whose rules these are merged over: lists joined, objects merged, the rest replaced. Only the record block extends |
 | `keep_headers` | The headers kept, of requests and answers; every other is dropped |
 | `volatile` | `headers`, `json` (JSONPath-lite: `$.a.b`, `$..key`, `$.a[*].b`, `$.a.*`) and `values` (a regex per kind, for a value anywhere) |
-| `secret` | `headers` dropped, `json` paths and `query` parameters replaced, `env` variables written as present or absent |
+| `secret` | `headers` dropped, `json` paths, `query` parameters and `form` fields (of a form body, `name=value&...`) replaced, `env` variables written as present or absent |
 | `env` | The variables a program call's recording keeps, and is matched by |
 | `match` | `url` (`scheme+host+path+sorted-query`), `body` (`json`, compared as parsed JSON after normalising, or `text`, exact) and `graphql` (`query-name+variables`: the operation's name and its variables) |
 | `customers` | The set of test customers recordings are made with, such as `github.test` |

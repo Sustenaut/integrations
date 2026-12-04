@@ -97,11 +97,11 @@ def _record_block(name: str, seen: tuple[str, ...] = ()) -> dict:
 def record(plugin_id: str | None) -> dict:
     """The record rules of `plugin_id`, its `extends` merged, every field there:
     `keep_headers`, `volatile` (`headers`, `json`, `values`), `secret`
-    (`headers`, `json`, `query`, `env`), `match` (`url`, `body`, `graphql`),
+    (`headers`, `json`, `query`, `form`, `env`), `match` (`url`, `body`, `graphql`),
     `narrow` (`repositories`, `names`), `customers` and `env`, the variables a program call is matched by. A plugin with no record block, or no plugin, gets the defaults:
     nothing kept, nothing volatile, the usual credential headers secret."""
     rules = {"keep_headers": [], "volatile": {"headers": [], "json": [], "values": {}},
-             "secret": {"headers": list(SECRET_HEADERS), "json": [], "query": [], "env": []},
+             "secret": {"headers": list(SECRET_HEADERS), "json": [], "query": [], "form": [], "env": []},
              "match": dict(MATCH), "narrow": {}, "customers": None, "env": []}
     if plugin_id and not plugin_id.startswith("_") and (PLUGINS / f"{plugin_id}.json").exists():
         rules = _merge(rules, _record_block(plugin_id))
