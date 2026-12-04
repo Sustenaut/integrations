@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The ingest pod writes its heartbeat metric with CALL_LOG_METRIC_SECONDS, as the sender ingest of the project integrations, from its scan loop after a sweep (so a hung scanner goes silent), as sustenaut-heartbeat through Workload Identity, each beat on a thread of its own"
+}

@@ -54,5 +54,6 @@ jobs:
           --from-literal="INGEST_BUFFERS=$(var INGEST_BUFFERS)" \
           --from-literal="INGEST_SWEEP_SECONDS=$(var INGEST_SWEEP_SECONDS)" \
           --from-literal="INGEST_REPORT_SECONDS=$(var INGEST_REPORT_SECONDS)" \
-          --from-literal="INGEST_BATCH_GAP_SECONDS=$(var INGEST_BATCH_GAP_SECONDS)"
+          --from-literal="INGEST_BATCH_GAP_SECONDS=$(var INGEST_BATCH_GAP_SECONDS)" \
+          --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)"
     secrets: inherit

@@ -479,6 +479,38 @@ def scan_runs(ctx, keys, sweep, sleeps, moment):
     ctx.attempt(run)
 
 
+@when(parsers.parse('the scan runs over "{keys}", sweeping every {sweep:g} seconds and beating every {every:g}, for {sleeps:d} sleeps from the moment {moment:g}'))
+def scan_beats(ctx, keys, sweep, every, sleeps, moment):
+    events: list[str] = []
+    clock = [moment]
+
+    class Stop(Exception):
+        pass
+
+    class Ticking:
+        def tick(self, buffers_):
+            events.append(f"tick {','.join(buffers_)}")
+
+        def drain(self):  # pragma: no cover - the sweep here is never far off
+            events.append("drain")
+
+    def sleep(seconds):
+        events.append(f"sleep {seconds:g}")
+        clock[0] += seconds
+        if sum(e.startswith("sleep") for e in events) == sleeps:
+            raise Stop
+
+    def run():
+        try:
+            scan(Ticking(), keys.split(","), [0.0], sleep=sleep, clock=lambda: clock[0], sweep_seconds=sweep,
+                 step=sweep, beat=lambda: None, beat_seconds=every, start_beat=lambda beat: events.append("beat"))
+        except Stop:
+            return {"events": events}
+        raise AssertionError("the scan stopped by itself")
+
+    ctx.attempt(run)
+
+
 # --- checks pubtest has no step for ----------------------------------------------------------------------------
 
 @then(parsers.re(r'the result\'s "(?P<key>[^"]+)" includes "(?P<text>[^"]*)"'))
