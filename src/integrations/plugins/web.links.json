@@ -1,0 +1,20 @@
+{
+  "id": "web.links",
+  "provider": "The web",
+  "use": "Whether a link a document cites answers: a HEAD (or a GET when HEAD is refused) of any https URL, of which only the status is read",
+  "operations": [
+    {
+      "name": "resolve",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
+    }
+  ],
+  "setup": [],
+  "detect": {
+    "patterns": [
+      "\\bintegrations\\.clients\\.links\\b",
+      "\\bclients\\.links import\\b"
+    ]
+  }
+}

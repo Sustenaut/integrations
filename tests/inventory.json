@@ -34,7 +34,8 @@
     "Uptime Kuma, iLert, Netdata": ["uptime-kuma.monitor", "ilert.alert", "netdata.monitor"],
     "Crossref: lookups": ["crossref.lookup"],
     "Finto: subject terms": ["finto.terms"],
-    "Anthropic API: drafts": ["anthropic.api"]
+    "Anthropic API: drafts": ["anthropic.api"],
+    "The web: whether a document's links answer": ["web.links"]
   },
   "found_by_the_scan": ["github.repo-ops", "storage.api", "auth.sign-in", "cloudflare.workers", "dns.lookup", "k8s.cluster", "local.tools"]
 }
