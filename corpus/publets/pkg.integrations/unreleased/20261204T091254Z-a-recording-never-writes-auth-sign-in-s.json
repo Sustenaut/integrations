@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "A recording never writes auth.sign-in's secrets sent in a form body (code, code_verifier, refresh_token, device_code, token): a plugin's record.secret takes form, the fields of a form body replaced as secret query parameters are, sent and decoded, in both languages"
-}

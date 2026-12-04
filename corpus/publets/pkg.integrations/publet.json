@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.21.3 is released as v0.21.3 from commit 7abaf8ec265af7bd8492796073987a487aeb1041.",
+      "content": "integrations 0.22.0 is released as v0.22.0 from commit 928915167c3e8c779a712d6926d81d669938c70a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.21.3",
+            "0.22.0",
             "",
             "",
-            "v0.21.3",
-            "7abaf8ec265af7bd8492796073987a487aeb1041"
+            "v0.22.0",
+            "928915167c3e8c779a712d6926d81d669938c70a"
           ]
         ]
       },
-      "scope": "the published release v0.21.3 of integrations",
+      "scope": "the published release v0.22.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7abaf8ec265af7bd8492796073987a487aeb1041"
+          "revision": "928915167c3e8c779a712d6926d81d669938c70a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.21.3 was released on 2026-12-04 from commit 7abaf8ec265af7bd8492796073987a487aeb1041 with these changes.",
+      "content": "integrations 0.22.0 was released on 2026-12-04 from commit 928915167c3e8c779a712d6926d81d669938c70a with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,30 @@
         "rows": [
           [
             "fixed",
-            "Python recording deletes a scenario's test-org repositories even after pubtest has put INTEGRATIONS_CASSETTE back: the deletes go out in live mode, where every one failed with \"INTEGRATIONS_MODE=record needs INTEGRATIONS_CASSETTE\""
+            "A recording never writes auth.sign-in's secrets sent in a form body (code, code_verifier, refresh_token, device_code, token): a plugin's record.secret takes form, the fields of a form body replaced as secret query parameters are, sent and decoded, in both languages"
+          ],
+          [
+            "added",
+            "The ingest pod writes its heartbeat metric with CALL_LOG_METRIC_SECONDS, as the sender ingest of the project integrations, from its scan loop after a sweep (so a hung scanner goes silent), as sustenaut-heartbeat through Workload Identity, each beat on a thread of its own"
+          ],
+          [
+            "fixed",
+            "A fault's METHOD PATH matches with or without the path's leading slash, for HTTP calls and gh api runs alike: \"GET repos/o/r\" never matched before"
+          ],
+          [
+            "changed",
+            "The test org's refusals say each of GitHub's errors too, so a 422 says why it was Validation Failed"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.21.3 of integrations",
+      "scope": "the published release v0.22.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7abaf8ec265af7bd8492796073987a487aeb1041"
+          "revision": "928915167c3e8c779a712d6926d81d669938c70a"
         }
       ]
     }
