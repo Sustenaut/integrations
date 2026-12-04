@@ -242,6 +242,22 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
       {"left": [], "INTEGRATIONS_NAMES": "{\"x/y\": \"o/q\"}"}
       """
 
+  Scenario: Its repositories are deleted after the harness has put the cassette's variable back
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When the harness puts INTEGRATIONS_CASSETTE back, and then the scenario's recording ends
+    Then the result is:
+      """
+      {"left": [], "INTEGRATIONS_MODE": "record"}
+      """
+
   Scenario: A repository whose files could not be written is deleted all the same
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"

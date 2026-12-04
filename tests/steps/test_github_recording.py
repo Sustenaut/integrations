@@ -263,6 +263,15 @@ def recording_ends(ctx):
     ctx.attempt(end)
 
 
+@when("the harness puts INTEGRATIONS_CASSETTE back, and then the scenario's recording ends")
+def recording_ends_after_harness(ctx):
+    def end():
+        os.environ.pop("INTEGRATIONS_CASSETTE")
+        ctx.github_recording.close()
+        return {"left": sorted(standin(ctx).repos), "INTEGRATIONS_MODE": os.environ.get("INTEGRATIONS_MODE")}
+    ctx.attempt(end)
+
+
 @when(parsers.parse('I set up the GitHub repository "{name}" holding "{files}", and the scenario\'s recording ends'))
 def set_up_and_end(ctx, request, name, files):
     def both():

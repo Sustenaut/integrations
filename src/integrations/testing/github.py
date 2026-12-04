@@ -213,13 +213,23 @@ class Recording:
         return self.org.push(repository.recorded.split("/", 1)[1], branch, files)
 
     def close(self) -> None:
-        """Delete what the scenario made, and put INTEGRATIONS_NAMES back."""
+        """Delete what the scenario made, and put INTEGRATIONS_NAMES back. The deletes
+        go to the network in live mode: by now the harness may have put the scenario's
+        INTEGRATIONS_CASSETTE back, and a delete is not part of any recording."""
         errors: list[str] = []
-        for name in reversed(self.made):
-            try:
-                self.org.delete(name)
-            except Exception as e:  # noqa: BLE001 - every repository is tried; the janitor takes what is left
-                errors.append(f"{self.org.org}/{name}: {e}")
+        mode = os.environ.get(MODE)
+        os.environ[MODE] = "live"
+        try:
+            for name in reversed(self.made):
+                try:
+                    self.org.delete(name)
+                except Exception as e:  # noqa: BLE001 - every repository is tried; the janitor takes what is left
+                    errors.append(f"{self.org.org}/{name}: {e}")
+        finally:
+            if mode is None:
+                os.environ.pop(MODE, None)
+            else:
+                os.environ[MODE] = mode
         self.made.clear()
         for variable, was in self._before.items():
             if was is None:
