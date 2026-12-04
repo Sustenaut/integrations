@@ -232,6 +232,18 @@ def upstream(ctx, upstream, path):
     standin(ctx).upstreams[upstream] = {path: "upstream\n"}
 
 
+@given(parsers.parse('the stand-in test org has a fork of "{upstream}" already, "{name}"'))
+def had_fork(ctx, upstream, name):
+    org = standin(ctx)
+    org.add_repo(name, org.now().strftime("%Y-%m-%dT%H:%M:%SZ"), dict(org.upstreams[upstream]))
+    org.repos[name].update(fork=True, parent=upstream, visibility="public", private=False)
+
+
+@given("the stand-in test org refuses a second fork of a repository, as a name taken")
+def refuses_second_fork(ctx):
+    standin(ctx).second_fork = "refused"
+
+
 @when(parsers.parse('I ask which names INTEGRATIONS_NAMES gives "{old}" and "{new}"'))
 def two_names(ctx, old, new):
     def which():

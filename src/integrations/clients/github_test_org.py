@@ -191,13 +191,20 @@ class GitHubTestOrg:
         """Fork the public repository `upstream` ("OWNER/REPO") into the org as `name`, its
         default branch only, and wait until GitHub has made it (a fork is made after its 202);
         then `files` on its default branch as one commit. Returns the default branch and its
-        commit."""
+        commit. Raises `NameTaken` when the org has a repository `name` already, and
+        `Refused`, naming `upstream`, when it has a fork of it: GitHub makes one fork of a
+        repository in an org, so no other name would do."""
         owner, _, repo = upstream.partition("/")
         made = self._call("POST", f"/repos/{quote(owner)}/{quote(repo)}/forks",
                           {"organization": self.org, "name": name, "default_branch_only": True})
         if made.status == 422 and b"already exists" in made.body:
+            if self._call("GET", self._repo(name)).status == 404:
+                raise Refused(PLUGIN, SET_UP, _forked(self.org, upstream, None))
             raise NameTaken(name)
-        branch = (self._ok(made, f"forking {upstream} into {self.org}/{name}") or {}).get("default_branch") or "main"
+        shown = self._ok(made, f"forking {upstream} into {self.org}/{name}") or {}
+        if shown.get("name") not in (None, name):  # GitHub's answer is the fork the org has
+            raise Refused(PLUGIN, SET_UP, _forked(self.org, upstream, shown["name"]))
+        branch = shown.get("default_branch") or "main"
         head = self._settled_ref(name, branch)
         if files:
             head = self.push(name, branch, files)
@@ -276,6 +283,13 @@ class NameTaken(Refused):
     def __init__(self, name: str):
         super().__init__(PLUGIN, SET_UP, f"the test org has a repository {name} already")
         self.name = name
+
+
+def _forked(org: str, upstream: str, fork: str | None) -> str:
+    """Why a fork of `upstream` can't be made: the org has one, `fork` where GitHub says."""
+    has = f"{org}/{fork}" if fork else "one"
+    return (f"the test org has a fork of {upstream} already ({has}): GitHub makes one fork of a repository in an "
+            "org, so the scenario's can't be made; delete that fork, or wait for the janitor, and record again")
 
 
 def _blob(path: str, text: str | None) -> dict:

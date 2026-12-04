@@ -1,0 +1,268 @@
+{
+  "description": "A fault says the scenario's names, and holds while recording: a call to the test org's repository meets it as o/r, so the real write is never made and never recorded",
+  "scenario": "vectors: names faulty",
+  "names": {
+    "SustenautTest/rec-x-1": "o/r",
+    "rec-x-1": "r",
+    "SustenautTest": "o"
+  },
+  "faults": [
+    {
+      "match": "github.edit-pr open-pr POST /repos/o/r/pulls",
+      "effect": "status 422",
+      "body": {
+        "message": "A pull request already exists"
+      }
+    },
+    {
+      "match": "github POST /repos/o/r/rulesets",
+      "effect": "status 422",
+      "body": {
+        "message": "Validation Failed"
+      }
+    },
+    {
+      "program": "gh",
+      "argv": "api -X DELETE repos/o/r/*",
+      "effect": "exit 1",
+      "stderr": "refused"
+    }
+  ],
+  "record": [
+    {
+      "status": 200,
+      "body": {
+        "json": {
+          "full_name": "SustenautTest/rec-x-1"
+        }
+      },
+      "elapsed_ms": 20
+    }
+  ],
+  "steps": [
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/SustenautTest/rec-x-1"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "open-pr",
+        "method": "POST",
+        "url": "https://api.github.com/repos/SustenautTest/rec-x-1/pulls",
+        "body": {
+          "json": {
+            "title": "t",
+            "head": "h",
+            "base": "main"
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "POST",
+          "repos/SustenautTest/rec-x-1/rulesets",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "name": "main"
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "DELETE",
+          "repos/SustenautTest/rec-x-1/rulesets/5"
+        ]
+      }
+    },
+    {
+      "save": true
+    },
+    {
+      "replay": true
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "read",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r"
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.edit-pr",
+        "operation": "open-pr",
+        "method": "POST",
+        "url": "https://api.github.com/repos/o/r/pulls",
+        "body": {
+          "json": {
+            "title": "t",
+            "head": "h",
+            "base": "main"
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/rulesets",
+          "--input",
+          "-"
+        ],
+        "input": {
+          "json": {
+            "name": "main"
+          }
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "gh",
+          "api",
+          "-X",
+          "DELETE",
+          "repos/o/r/rulesets/5"
+        ]
+      }
+    }
+  ],
+  "absent": [
+    "SustenautTest",
+    "rec-x-1"
+  ],
+  "expect": {
+    "results": [
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "full_name": "SustenautTest/rec-x-1"
+        }
+      },
+      {
+        "status": 422,
+        "headers": {},
+        "json": {
+          "message": "A pull request already exists"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "json": {
+            "message": "Validation Failed"
+          }
+        },
+        "stderr": {
+          "text": "gh: Validation Failed (HTTP 422)\n"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "refused"
+        }
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: names faulty",
+          "current": {
+            "volatile": {},
+            "calls": [
+              {
+                "kind": "http",
+                "plugin": "github.edit-pr",
+                "operation": "read",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "full_name": "o/r"
+                    }
+                  }
+                },
+                "elapsed_ms": 20
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      },
+      {
+        "replayed": true
+      },
+      {
+        "status": 200,
+        "headers": {},
+        "json": {
+          "full_name": "o/r"
+        }
+      },
+      {
+        "status": 422,
+        "headers": {},
+        "json": {
+          "message": "A pull request already exists"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "json": {
+            "message": "Validation Failed"
+          }
+        },
+        "stderr": {
+          "text": "gh: Validation Failed (HTTP 422)\n"
+        }
+      },
+      {
+        "exit": 1,
+        "stdout": {
+          "text": ""
+        },
+        "stderr": {
+          "text": "refused"
+        }
+      }
+    ],
+    "slept": 0.0
+  }
+}

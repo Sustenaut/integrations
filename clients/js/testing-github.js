@@ -135,6 +135,8 @@ const message = (answer) => {
     return "";
   }
 };
+// Why a fork of upstream can't be made: the org has one, fork where GitHub says.
+const forked = (org, upstream, fork) => `the test org has a fork of ${upstream} already (${fork ? `${org}/${fork}` : "one"}): GitHub makes one fork of a repository in an org, so the scenario's can't be made; delete that fork, or wait for the janitor, and record again`;
 const blob = (path, text) => (text === null ? { path, mode: "100644", type: "blob", sha: null } : { path, mode: "100644", type: "blob", content: text });
 const enc = encodeURIComponent;
 const encBranch = (b) => b.split("/").map(enc).join("/");
@@ -220,12 +222,19 @@ export class TestOrg {
 
   // Fork the public repository upstream ("OWNER/REPO") into the org as name, its default
   // branch only, and wait until GitHub has made it (a fork is made after its 202); then
-  // files on its default branch as one commit: [branch, commit].
+  // files on its default branch as one commit: [branch, commit]. Refused as taken when the
+  // org has a repository name already, and, naming upstream, when it has a fork of it:
+  // GitHub makes one fork of a repository in an org, so no other name would do.
   async fork(upstream, name, files) {
     const [owner, repo] = upstream.split("/");
     const made = await this.#call("POST", `/repos/${enc(owner)}/${enc(repo)}/forks`, { organization: this.org, name, default_branch_only: true });
-    if (made.status === 422 && new TextDecoder().decode(made.body).includes("already exists")) throw Object.assign(new Refused(`the test org has a repository ${name} already`), { taken: true });
-    const branch = this.#ok(made, `forking ${upstream} into ${this.org}/${name}`)?.default_branch ?? "main";
+    if (made.status === 422 && new TextDecoder().decode(made.body).includes("already exists")) {
+      if ((await this.#call("GET", this.#repo(name))).status === 404) throw new Refused(forked(this.org, upstream, null));
+      throw Object.assign(new Refused(`the test org has a repository ${name} already`), { taken: true });
+    }
+    const shown = this.#ok(made, `forking ${upstream} into ${this.org}/${name}`) ?? {};
+    if (shown.name !== undefined && shown.name !== name) throw new Refused(forked(this.org, upstream, shown.name)); // GitHub's answer is the fork the org has
+    const branch = shown.default_branch ?? "main";
     let head = null;
     for (let i = 0; i < SETTLE_TRIES && head === null; i++) {
       head = await this.#ref(name, branch);

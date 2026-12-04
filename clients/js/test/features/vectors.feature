@@ -51,12 +51,14 @@ Feature: The vectors in tests/vectors/, which tests/steps/test_vectors.py runs o
       | digest.json |
       | escape.json |
       | faulty.json |
+      | git-outside.json |
       | graphql.json |
       | host.json |
       | in-order.json |
       | labels.json |
       | loose.json |
       | match.json |
+      | names-faulty.json |
       | names.json |
       | no-snapshot.json |
       | old-format.json |
@@ -85,5 +87,5 @@ Feature: The vectors in tests/vectors/, which tests/steps/test_vectors.py runs o
     When I list the vectors in "tests/vectors/cassettes"
     Then the result is:
       """
-      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "form-secret.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names.json", "narrow.json", "no-snapshot.json", "old-format.json", "program-api-faulty.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
+      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "form-secret.json", "git-outside.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names-faulty.json", "names.json", "narrow.json", "no-snapshot.json", "old-format.json", "program-api-faulty.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
       """

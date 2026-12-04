@@ -374,7 +374,11 @@ cassette holds them: a replay runs them for real with the network shut
 (`CARGO_NET_OFFLINE`, `npm_config_offline`, `UV_OFFLINE`, `PIP_NO_INDEX`, the proxy variables
 at an address nothing listens on, git allowed local paths only), so one that does reach out
 fails. What resolves against a registry or a remote (`npm update --package-lock-only`,
-`uv pip compile`, `git ls-remote`) is recorded.
+`uv pip compile`, `git ls-remote`) is recorded. A recording against the test org pushes,
+fetches and lists only its own repositories: a `git push`, `fetch` or `ls-remote` whose remote
+(its URL, or a remote's name read from git's configuration) is a GitHub repository of another
+owner, such as an `o/r` nothing mapped, raises `OutsideTestOrg` and is not made. With no
+repository named, a push is held to the test org (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`).
 
 #### integrations-shim
 
@@ -433,6 +437,10 @@ and never shares it between scenarios that run in parallel. pubtest does so from
   A rule of one program says `"program": "gh"`, and maybe `"argv": "api -X PUT *"`, and may
   have the effects `not-installed`, `timeout` and `exit N` (with the rule's `stdout` and
   `stderr`).
+  A rule says the scenario's names (`repos/o/r/...`) in both modes: a call's path and
+  arguments are read with the test org's names as the scenario's (INTEGRATIONS_NAMES, and a
+  `Recorder`'s own), whatever transport is under `Faulty`, so a fault holds while recording
+  and the real call is never made.
 - `use(transport)` installs a transport for the code it wraps: a context manager in Python
   (per context, a `ContextVar`), a function returning `restore()` in JS. Only test harnesses
   call it.
@@ -655,7 +663,8 @@ GitHub Advanced Security, so declaring it makes the repository public too, as ru
 environments do. `"fork_of": "OWNER/REPO"` makes the repository a fork of that public
 repository, outside the test org, under its `rec-*` name, its default branch only, waiting
 until GitHub has made it (a fork comes after its 202), with the document's files committed on
-top. `"renamed_from": "o/OLD"` makes it under a `rec-*` name of its own first, then renames
+top. GitHub makes one fork of a repository in an org, so a fork of one the test org has a
+fork of already is refused at once, naming that fork. `"renamed_from": "o/OLD"` makes it under a `rec-*` name of its own first, then renames
 it, and maps that old name to `o/OLD` too, so the code under test may call either. A
 repository is a fork or renamed, not both. The read-back checks both: the fork's parent, and
 the old name leading to the new one.

@@ -38,6 +38,7 @@ class StandInGitHub:
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
         self.upstreams: dict[str, dict[str, str]] = {}  # public repositories outside the org, by OWNER/REPO
+        self.second_fork = "existing"  # how a fork of a repository the org has one of is answered
         self.moved: dict[str, str] = {}  # a renamed repository's old name -> its new one
         self.forgets: set[str] = set()  # what it answers it made, and then has not
         self.lag = 0  # what it made shows only after this many reads back
@@ -331,6 +332,11 @@ class StandInGitHub:
         if upstream not in self.upstreams or body.get("organization") != self.org:
             return self._json(404, {"message": "Not Found"})
         name = body["name"]
+        had = next((r for r in self.repos.values() if r.get("parent") == upstream), None)
+        if had is not None and self.second_fork == "refused":
+            return self._json(422, {"message": "Repository creation failed: name already exists on this account"})
+        if had is not None:  # GitHub answers with the fork the org has
+            return self._json(202, self._shown(had))
         if name in self.repos:
             return self._json(422, {"message": "Repository creation failed: name already exists on this account"})
         self.add_repo(name, self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), dict(self.upstreams[upstream]))
