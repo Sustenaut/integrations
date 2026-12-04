@@ -15,7 +15,15 @@ INGEST_NOTIFY_KEY turns on storage's notices (notify.py): without it, POST /inge
 refuses everything and the sweep alone finds the files. INGEST_SWEEP_SECONDS is how often
 the sweep lists every buffer, INGEST_REPORT_SECONDS how often the pod's own reports load
 when no batch takes them, and INGEST_BATCH_GAP_SECONDS how far apart a notified buffer's
-batches are (inbox.py); unset, they are 120, 120 and 120."""
+batches are (inbox.py); unset, they are 120, 120 and 120.
+
+With CALL_LOG_METRIC_SECONDS, the pod writes its heartbeat metric (integrations.heartbeat)
+as the sender `ingest` of the project integrations, from the scan loop after a sweep, at
+most once each interval: so the heartbeat says the scanner sweeps, not only that the
+process lives, and a scanner that hangs goes silent. Its credential is
+CALL_LOG_METRIC_CREDENTIAL_FILE's, not INGEST_KEY_FILE's: another account, which may only
+write metrics. Each beat runs on a thread of its own, so a Google that hangs never holds up
+a sweep."""
 
 from __future__ import annotations
 
@@ -24,14 +32,19 @@ import os
 import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 from ..calls import Caller, Check, Network, StdoutSink
+from ..heartbeat import from_environment as heartbeat_from_environment
 from .app import create_app
 from .bigquery import BigQueryLoader, JobBudget
 from .google_token import google_token, project_of
 from .inbox import (CALLS, GAP_SECONDS, INTERVAL_SECONDS, KINDS, NEED_STATES, PUBRULES_CHECKS, SIGNALS, Inbox, Kind,
                     Scanner, dataset_of, tenant_of)
 from .notify import Notices
+
+# The pod's own project, whose sender `ingest` its heartbeat says is alive.
+OWN_DATASET = "calls_integrations"
 
 # The scan loop's longest sleep between looks at what storage told of.
 STEP_SECONDS = 1.0
@@ -157,23 +170,37 @@ def build():  # pragma: no cover - the pod's wiring, with real paths and keys
     notices = Notices(env("INGEST_NOTIFY_KEY", "").strip(), scanned(datasets, tenants, kinds), scanner.notified,
                       time.time)
 
+    metric = heartbeat_from_environment([OWN_DATASET], env("HOSTNAME", "ingest"), Network(), start=False)
     ticked = [time.monotonic()]
-    threading.Thread(target=scan, args=(scanner, buffers, ticked), kwargs={"sweep_seconds": sweep},
+    threading.Thread(target=scan, args=(scanner, buffers, ticked),
+                     kwargs={"sweep_seconds": sweep, "beat": metric.beat if metric else None,
+                             "beat_seconds": metric.every_seconds if metric else 0.0},
                      daemon=True).start()
     return create_app(lambda: [scanning(time.monotonic() - ticked[0])], notices)
 
 
+def in_thread(beat: Callable[[], object]) -> None:  # pragma: no cover - a thread of its own
+    threading.Thread(target=beat, daemon=True).start()
+
+
 def scan(scanner: Scanner, buffers: list[str], ticked: list[float], *, sleep=time.sleep, clock=time.monotonic,
-         sweep_seconds: float = INTERVAL_SECONDS, step: float = STEP_SECONDS) -> None:
+         sweep_seconds: float = INTERVAL_SECONDS, step: float = STEP_SECONDS,
+         beat: Callable[[], object] | None = None, beat_seconds: float = 0.0,
+         start_beat: Callable[[Callable[[], object]], None] = in_thread) -> None:
     """The scanner's loop: a sweep straight away, then one every sweep_seconds, and
     between them, every step, the batches storage's notices made due. Sweeping first
     means a new pod reports at once and finds what came while it was away, so a deploy
-    leaves no gap longer than its restart."""
+    leaves no gap longer than its restart. With `beat`, the heartbeat, after a sweep once
+    beat_seconds have passed since the last, started by `start_beat`."""
     due = clock()
+    beat_due = clock()
     while True:
         if clock() >= due:
             scanner.tick(buffers)
             due = clock() + sweep_seconds
+            if beat is not None and clock() >= beat_due:
+                start_beat(beat)
+                beat_due = clock() + beat_seconds
         else:
             scanner.drain()
         ticked[0] = clock()

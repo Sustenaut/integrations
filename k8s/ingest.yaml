@@ -50,6 +50,11 @@ spec:
           env:
             - name: INGEST_KEY_FILE
               value: /etc/google/credential.json
+            # The heartbeat metric's own credential: sustenaut-heartbeat, which may only write
+            # metrics (heartbeat-credential.yaml). CALL_LOG_METRIC_SECONDS, from
+            # ingest-settings, turns it on.
+            - name: CALL_LOG_METRIC_CREDENTIAL_FILE
+              value: /etc/google-heartbeat/credential.json
             - name: INGEST_STORAGE_URL
               value: https://storage.sustenaut.eu
             - name: INGEST_STORAGE_TOKEN_FILE
@@ -93,6 +98,9 @@ spec:
             - name: google-credential
               mountPath: /etc/google
               readOnly: true
+            - name: heartbeat-credential
+              mountPath: /etc/google-heartbeat
+              readOnly: true
             - name: storage-token
               mountPath: /var/run/secrets/storage.sustenaut.eu
               readOnly: true
@@ -107,6 +115,9 @@ spec:
         - name: google-credential
           configMap:
             name: google-credential
+        - name: heartbeat-credential
+          configMap:
+            name: heartbeat-credential
         - name: storage-token
           projected:
             sources:

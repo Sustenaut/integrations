@@ -891,6 +891,7 @@ Every run can run again: what is ready is left alone. In order:
 | the namespace `integrations` | the server's `sustenaut-app`, which makes it and its deploy identity |
 | `gcp.workload-identity` `ingest` | that the ingest's ServiceAccount may act as `integrations-ingest` (Terraform's, in shared-infra) through the `services` Workload Identity pool: the ingest reads BigQuery with no key, its `INGEST_KEY_FILE` being `k8s/google-credential.yaml`'s external_account credential. The grant is Terraform's (`infra/services-identity.tf`), so a missing one is proposed |
 | `gcp.workload-identity` `app` | that the app's ServiceAccount may act as `sustenaut-heartbeat`, which writes the senders' heartbeat metric: the app's `CALL_LOG_METRIC_CREDENTIAL_FILE` is `k8s/heartbeat-credential.yaml`'s. The grant is shared-infra's too |
+| `gcp.workload-identity` `ingest-heartbeat` | that the ingest pod's ServiceAccount may act as `sustenaut-heartbeat` too, for its own heartbeat metric (`CALL_LOG_METRIC_CREDENTIAL_FILE`, `k8s/heartbeat-credential.yaml`), beside `integrations-ingest`, which reads and loads BigQuery. The grant is shared-infra's |
 | `k8s.manifests` | `k8s/admin/network-policy.yaml` applied: only the service's pods, and the cluster's Traefik with storage's notices, may reach the ingest pod |
 | `bitwarden.secret` `ingest-notify-key` | the Secret `ingest-notify` (key `key`), from Bitwarden's `INGEST_NOTIFY_KEY`: the key storage's notices are signed with. A person makes it in Bitwarden, and sets the same value on storage's Pages project and the call-log Worker |
 | the repository's variables | `INGEST_DATASETS`, `INGEST_SIGNALS`, `INGEST_NEED_STATES`, `INGEST_PUBRULES_CHECKS`, `INGEST_BUFFERS`, `INTEGRATIONS_ORIGINS` and `INTEGRATIONS_EDIT_PR_REPOS` must be set (`INGEST_SWEEP_SECONDS`, `INGEST_REPORT_SECONDS` and `INGEST_BATCH_GAP_SECONDS` may be: pubrules.json's variables block gives each its default, `"120"`, the code's constant, so the deploy walk finds them ready unset, and `variable-defaults.feature` holds the two to each other; and `CALL_LOG_METRIC_SECONDS`, which `pubfleet variables` sets from the state's SLA block, may be, its default `null`: no heartbeat): their values are the owner's state file's, so a missing one is set with `pubfleet variables --apply` |
@@ -960,7 +961,8 @@ on the resource `global`, with exactly the labels `project` (each dataset's proj
 `calls_visit_ee` is `visit_ee`), `sender` (the instance's name without its generated
 suffix, as observability names a sender) and `instance` (the pod's or revision's name).
 shared-infra's `sla-monitoring.tf` alerts when no instance of a sender has written for its
-SLA tier's window. A sender that holds other projects' datasets names its own
+SLA tier's window. The ingest pod writes it too, as the sender `ingest` of the project
+`integrations`, from its scan loop after a sweep, so a scanner that hangs goes silent. A sender that holds other projects' datasets names its own
 (`StorageSink`'s `metric_datasets`), so it speaks for no other project: the service does. It
 writes through the Caller as `google.monitoring write`, with a Google
 token for the account `CALL_LOG_METRIC_CREDENTIAL_FILE` (else `GOOGLE_APPLICATION_CREDENTIALS`)

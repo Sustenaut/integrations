@@ -557,6 +557,14 @@ Feature: The scanner: files in storage reach BigQuery once and leave, whatever s
     Then the result's "events" is "["tick a,b", "sleep 1", "drain", "sleep 1", "drain", "sleep 1", "tick a,b", "sleep 1"]"
     And the result's "ticked" is "[45.0]"
 
+  Scenario: With a heartbeat, the scan beats after a sweep, at most once each beat's interval
+    When the scan runs over "a", sweeping every 3 seconds and beating every 5, for 3 sleeps from the moment 0
+    Then the result's "events" is "["tick a", "beat", "sleep 3", "tick a", "sleep 3", "tick a", "beat", "sleep 3"]"
+
+  Scenario: Without a heartbeat, the scan only sweeps
+    When the scan runs over "a", sweeping every 3 seconds, for 2 sleeps from the moment 0
+    Then the result's "events" is "["tick a", "sleep 1", "drain", "sleep 1"]"
+
   Scenario: The scan sleeps no further than its next sweep
     When the scan runs over "a", sweeping every 0.5 seconds, for 2 sleeps from the moment 0
     Then the result's "events" is "["tick a", "sleep 0.5", "tick a", "sleep 0.5"]"
