@@ -206,6 +206,13 @@
         "src/integrations/ci_usage/main.py"
       ],
       "mode": "required"
+    },
+    {
+      "plugin": "web.links",
+      "paths": [
+        "src/integrations/clients/links.py"
+      ],
+      "mode": "required"
     }
   ],
   "exclude": [
