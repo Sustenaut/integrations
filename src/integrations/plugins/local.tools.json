@@ -1,7 +1,7 @@
 {
   "id": "local.tools",
   "provider": "Local tools",
-  "use": "Programs that answer from the machine's own files (git, cargo, npm, pip, uv, kustomize), and the calls each makes to a remote or a registry",
+  "use": "Programs that answer from the machine's own files (git, cargo, npm, pip, uv, kustomize, codespell), and the calls each makes to a remote or a registry",
   "operations": [
     {
       "name": "git-local",
@@ -86,6 +86,12 @@
       "name": "kustomize-remote",
       "class": "E",
       "route": "reported"
+    },
+    {
+      "name": "codespell-local",
+      "class": "E",
+      "route": "reported",
+      "local": true
     }
   ],
   "setup": [
@@ -286,6 +292,15 @@
         {
           "argv": "(build|cfg|create|edit|version) *",
           "operation": "kustomize-local"
+        }
+      ]
+    },
+    {
+      "name": "codespell",
+      "operations": [
+        {
+          "argv": "*",
+          "operation": "codespell-local"
         }
       ]
     }

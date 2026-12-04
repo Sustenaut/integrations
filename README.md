@@ -353,12 +353,18 @@ A pattern is matched an argument at a time: `*` is any text in one, `(a|b)` eith
 arguments, and so is a last `*`. An argv no row matches, or that is another operation than
 the one named, raises `UndeclaredProgram` and runs nothing. `gh` is `github.repo-ops`',
 `bws` `bitwarden.secrets`', `gcloud` `google.cloud`'s, `kubectl`, `k3s` and `ssh`
-`k8s.cluster`'s, `dig` `dns.lookup`'s, and `git`, `cargo`, `npm`, `pip`, `uv` and `kustomize`
+`k8s.cluster`'s, `dig` `dns.lookup`'s, and `git`, `cargo`, `npm`, `pip`, `uv`, `kustomize` and `codespell`
 `local.tools`'. The last three plugins are found in code by their id (`"local.tools"`), not
 by a command's name, so a shell line of `git` is no use to declare.
 
 A row's `also` names other operations a caller may say such an argv is; a shim takes the
 row's own.
+
+`integrations.clients.links` is `web.links`': `Links(caller).resolve(url)` says whether a link a
+document cites answers, any https host, with a HEAD and then a GET when the host refuses HEAD.
+It reads only the status, and sends no token or cookie. `FakeLinks` answers from a map of URL to
+status. `codespell` is a local operation of `local.tools`: a replay runs it for real, and
+misspellings are its exit 65, which comes back as a refusal to read.
 
 `integrations.clients.gh` is gh's, every value on standard input, gh set to print the same
 wherever it runs. `gh_api(caller, method, path, body=None, *, operation=None)` is

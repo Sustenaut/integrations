@@ -218,6 +218,21 @@ Feature: Programs, run through the Caller as any other call
       | plugin      | operation   | outcome |
       | local.tools | cargo-local | ok      |
 
+  Scenario: codespell is a local operation: run for real in replay, its finding a refusal to read
+    Given a program "codespell" that runs:
+      """
+      echo "letter.md:3: recieve ==> receive"; exit 65
+      """
+    And a cassette "c.json" of no calls
+    And the environment sets "INTEGRATIONS_MODE" to "replay"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json" in the scratch directory
+    When a caller runs "local.tools" "codespell-local" as "codespell letter.md"
+    Then the result's "exit" is "65"
+    And the result's "stdout" is "letter.md:3: recieve ==> receive"
+    And the program's call records are:
+      | plugin      | operation       | outcome |
+      | local.tools | codespell-local | refused |
+
   Scenario: A git that reaches a remote in a local operation fails in replay
     Given a cassette "c.json" of no calls
     And the environment sets "INTEGRATIONS_MODE" to "replay"
