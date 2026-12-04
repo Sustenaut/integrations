@@ -446,9 +446,9 @@ hypothesis==6.170.5 \
     --hash=sha256:f518c2d20a869b7d9c47f23f6eeb66230f0739e540e0fa1e1b3bba5a57d22bc5 \
     --hash=sha256:f8b1b32bc75c4ebfad9ca863d903db387ec127cc06a9a0ffa7b58158762c6ea5 \
     --hash=sha256:fb9a95b98c793b50bb6a4bf5b7029bbb496dc1fc81932eead8cf4e6432f955d0
-idna==3.20 \
-    --hash=sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44 \
-    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+idna==3.21 \
+    --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
+    --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
 iniconfig==2.3.1 \
     --hash=sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960 \
     --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
@@ -630,10 +630,10 @@ pluggy==1.7.0 \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
 pubdeploy @ https://github.com/Sustenaut/pubdeploy/releases/download/v0.13.0/pubdeploy-0.13.0-py3-none-any.whl \
     --hash=sha256:ccc392905032f2ed68d7771a9a26001c4db344f4bc6704f4b5362233f989509a
-pubint==0.20.1 \
-    --hash=sha256:7fbe7f2f2ce7d6e8f424403271dd697d53c3cac59fb55e81917e4013d53f0c18
-pubrules==0.54.1 \
-    --hash=sha256:26b153fd8a891422786f3e2919387eb56717ec40d73081ceca9ccc313942c140
+pubint==0.21.1 \
+    --hash=sha256:9914b45f30df9938740c2c4d146ecb6c6d4724af12c2ca4292899d99d25ddd96
+pubrules==0.54.2 \
+    --hash=sha256:4258fe2bc8fed2ca99851e7b9dd15b6ce231979d4d469d71937c3b553eb32af1
 pubsec @ https://github.com/Sustenaut/pubsec/releases/download/v0.6.0/pubsec-0.6.0-py3-none-any.whl \
     --hash=sha256:4fbc536063c635c7cf86543ee15da625bf9f6da3114502674d4983964ff245e6
 pubtestrules==0.6.0 \
