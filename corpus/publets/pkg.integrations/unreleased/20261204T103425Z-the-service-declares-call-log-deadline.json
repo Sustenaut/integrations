@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The service declares CALL_LOG_DEADLINE_SECONDS (default null), which the state's SLA block sets: its call log then writes a file only once a call has waited that long, for every project's records it holds, where it wrote one every two minutes; its heartbeat metric says it is alive"
-}
