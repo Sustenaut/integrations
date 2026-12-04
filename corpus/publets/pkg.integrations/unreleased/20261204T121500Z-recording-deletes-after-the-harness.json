@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "Python recording deletes a scenario's test-org repositories even after pubtest has put INTEGRATIONS_CASSETTE back: the deletes go out in live mode, where every one failed with \"INTEGRATIONS_MODE=record needs INTEGRATIONS_CASSETTE\""
-}

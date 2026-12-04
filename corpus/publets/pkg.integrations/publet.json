@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.21.2 is released as v0.21.2 from commit bc7ce3df84057fcdda8491d1e5119851893eb854.",
+      "content": "integrations 0.21.3 is released as v0.21.3 from commit 7abaf8ec265af7bd8492796073987a487aeb1041.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.21.2",
+            "0.21.3",
             "",
             "",
-            "v0.21.2",
-            "bc7ce3df84057fcdda8491d1e5119851893eb854"
+            "v0.21.3",
+            "7abaf8ec265af7bd8492796073987a487aeb1041"
           ]
         ]
       },
-      "scope": "the published release v0.21.2 of integrations",
+      "scope": "the published release v0.21.3 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "bc7ce3df84057fcdda8491d1e5119851893eb854"
+          "revision": "7abaf8ec265af7bd8492796073987a487aeb1041"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.21.2 was released on 2026-12-04 from commit bc7ce3df84057fcdda8491d1e5119851893eb854 with these changes.",
+      "content": "integrations 0.21.3 was released on 2026-12-04 from commit 7abaf8ec265af7bd8492796073987a487aeb1041 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,26 +58,18 @@
         "rows": [
           [
             "fixed",
-            "A declared repository's pull with no files is refused when it is declared, as GitHub opens no pull request whose head branch has no commits of its own"
-          ],
-          [
-            "added",
-            "Then the GitHub repository \"o/r\" is now: (and now()) reads a repository back through the scenario's transport, as github.repo-ops' test-assert calls, recorded and replayed; a declared repository takes fork_of, renamed_from, allow_auto_merge, vulnerability_alerts and security_and_analysis; program rows may declare their HTTP method (program_http, programHttp)"
-          ],
-          [
-            "fixed",
-            "A fault says the scenario's names (repos/o/r/...) while recording too: a call's path and arguments are read with the test org's names as the scenario's, whatever transport Faulty is around, so the fault holds and the real call is never made; a recording's git push, fetch or ls-remote to a GitHub repository not of the test org (an unmapped o/r, or another owner's) is refused (OutsideTestOrg) and not made, and with no repository named a push is held to the test org; a fork of a repository the test org has a fork of already is refused at once, naming it, not retried under other names"
+            "Python recording deletes a scenario's test-org repositories even after pubtest has put INTEGRATIONS_CASSETTE back: the deletes go out in live mode, where every one failed with \"INTEGRATIONS_MODE=record needs INTEGRATIONS_CASSETTE\""
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.21.2 of integrations",
+      "scope": "the published release v0.21.3 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "bc7ce3df84057fcdda8491d1e5119851893eb854"
+          "revision": "7abaf8ec265af7bd8492796073987a487aeb1041"
         }
       ]
     }
