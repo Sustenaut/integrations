@@ -299,11 +299,19 @@ def _blob(path: str, text: str | None) -> dict:
 
 
 def _message(response: Response) -> str:
+    """GitHub's message, and each of its errors' (a 422's Validation Failed says why
+    only there)."""
     try:
-        message = response.json().get("message")
+        found = response.json()
+        message = found.get("message")
     except (ValueError, AttributeError):
         return ""
-    return f": {message}" if message else ""
+    errors = found.get("errors") if isinstance(found.get("errors"), list) else []
+    why = [e if isinstance(e, str) else e.get("message") or " ".join(str(e.get(k)) for k in ("resource", "field", "code")
+                                                                     if e.get(k))
+           for e in errors if isinstance(e, (str, dict))]
+    said = "; ".join(w for w in why if w)
+    return (f": {message}" if message else "") + (f" ({said})" if said else "")
 
 
 def sweep_from_env(older_than: timedelta, *, org: str | None = None, caller: Caller | None = None,
