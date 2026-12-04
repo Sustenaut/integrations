@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "Recording, the GitHub test org's calls are asked again while GitHub answers 422 that an earlier operation on the repository (a rename, a visibility change) is still in progress, waiting 1, 2, 4, then 8 s, eight asks in all; before, a scenario that renamed or re-declared a repository right after making it failed at random"
+}
