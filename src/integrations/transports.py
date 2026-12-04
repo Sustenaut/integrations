@@ -1510,8 +1510,11 @@ class Recorder:
         """Refuses a git call to a GitHub repository whose owner is not the test org's,
         where the recording names the test org's repositories (INTEGRATIONS_NAMES, its
         own `names`): one the scenario says as `o/r`, with nothing to map it, reaches
-        whoever owns o/r on GitHub."""
+        whoever owns o/r on GitHub. A push is refused so with no repository named too,
+        against the test org (INTEGRATIONS_TEST_ORG, else SustenautTest)."""
         owners = _test_owners({**names_from(), **self.names})
+        if not owners and request.operation == "git-push":  # no repository declared: a push goes to the test org alone
+            owners = {(os.environ.get(TEST_ORG) or DEFAULT_TEST_ORG).lower()}
         if not owners:
             return
         url = _git_remote(request, lambda asked: self.inner.run(asked, timeout))
@@ -1809,9 +1812,9 @@ class Faulty:
     cassette under it still holds the recorded call. With `shared`, `nth` counts the
     calls of every process of the scenario.
 
-    A rule says the scenario's names (`repos/o/r/...`) in both modes: around a Recorder,
-    a call's path and arguments are read with the test org's names as the scenario's
-    (INTEGRATIONS_NAMES, and the Recorder's), so a fault holds while recording and the
+    A rule says the scenario's names (`repos/o/r/...`) in both modes: a call's path and
+    arguments are read with the test org's names as the scenario's (INTEGRATIONS_NAMES,
+    and a Recorder's own where `inner` is one), so a fault holds while recording and the
     real call is never made."""
 
     def __init__(self, inner: Transport, rules: list[dict], *, advance: Callable[[float], None] | None = None,
@@ -1821,12 +1824,12 @@ class Faulty:
         self.slept = 0.0
 
     def _scenarios(self) -> Callable[[str], str] | None:
-        """While recording (`inner` is a Recorder), the test org's names as the
-        scenario's, by INTEGRATIONS_NAMES and the Recorder's own: a rule says `o/r` in
-        both modes, and so holds before the real call is made."""
-        if not isinstance(self.inner, Recorder):
-            return None
-        return _renamer({**names_from(), **self.inner.names})
+        """The test org's names as the scenario's, by INTEGRATIONS_NAMES, and the
+        Recorder's own where `inner` is one: a rule says `o/r` in both modes, and so holds
+        while recording, before the real call is made, whatever is under it. A replay's
+        calls say `o/r` already, so nothing changes there."""
+        own = self.inner.names if isinstance(self.inner, Recorder) else {}
+        return _renamer({**names_from(), **own})
 
     def _choose(self, request: Request | ProgramRequest) -> Fault | None:
         chosen = None

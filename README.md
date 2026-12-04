@@ -377,7 +377,8 @@ fails. What resolves against a registry or a remote (`npm update --package-lock-
 `uv pip compile`, `git ls-remote`) is recorded. A recording against the test org pushes,
 fetches and lists only its own repositories: a `git push`, `fetch` or `ls-remote` whose remote
 (its URL, or a remote's name read from git's configuration) is a GitHub repository of another
-owner, such as an `o/r` nothing mapped, raises `OutsideTestOrg` and is not made.
+owner, such as an `o/r` nothing mapped, raises `OutsideTestOrg` and is not made. With no
+repository named, a push is held to the test org (`INTEGRATIONS_TEST_ORG`, else `SustenautTest`).
 
 #### integrations-shim
 
@@ -436,9 +437,10 @@ and never shares it between scenarios that run in parallel. pubtest does so from
   A rule of one program says `"program": "gh"`, and maybe `"argv": "api -X PUT *"`, and may
   have the effects `not-installed`, `timeout` and `exit N` (with the rule's `stdout` and
   `stderr`).
-  A rule says the scenario's names (`repos/o/r/...`) in both modes: around a `Recorder`, a
-  call's path and arguments are read with the test org's names as the scenario's, so a fault
-  holds while recording and the real call is never made.
+  A rule says the scenario's names (`repos/o/r/...`) in both modes: a call's path and
+  arguments are read with the test org's names as the scenario's (INTEGRATIONS_NAMES, and a
+  `Recorder`'s own), whatever transport is under `Faulty`, so a fault holds while recording
+  and the real call is never made.
 - `use(transport)` installs a transport for the code it wraps: a context manager in Python
   (per context, a `ContextVar`), a function returning `restore()` in JS. Only test harnesses
   call it.

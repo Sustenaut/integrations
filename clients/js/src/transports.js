@@ -1670,9 +1670,12 @@ export class Recorder {
 
   // Refuses a git call to a GitHub repository whose owner is not the test org's, where the
   // recording names the test org's repositories (INTEGRATIONS_NAMES, its own names): one the
-  // scenario says as o/r, with nothing to map it, reaches whoever owns o/r on GitHub.
+  // scenario says as o/r, with nothing to map it, reaches whoever owns o/r on GitHub. A push
+  // is refused so with no repository named too, against the test org (INTEGRATIONS_TEST_ORG,
+  // else SustenautTest).
   async #onlyTestOrg(request, timeout) {
-    const owners = testOwners({ ...namesFrom(), ...this.names });
+    let owners = testOwners({ ...namesFrom(), ...this.names });
+    if (!owners.size && request.operation === "git-push") owners = new Set([(env()[TEST_ORG] || DEFAULT_TEST_ORG).toLowerCase()]); // no repository declared: a push goes to the test org alone
     if (!owners.size) return;
     const url = await gitRemote(request, (asked) => this.inner.run(asked, timeout));
     const m = GITHUB_REPO.exec(url ?? "");
@@ -1938,10 +1941,10 @@ export class Fault {
 // for; that is what gh makes of it, an exit of 1 with the body on stdout and
 // "gh: MESSAGE (HTTP N)" on stderr, and throws FaultCannotApply for N under 400 or with an
 // option that shapes gh's output (--jq, --template, --paginate).
-// A rule says the scenario's names (repos/o/r/...) in both modes: around a Recorder, a
-// call's path and arguments are read with the test org's names as the scenario's
-// (INTEGRATIONS_NAMES, and the Recorder's), so a fault holds while recording and the real
-// call is never made.
+// A rule says the scenario's names (repos/o/r/...) in both modes: a call's path and
+// arguments are read with the test org's names as the scenario's (INTEGRATIONS_NAMES, and a
+// Recorder's own where inner is one), so a fault holds while recording and the real call is
+// never made.
 export class Faulty {
   slept = 0;
 
@@ -1949,11 +1952,12 @@ export class Faulty {
     Object.assign(this, { inner: asTransport(inner), rules: rules.map((r) => new Fault(r)), advance, shared });
   }
 
-  // While recording (inner is a Recorder), the test org's names as the scenario's, by
-  // INTEGRATIONS_NAMES and the Recorder's own: a rule says o/r in both modes, and so holds
-  // before the real call is made.
+  // The test org's names as the scenario's, by INTEGRATIONS_NAMES, and the Recorder's own
+  // where inner is one: a rule says o/r in both modes, and so holds while recording, before
+  // the real call is made, whatever is under it. A replay's calls say o/r already, so
+  // nothing changes there.
   #scenarios() {
-    return this.inner instanceof Recorder ? renamer({ ...namesFrom(), ...this.inner.names }) : null;
+    return renamer({ ...namesFrom(), ...(this.inner instanceof Recorder ? this.inner.names : {}) });
   }
 
   #choose(request) {
