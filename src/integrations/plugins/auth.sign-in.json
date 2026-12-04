@@ -26,7 +26,8 @@
     "keep_headers": ["Content-Type", "Retry-After"],
     "secret": {
       "headers": ["Authorization"],
-      "json": ["$.access_token", "$.refresh_token", "$.id_token", "$.device_code", "$.user_code", "$.verification_uri_complete"]
+      "json": ["$.access_token", "$.refresh_token", "$.id_token", "$.device_code", "$.user_code", "$.verification_uri_complete"],
+      "form": ["code", "code_verifier", "refresh_token", "device_code", "token"]
     }
   },
   "detect": {

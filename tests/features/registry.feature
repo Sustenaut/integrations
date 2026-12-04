@@ -33,7 +33,7 @@ Feature: The registry and the consumer format, held to their JSON schemas
       """
       {"keep_headers": ["ETag", "Link"],
        "volatile": {"headers": [], "json": [], "values": {}},
-       "secret": {"headers": ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"], "json": ["$.token"], "query": ["key"], "env": ["TOKEN"]},
+       "secret": {"headers": ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"], "json": ["$.token"], "query": ["key"], "form": [], "env": ["TOKEN"]},
        "match": {"url": "scheme+host+path+sorted-query", "body": "text", "graphql": null},
        "narrow": {}, "customers": "x.test", "env": ["REPO"]}
       """

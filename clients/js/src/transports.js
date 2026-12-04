@@ -193,7 +193,7 @@ function recordBlock(name, seen = []) {
 export function record(pluginId) {
   let rules = {
     keep_headers: [], volatile: { headers: [], json: [], values: {} },
-    secret: { headers: [...SECRET_HEADERS], json: [], query: [], env: [] }, match: { ...MATCH }, narrow: {}, customers: null, env: [],
+    secret: { headers: [...SECRET_HEADERS], json: [], query: [], form: [], env: [] }, match: { ...MATCH }, narrow: {}, customers: null, env: [],
   };
   if (pluginId && !pluginId.startsWith("_") && RECORD[pluginId]) rules = merge(rules, recordBlock(pluginId));
   return rules;
@@ -906,6 +906,7 @@ class Normaliser {
     this.secretHeaders = new Set(rules.secret.headers.map((h) => h.toLowerCase()));
     this.secretQuery = new Set(rules.secret.query);
     this.secretPairs = rules.secret.query.map((n) => new RegExp(`(?<=[?&]${escapeRegExp(n)}=)[^&#]+`, "g"));
+    this.secretForm = new Set(rules.secret.form);
   }
 
   text(text, where) {
@@ -995,7 +996,25 @@ class Normaliser {
         if (!(err instanceof SyntaxError)) throw err;
       }
     }
-    return { text: this.text(text, `${where}.${name}`) };
+    const form = this.form(text, side, `${where}.${name}`);
+    return { text: form ?? this.text(text, `${where}.${name}`) };
+  }
+
+  // A form body (name=value&...) holding a field secret.form names: those fields' values
+  // replaced, as secret query parameters are, in both their sent and their decoded form;
+  // the other fields as text. null for a body that is no such form.
+  form(text, side, where) {
+    if (!this.secretForm.size || !FORM.test(text)) return null;
+    const pairs = text.split("&").map((pair) => {
+      const at = pair.indexOf("=");
+      return at < 0 ? [pair, "", ""] : [pair.slice(0, at), "=", pair.slice(at + 1)];
+    });
+    if (!pairs.some(([name]) => this.secretForm.has(formDecode(name)))) return null;
+    return pairs.map(([name, eq, value]) => {
+      if (!this.secretForm.has(formDecode(name))) return name + eq + this.text(value, `${where}.${name}`);
+      if (this.map instanceof Writer) this.map.sawSecret(formDecode(value), `${where}.${name}`);
+      return name + eq + this.map.secret(value, side, `${where}.${name}`);
+    }).join("&");
   }
 
   // One of a program's arguments: JSON by its paths, else text, and each part of a path
@@ -1300,6 +1319,16 @@ const env = () => globalThis.process?.env ?? {};
 // A program call finds its by plugin, operation, argv, input and variables, the same way; a
 // local one is run by run, the network shut, and never looked for. shared is what it shares
 // with the scenario's other processes.
+// A form body: name=value pairs joined by &, nothing else.
+const FORM = /^[^=&\s{[]+=[^&\s]*(?:&[^=&\s]+=[^&\s]*)*$/;
+const formDecode = (text) => {
+  try {
+    return decodeURIComponent(text.replaceAll("+", " "));
+  } catch {
+    return text;
+  }
+};
+
 export class Cassette {
   sent = [];
   missing = null; // what every call is told, when there is no cassette

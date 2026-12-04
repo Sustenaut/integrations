@@ -113,11 +113,12 @@
         "secret": {
           "type": "object",
           "additionalProperties": false,
-          "description": "What a recording never writes: headers dropped, JSON paths and query parameters replaced",
+          "description": "What a recording never writes: headers dropped, JSON paths, query parameters and form fields replaced",
           "properties": {
             "headers": {"$ref": "#/$defs/headers"},
             "json": {"$ref": "#/$defs/paths"},
             "query": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "form": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Fields of a form body (application/x-www-form-urlencoded) whose values are replaced"},
             "env": {"type": "array", "items": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$"}, "description": "Variables written as present or absent, never their values"}
           }
         },
