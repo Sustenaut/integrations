@@ -29,13 +29,15 @@
       "INGEST_BATCH_GAP_SECONDS",
       "INTEGRATIONS_ORIGINS",
       "INTEGRATIONS_EDIT_PR_REPOS",
-      "CALL_LOG_METRIC_SECONDS"
+      "CALL_LOG_METRIC_SECONDS",
+      "CALL_LOG_DEADLINE_SECONDS"
     ],
     "defaults": {
       "INGEST_SWEEP_SECONDS": "120",
       "INGEST_REPORT_SECONDS": "120",
       "INGEST_BATCH_GAP_SECONDS": "120",
-      "CALL_LOG_METRIC_SECONDS": null
+      "CALL_LOG_METRIC_SECONDS": null,
+      "CALL_LOG_DEADLINE_SECONDS": null
     },
     "deploy": "deploy.yml"
   },

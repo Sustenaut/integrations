@@ -4,7 +4,8 @@ Feature: The defaults pubrules.json gives the pods' variables are the code's
   walk finds them ready unset. A default says what the code does when the variable
   is unset, so it must be the code's own constant: the one main.py falls back to. And
   as deploy.yml renders an unset variable as "", the code must read "" as unset too.
-  CALL_LOG_METRIC_SECONDS's is null: without it the app writes no heartbeat metric.
+  CALL_LOG_METRIC_SECONDS's is null: without it the app writes no heartbeat metric. So is
+  CALL_LOG_DEADLINE_SECONDS': without it the app's call log keeps its two-minute files.
 
   Scenario: Each default is the constant the code falls back to, unset or empty
     When I read the defaults pubrules.json gives and what the code does without the variables
@@ -22,10 +23,17 @@ Feature: The defaults pubrules.json gives the pods' variables are the code's
       {"declared": true, "default": null, "unset gives": null, "empty gives": null, "deploy.yml renders it": true}
       """
 
-  Scenario: The block is version 2, and defaults only those four
+  Scenario: Without CALL_LOG_DEADLINE_SECONDS the call log keeps its cycle, unset or empty
+    When I read the default of CALL_LOG_DEADLINE_SECONDS and what the code does without it
+    Then the result is:
+      """
+      {"declared": true, "default": null, "unset gives": null, "empty gives": null, "deploy.yml renders it": true}
+      """
+
+  Scenario: The block is version 2, and defaults only those five
     When I read pubrules.json's variables block
     Then the result is:
       """
-      {"version": 2, "defaulted": ["CALL_LOG_METRIC_SECONDS", "INGEST_BATCH_GAP_SECONDS", "INGEST_REPORT_SECONDS", "INGEST_SWEEP_SECONDS"],
+      {"version": 2, "defaulted": ["CALL_LOG_DEADLINE_SECONDS", "CALL_LOG_METRIC_SECONDS", "INGEST_BATCH_GAP_SECONDS", "INGEST_REPORT_SECONDS", "INGEST_SWEEP_SECONDS"],
        "every defaulted name is declared": true, "problems": []}
       """

@@ -7,7 +7,9 @@
 # consumer: INTEGRATIONS_EDIT_PR_REPOS, INTEGRATIONS_ORIGINS, INGEST_DATASETS and
 # INGEST_SIGNALS, INGEST_NEED_STATES, INGEST_PUBRULES_CHECKS and INGEST_BUFFERS (unset: none are loaded),
 # and INGEST_SWEEP_SECONDS, INGEST_REPORT_SECONDS and INGEST_BATCH_GAP_SECONDS (unset or empty: 120 each, the defaults pubrules.json gives them),
-# and CALL_LOG_METRIC_SECONDS (the app's heartbeat metric; unset or empty: none), which pubrules.json declares. Their
+# CALL_LOG_METRIC_SECONDS (the app's heartbeat metric; unset or empty: none) and
+# CALL_LOG_DEADLINE_SECONDS (the app's call log deadline; unset or empty: a file every two
+# minutes), which pubrules.json declares. Their
 # values are kept in the owner's state repository: a change there sets them with
 # `pubfleet variables --apply` and runs this workflow. Without SUSTENAUT_SERVER the image
 # is built and pushed, and nothing is deployed. It deploys only once DEPLOY_INTEGRATIONS
@@ -46,7 +48,8 @@ jobs:
           --from-literal="INTEGRATIONS_EDIT_PR_REPOS=$(var INTEGRATIONS_EDIT_PR_REPOS)" \
           --from-literal="INTEGRATIONS_ORIGINS=$(var INTEGRATIONS_ORIGINS)" \
           --from-literal="INGEST_DATASETS=$(var INGEST_DATASETS)" \
-          --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)"
+          --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)" \
+          --from-literal="CALL_LOG_DEADLINE_SECONDS=$(var CALL_LOG_DEADLINE_SECONDS)"
         kustomize edit add configmap ingest-settings --from-literal="INGEST_DATASETS=$(var INGEST_DATASETS)" \
           --from-literal="INGEST_SIGNALS=$(var INGEST_SIGNALS)" \
           --from-literal="INGEST_NEED_STATES=$(var INGEST_NEED_STATES)" \
