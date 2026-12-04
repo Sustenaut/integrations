@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "web.links: a client, integrations.clients.links.Links, that says whether a link a document cites answers (any https host; HEAD, then GET when HEAD is refused; status only), with FakeLinks for tests"
-}

@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.0 is released as v0.23.0 from commit 56297fafea7c493cda76303848e90ae8b99a95f5.",
+      "content": "integrations 0.23.1 is released as v0.23.1 from commit 8b52e6f8a32f4a05eddc48584e5e563c336b605f.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.0",
+            "0.23.1",
             "",
             "",
-            "v0.23.0",
-            "56297fafea7c493cda76303848e90ae8b99a95f5"
+            "v0.23.1",
+            "8b52e6f8a32f4a05eddc48584e5e563c336b605f"
           ]
         ]
       },
-      "scope": "the published release v0.23.0 of integrations",
+      "scope": "the published release v0.23.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "56297fafea7c493cda76303848e90ae8b99a95f5"
+          "revision": "8b52e6f8a32f4a05eddc48584e5e563c336b605f"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.0 was released on 2026-12-04 from commit 56297fafea7c493cda76303848e90ae8b99a95f5 with these changes.",
+      "content": "integrations 0.23.1 was released on 2026-12-04 from commit 8b52e6f8a32f4a05eddc48584e5e563c336b605f with these changes.",
       "data": {
         "columns": [
           {
@@ -57,23 +57,23 @@
         ],
         "rows": [
           [
-            "changed",
-            "The service declares CALL_LOG_DEADLINE_SECONDS (default null), which the state's SLA block sets: its call log then writes a file only once a call has waited that long, for every project's records it holds, where it wrote one every two minutes; its heartbeat metric says it is alive"
+            "added",
+            "codespell is a program of local.tools, the operation codespell-local: run for real in replay, like git and cargo"
           ],
           [
-            "fixed",
-            "Recording, the GitHub test org's calls are asked again while GitHub answers 422 that an earlier operation on the repository (a rename, a visibility change) is still in progress, waiting 1, 2, 4, then 8 s, eight asks in all; before, a scenario that renamed or re-declared a repository right after making it failed at random"
+            "added",
+            "web.links: a client, integrations.clients.links.Links, that says whether a link a document cites answers (any https host; HEAD, then GET when HEAD is refused; status only), with FakeLinks for tests"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.0 of integrations",
+      "scope": "the published release v0.23.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "56297fafea7c493cda76303848e90ae8b99a95f5"
+          "revision": "8b52e6f8a32f4a05eddc48584e5e563c336b605f"
         }
       ]
     }
