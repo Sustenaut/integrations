@@ -1,0 +1,33 @@
+{
+  "id": "net.exit",
+  "provider": "Tailscale",
+  "use": "An egress for a checker's requests: the exit node a project has attached, through the local tailscaled's HTTP proxy, so a request leaves from that node's address and not the runner's",
+  "operations": [
+    {
+      "name": "status",
+      "class": "E",
+      "route": "reported",
+      "repeatable": true,
+      "local": true
+    }
+  ],
+  "setup": [
+    "Attach a node to the project: a tailnet device that offers an exit node, named in the project's release-state variables",
+    "Where the egress is used, run tailscaled in userspace networking with its outbound HTTP proxy, joined with an ephemeral key whose tag may use only that exit node"
+  ],
+  "detect": {
+    "patterns": [
+      "\\bintegrations\\.clients\\.exit\\b",
+      "\\bclients\\.exit import\\b"
+    ]
+  },
+  "program": {
+    "name": "tailscale",
+    "operations": [
+      {
+        "argv": "status --json",
+        "operation": "status"
+      }
+    ]
+  }
+}

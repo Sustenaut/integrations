@@ -35,7 +35,8 @@
     "Crossref: lookups": ["crossref.lookup"],
     "Finto: subject terms": ["finto.terms"],
     "Anthropic API: drafts": ["anthropic.api"],
-    "The web: whether a document's links answer": ["web.links"]
+    "The web: whether a document's links answer": ["web.links"],
+    "Tailscale: an egress through an attached exit node": ["net.exit"]
   },
   "found_by_the_scan": ["github.repo-ops", "storage.api", "auth.sign-in", "cloudflare.workers", "dns.lookup", "k8s.cluster", "local.tools"]
 }
