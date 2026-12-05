@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.4 is released as v0.23.4 from commit 7e78ba1b728b6affe555e5540a96cb1190429384.",
+      "content": "integrations 0.23.5 is released as v0.23.5 from commit d109090a11570b1b9c6b82791849db1ffefc9095.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.4",
+            "0.23.5",
             "",
             "",
-            "v0.23.4",
-            "7e78ba1b728b6affe555e5540a96cb1190429384"
+            "v0.23.5",
+            "d109090a11570b1b9c6b82791849db1ffefc9095"
           ]
         ]
       },
-      "scope": "the published release v0.23.4 of integrations",
+      "scope": "the published release v0.23.5 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7e78ba1b728b6affe555e5540a96cb1190429384"
+          "revision": "d109090a11570b1b9c6b82791849db1ffefc9095"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.4 was released on 2026-12-05 from commit 7e78ba1b728b6affe555e5540a96cb1190429384 with these changes.",
+      "content": "integrations 0.23.5 was released on 2026-12-05 from commit d109090a11570b1b9c6b82791849db1ffefc9095 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "fixed",
-            "A recording against the test org writes a JSON key that is a real name as the scenario's, and a test repository's name with _ for - (as code makes an identifier of it, such as pubfleet's OBSERVABILITY_SENDERS keys) as the scenario's name so written; such a key kept the test org's name, so the cassette never replayed"
+            "added",
+            "net.exit, an egress through the exit node a project has attached: Exits(caller).egress(node) asks the local tailscaled whether the node is online, offers an exit and is the one in use, and gives its proxy; ExitUnavailable says why not; FakeExit for tests. A Request's proxy sends it through that proxy, and Links(caller, egress=...) sends each request so"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.4 of integrations",
+      "scope": "the published release v0.23.5 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7e78ba1b728b6affe555e5540a96cb1190429384"
+          "revision": "d109090a11570b1b9c6b82791849db1ffefc9095"
         }
       ]
     }
