@@ -57,7 +57,7 @@
               "$.token",
               "$..private_key",
               "$..client_secret",
-       "$..temp_clone_token"
+              "$..temp_clone_token"
             ],
             "query": [
               "access_token"
