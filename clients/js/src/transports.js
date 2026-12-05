@@ -676,7 +676,23 @@ export function namesFrom(vars = env()) {
 
 // Each real name in names, where it is a whole word (not inside a longer name), as the
 // scenario's; the longest first.
-function renamer(names) {
+// names, and each real repository name's form with "_" for "-" as the scenario's name's,
+// as code makes an identifier of a name (a variable's, a JSON key): never a label's, an
+// org's or a slug's, nor one another name already says.
+function underscored(names) {
+  const more = {};
+  for (const [real, said] of Object.entries(names)) {
+    const repository = Object.keys(names).some((k) => k.includes("/") && k.split("/").slice(1).join("/") === real);
+    if (real.includes("-") && !real.includes("/") && !isLabel(said) && repository) {
+      const key = real.replaceAll("-", "_");
+      if (!(key in more)) more[key] = said.replaceAll("-", "_");
+    }
+  }
+  return { ...more, ...names };
+}
+
+function renamer(given) {
+  const names = underscored(given);
   const real = Object.keys(names).filter((k) => k !== names[k]).sort((a, b) => b.length - a.length || cmp(a, b));
   if (!real.length) return null;
   const pattern = new RegExp(`(?<![A-Za-z0-9_.-])(?:${real.map(escapeRegExp).join("|")})(?![A-Za-z0-9_-])`, "g");
@@ -971,7 +987,9 @@ class Normaliser {
       return this.map.secret(value, side, `${where}.${dotted(path)}`);
     }
     if (Array.isArray(value)) return value.map((v, i) => this.json(v, side, where, [...path, i]));
-    if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.json(v, side, where, [...path, k])]));
+    // A key that is a real name (a test repository's, as code keys a map by it) is the
+    // scenario's too; the rules' paths still name the keys as they are.
+    if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [this.map.rename ? this.map.rename(k) : k, this.json(v, side, where, [...path, k])]));
     if (path.length && this.volatilePaths.some((s) => pathMatches(s, path))) {
       const kind = kindOf(value);
       if (kind) return this.map.volatile(value, kind, `${where}.${dotted(path)}`);

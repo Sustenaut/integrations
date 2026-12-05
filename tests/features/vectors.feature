@@ -58,7 +58,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
       | loose.json | A placeholder first seen in a request binds to the first value the code sends there: answered as that value, and only that value matches it again; a value already another placeholder's binds none |
       | match.json | A request finds its recorded call: its query in any order, its host in any case, its headers aside |
       | names-faulty.json | A fault says the scenario's names, and holds while recording: a call to the test org's repository meets it as o/r, so the real write is never made and never recorded |
-      | names.json | A recording against the test org writes its real names as the scenario's, a whole name at a time, so the cassette and a replay only see o/r |
+      | names.json | A recording against the test org writes its real names as the scenario's, a whole name at a time, so the cassette and a replay only see o/r, and a repository's name with _ for - (an identifier made of it) as the scenario's so written |
       | no-snapshot.json | A call with no recording raises NoSnapshot, naming the scenario, the call, the nearest recorded one and how they differ |
       | old-format.json | The old responses format reads as a cassette: answers by METHOD url, a list in turn and its last for good |
       | program-argv.json | An argv is its plugin's operation by the first row that matches, leading options skipped; one no row matches is undeclared, and a secret's value is refused |

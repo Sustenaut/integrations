@@ -284,10 +284,26 @@ def names_from(env: dict[str, str] | None = None) -> dict[str, str]:
     return names
 
 
+def _underscored(names: dict[str, str]) -> dict[str, str]:
+    """`names`, and each real repository name's form with `_` for `-` as the scenario's
+    name's, as code makes an identifier of a name (a variable's, a JSON key): never a
+    label's, an org's or a slug's, nor one another name already says."""
+    more = {}
+    for real, said in names.items():
+        if "-" in real and "/" not in real and not is_label(said) and _is_repository(real, names):
+            more.setdefault(real.replace("-", "_"), said.replace("-", "_"))
+    return {**more, **names}
+
+
+def _is_repository(real: str, names: dict[str, str]) -> bool:
+    return any("/" in k and k.split("/", 1)[1] == real for k in names)
+
+
 def _renamer(names: dict[str, str]) -> Callable[[str], str] | None:
     """Each real name in `names`, where it is a whole word (not inside a longer name),
-    as the scenario's; the longest first."""
-    names = {k: v for k, v in names.items() if k != v}
+    as the scenario's, and a repository's with `_` for `-` as the scenario's so written;
+    the longest first."""
+    names = {k: v for k, v in _underscored(names).items() if k != v}
     if not names:
         return None
     pattern = re.compile(r"(?<![A-Za-z0-9_.-])(?:" + "|".join(
@@ -586,11 +602,16 @@ class _Normaliser:
             if len(parts) == 2:
                 self.map.saw_secret(parts[1], where)
 
+    def _key(self, key: str) -> str:
+        return self.map.rename(key) if self.map.rename is not None else key
+
     def json(self, value: Any, side: str, where: str, path: list) -> Any:
         if path and any(path_matches(s, path) for s in self.secret_paths) and value is not None:
             return self.map.secret(value, side, f"{where}.{_dotted(path)}")
         if isinstance(value, dict):
-            return {k: self.json(v, side, where, [*path, k]) for k, v in value.items()}
+            # A key that is a real name (a test repository's, as code keys a map by it) is
+            # the scenario's too; the rules' paths still name the keys as they are.
+            return {self._key(k): self.json(v, side, where, [*path, k]) for k, v in value.items()}
         if isinstance(value, list):
             return [self.json(v, side, where, [*path, i]) for i, v in enumerate(value)]
         if path and any(path_matches(s, path) for s in self.volatile_paths):

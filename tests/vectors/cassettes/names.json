@@ -1,5 +1,5 @@
 {
-  "description": "A recording against the test org writes its real names as the scenario's, a whole name at a time, so the cassette and a replay only see o/r",
+  "description": "A recording against the test org writes its real names as the scenario's, a whole name at a time, so the cassette and a replay only see o/r, and a repository's name with _ for - (an identifier made of it) as the scenario's so written",
   "scenario": "vectors: names",
   "names": {
     "SustenautTest/rec-pubpr-run1-1": "o/r",
@@ -56,7 +56,12 @@
           "json": {
             "title": "Edits to SustenautTest/rec-pubpr-run1-1",
             "head": "edit/one",
-            "base": "main"
+            "base": "main",
+            "senders": {
+              "rec_pubpr_run1_1": {
+                "app": "tight"
+              }
+            }
           }
         }
       }
@@ -85,7 +90,12 @@
           "json": {
             "title": "Edits to o/r",
             "head": "edit/one",
-            "base": "main"
+            "base": "main",
+            "senders": {
+              "r": {
+                "app": "tight"
+              }
+            }
           }
         }
       }
@@ -99,7 +109,8 @@
     "\"SustenautTest\"",
     "rec-pubpr-run1-1\"",
     "rec-pubpr-run1-1/",
-    "rec-pubpr-run1-1."
+    "rec-pubpr-run1-1.",
+    "rec_pubpr_run1_1"
   ],
   "expect": {
     "results": [
@@ -176,7 +187,12 @@
                     "json": {
                       "title": "Edits to o/r",
                       "head": "edit/one",
-                      "base": "main"
+                      "base": "main",
+                      "senders": {
+                        "r": {
+                          "app": "tight"
+                        }
+                      }
                     }
                   }
                 },
