@@ -67,6 +67,9 @@ class Request:
     # answers by them (a Cassette, Faulty).
     plugin: str = ""
     operation: str = ""
+    # An HTTP proxy the request goes through (net.exit's egress), else none but the
+    # environment's own.
+    proxy: str | None = None
 
 
 @dataclass(frozen=True)
@@ -222,8 +225,11 @@ class Network(Programs):
         # reaches whoever it was for.
         outgoing = urllib.request.Request(request.url, data=request.body, method=request.method,
                                           headers={"User-Agent": f"integrations/{__version__}", **request.headers})
+        # A request with a proxy (net.exit's egress) goes through that proxy alone.
+        open_ = urllib.request.build_opener(urllib.request.ProxyHandler({"https": request.proxy})).open \
+            if request.proxy else urllib.request.urlopen
         try:
-            with urllib.request.urlopen(outgoing, timeout=timeout) as answer:  # noqa: S310 - https only
+            with open_(outgoing, timeout=timeout) as answer:  # noqa: S310 - https only
                 return Response(answer.status, answer.read(), etag=answer.headers.get("ETag"),
                                 headers=_headers(answer.headers))
         except urllib.error.HTTPError as e:

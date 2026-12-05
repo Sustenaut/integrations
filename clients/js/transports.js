@@ -33,6 +33,7 @@ export const PROGRAMS = Object.freeze({
   "uv": {"plugin":"local.tools","name":"uv","options":["--quiet","-q","--directory *","--project *"],"transient":{"stderr":"ECONNRESET|ETIMEDOUT|Connection reset|timed out|5\\d\\d (Bad Gateway|Service Unavailable|Gateway Time)"},"unreachable":{"exit":2,"stderr":"error: Failed to fetch: no route to the index"},"operations":[{"timeout":null,"argv":["** (--offline|--no-index) *","(--version|venv|version|cache|export) *","pip (check|freeze|list|show|tree|uninstall) *"],"operation":"uv-local","repeatable":false,"local":true},{"timeout":600,"argv":["pip (compile|install|sync) *","(add|build|lock|publish|remove|run|sync|tool|tree) *"],"operation":"uv-resolve","input":["run *","tool run *"],"repeatable":false,"local":false}]},
   "kustomize": {"plugin":"local.tools","name":"kustomize","operations":[{"timeout":null,"argv":["** (http://*|https://*|git@*|github.com/*) *"],"operation":"kustomize-remote","repeatable":false,"local":false},{"timeout":null,"argv":["(build|cfg|create|edit|version) *"],"operation":"kustomize-local","repeatable":false,"local":true}]},
   "codespell": {"plugin":"local.tools","name":"codespell","operations":[{"timeout":null,"argv":["*"],"operation":"codespell-local","repeatable":false,"local":true}]},
+  "tailscale": {"plugin":"net.exit","name":"tailscale","operations":[{"timeout":null,"argv":["status --json"],"operation":"status","repeatable":true,"local":true}]},
 });
 
 // Record and replay: the transports a test runs its calls on, and the one a Caller gets

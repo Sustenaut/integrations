@@ -13,6 +13,20 @@ Feature: The web.links client: whether a link answers
       | plugin    | operation | outcome |
       | web.links | resolve   | ok      |
 
+  Scenario: A link tried through an egress goes through its proxy
+    Given the "example.org" service answers "HEAD /paper" with 200
+    When the link "https://example.org/paper" is resolved through the egress of "home-node"
+    Then the result's "ok" is "true"
+    And every request went through the proxy "http://127.0.0.1:1055"
+
+  Scenario: A link recorded through an egress replays without one
+    Given a scratch directory
+    When the link "https://example.org/paper" is recorded through the egress of "home-node", answering 200
+    And the recording is replayed for "https://example.org/paper" with no egress
+    Then the result's "ok" is "true"
+    And the result's "status" is "200"
+    And the file "links.json" does not include "127.0.0.1"
+
   Scenario: A link whose host does not allow HEAD is asked with GET
     Given the "example.org" service answers "HEAD /paper" with 405
     And the "example.org" service answers "GET /paper" with 200 and:

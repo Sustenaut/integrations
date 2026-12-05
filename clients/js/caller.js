@@ -45,6 +45,7 @@ export const OPERATIONS = Object.freeze({
   "linear.sync": {"sync":{"class":"S","route":"routed"},"read":{"class":"H","route":"routed"},"check":{"class":"S","route":"routed"}},
   "local.tools": {"git-local":{"class":"E","route":"reported","local":true},"git-ls-remote":{"class":"E","route":"reported","repeatable":true},"git-push":{"class":"E","route":"reported"},"git-fetch":{"class":"E","route":"reported","repeatable":true},"cargo-local":{"class":"E","route":"reported","timeout":1800,"local":true},"cargo-resolve":{"class":"E","route":"reported","timeout":600},"npm-local":{"class":"E","route":"reported","timeout":1800,"local":true},"npm-resolve":{"class":"E","route":"reported","timeout":600},"pip-local":{"class":"E","route":"reported","local":true},"pip-resolve":{"class":"E","route":"reported","timeout":600},"uv-local":{"class":"E","route":"reported","local":true},"uv-resolve":{"class":"E","route":"reported","timeout":600},"kustomize-local":{"class":"E","route":"reported","local":true},"kustomize-remote":{"class":"E","route":"reported"},"codespell-local":{"class":"E","route":"reported","local":true}},
   "mailbox.smtp": {"send":{"class":"E","route":"routed"}},
+  "net.exit": {"status":{"class":"E","route":"reported","repeatable":true,"local":true}},
   "netdata.monitor": {"alert":{"class":"E","route":"reported"}},
   "npm.publish": {"setup":{"class":"M","route":"none"},"publish":{"class":"E","route":"reported"}},
   "openssf.scorecard": {"read":{"class":"S","route":"routed"}},
