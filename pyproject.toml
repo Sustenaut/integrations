@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 # The distribution is pubint (PyPI's "integrations" is another project); the
 # package imported, the command and the JS package are integrations.
 name = "pubint"
-version = "0.23.3"
+version = "0.23.4"
 description = "The registry of every outside service our code calls, and the check that keeps it true."
 readme = "README.md"
 license = "Apache-2.0"
