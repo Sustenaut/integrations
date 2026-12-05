@@ -42,6 +42,26 @@ Feature: The net.exit client: an egress through the exit node a project has atta
       | not the exit node this machine uses | {"HostName": "home-node", "Online": true, "ExitNodeOption": true, "ExitNode": false} |
       | not on the tailnet                  | {"HostName": "other-node", "Online": true, "ExitNodeOption": true, "ExitNode": true} |
 
+  Scenario: Two devices sharing a HostName are told apart by their tailnet names
+    Given tailscale says this machine is "Running" with the peers:
+      """
+      [{"HostName": "home-node", "DNSName": "home-node.tail1234.ts.net.", "Online": true,
+        "ExitNodeOption": true, "ExitNode": true},
+       {"HostName": "home-node", "DNSName": "home-node-1.tail1234.ts.net.", "Online": false}]
+      """
+    When the egress through "home-node" is asked for
+    Then the result's "node" is "home-node"
+
+  Scenario: A name that is still more than one device's is refused, naming them
+    Given tailscale says this machine is "Running" with the peers:
+      """
+      [{"HostName": "home-node", "DNSName": "box-a.tail1234.ts.net.", "Online": true,
+        "ExitNodeOption": true, "ExitNode": true},
+       {"HostName": "home-node", "DNSName": "box-b.tail1234.ts.net.", "Online": true}]
+      """
+    When the egress through "home-node" is asked for
+    Then the refusal's "reason" is "names 2 devices (box-a.tail1234.ts.net, box-b.tail1234.ts.net): name it by its tailnet name"
+
   Scenario: A machine that is not on the tailnet has no egress
     Given tailscale says this machine is "Stopped" with the peer:
       """

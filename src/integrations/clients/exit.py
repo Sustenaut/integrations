@@ -51,8 +51,27 @@ class ExitUnavailable(Exception):
 
 
 def _names(peer: dict) -> set[str]:
-    dns = (peer.get("DNSName") or "").rstrip(".")
+    dns = _dns(peer)
     return {n for n in (peer.get("HostName"), dns, dns.split(".")[0]) if n}
+
+
+def _dns(peer: dict) -> str:
+    return (peer.get("DNSName") or "").rstrip(".")
+
+
+def _peer(node: str, peers: list[dict]) -> dict:
+    """The one peer `node` names. Its tailnet name (MagicDNS, unique in the tailnet)
+    is taken over a HostName, which two devices may share; a name that is still more
+    than one peer's is refused, naming them, rather than one of them guessed."""
+    named = [p for p in peers if node in _names(p)]
+    if len(named) > 1:
+        named = [p for p in named if node in (_dns(p), _dns(p).split(".")[0])] or named
+    if not named:
+        raise ExitUnavailable(node, "not on the tailnet")
+    if len(named) > 1:
+        which = ", ".join(sorted(_dns(p) or p.get("HostName") or "?" for p in named))
+        raise ExitUnavailable(node, f"names {len(named)} devices ({which}): name it by its tailnet name")
+    return named[0]
 
 
 class Exits:
@@ -79,10 +98,7 @@ class Exits:
         """The egress through `node`. Raises `ExitUnavailable` when tailscale is not
         here or not running, or the node is not on the tailnet, is offline, offers no
         exit, or is not the exit this machine uses."""
-        peers = [p for p in (self._status(node).get("Peer") or {}).values() if node in _names(p)]
-        if not peers:
-            raise ExitUnavailable(node, "not on the tailnet")
-        peer = peers[0]
+        peer = _peer(node, list((self._status(node).get("Peer") or {}).values()))
         if not peer.get("Online"):
             raise ExitUnavailable(node, "offline")
         if not peer.get("ExitNodeOption"):

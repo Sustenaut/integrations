@@ -32,6 +32,13 @@ def says(ctx, monkeypatch, state, docstring):
     _program(ctx, monkeypatch, "tailscale", f'cat "{ctx.directory / "status.json"}"')
 
 
+@given(parsers.parse('tailscale says this machine is "{state}" with the peers:'))
+def says_peers(ctx, monkeypatch, state, docstring):
+    peers = {f"nodekey:{i}": p for i, p in enumerate(json.loads(docstring))}
+    (ctx.directory / "status.json").write_text(json.dumps({"BackendState": state, "Peer": peers}), encoding="utf-8")
+    _program(ctx, monkeypatch, "tailscale", f'cat "{ctx.directory / "status.json"}"')
+
+
 @given(parsers.parse('a program "{name}" that runs:'))
 def a_program(ctx, monkeypatch, name, docstring):
     _program(ctx, monkeypatch, name, docstring)

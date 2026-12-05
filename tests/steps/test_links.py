@@ -6,8 +6,10 @@ from dataclasses import asdict
 
 from pytest_bdd import parsers, scenarios, then, when
 
+from integrations.calls import Caller, Response
 from integrations.clients.exit import FakeExit
 from integrations.clients.links import FakeLinks, Links
+from integrations.transports import Cassette, Recorder
 
 from .providers import caller, providers
 
@@ -42,3 +44,27 @@ def resolved_through(ctx, url, node):
 @then(parsers.parse('every request went through the proxy "{proxy}"'))
 def through(ctx, proxy):
     assert ctx.proxies and all(p == proxy for p in ctx.proxies), ctx.proxies
+
+
+class _Answers:
+    """A network that answers every request with `status`."""
+
+    def __init__(self, status):
+        self.status = status
+
+    def send(self, request, timeout):
+        return Response(self.status)
+
+
+@when(parsers.parse('the link "{url}" is recorded through the egress of "{node}", answering {status:d}'))
+def recorded_through(ctx, url, node, status):
+    recorder = Recorder(_Answers(status), ctx.directory / "links.json")
+    egress = FakeExit({node: None}).egress(node)
+    Links(Caller("a-repo", transport=recorder, sleep=lambda _: None), egress=egress).resolve(url)
+    recorder.save()
+
+
+@when(parsers.parse('the recording is replayed for "{url}" with no egress'))
+def replayed(ctx, url):
+    cassette = Cassette(ctx.directory / "links.json")
+    ctx.attempt(lambda: asdict(Links(Caller("a-repo", transport=cassette, sleep=lambda _: None)).resolve(url)))
