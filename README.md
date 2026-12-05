@@ -366,6 +366,17 @@ It reads only the status, and sends no token or cookie. `FakeLinks` answers from
 status. `codespell` is a local operation of `local.tools`: a replay runs it for real, and
 misspellings are its exit 65, which comes back as a refusal to read.
 
+`integrations.clients.exit` is `net.exit`': `Exits(caller).egress(node)` is the egress
+through the exit node a project has attached, so a checker's request leaves from that
+node's address and not the runner's (a host that refuses a datacenter's address answers
+a home one). Which node is the project's own configuration, never this code's. The job
+that uses it joins the tailnet and runs tailscaled in userspace networking with its
+outbound HTTP proxy; `egress()` asks the local tailscaled (`tailscale status --json`, a
+local operation, never recorded) whether the node is online, offers an exit and is the
+exit in use, and raises `ExitUnavailable` with the reason when not. A `Request` with a
+`proxy` goes through it: `Links(caller, egress=egress)` sends each request so. `FakeExit`
+answers from a map of node to None, or the reason it can't be used.
+
 `integrations.clients.gh` is gh's, every value on standard input, gh set to print the same
 wherever it runs. `gh_api(caller, method, path, body=None, *, operation=None)` is
 settings-read for a GET, else settings-write, or the operation a caller says a GET is

@@ -210,9 +210,25 @@
     {
       "plugin": "web.links",
       "paths": [
+        "src/integrations/clients/exit.py",
         "src/integrations/clients/links.py"
       ],
       "mode": "required"
+    },
+    {
+      "plugin": "net.exit",
+      "paths": [
+        "src/integrations/clients/exit.py"
+      ],
+      "mode": "advisory"
+    },
+    {
+      "plugin": "tailscale.tailnet",
+      "paths": [
+        "clients/js/transports.js",
+        "src/integrations/clients/exit.py"
+      ],
+      "mode": "advisory"
     }
   ],
   "exclude": [

@@ -9,6 +9,9 @@ is tried as a reader's browser would first reach it.
     answer = links.resolve("https://example.org/paper")
     answer.ok, answer.status, answer.detail
 
+With `egress` (net.exit's `Egress`), each request goes through that egress's proxy,
+and so leaves from the node a project has attached: `Links(caller, egress=egress)`.
+
 A link answers when its status is under 400, redirects followed. A 4xx is
 the host saying no: `ok` is False, with the status. A 5xx, 429 or no answer
 after every try is `ok` False with the last status, or None, and the reason
@@ -21,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..calls import Caller, Check, Request, Unavailable
+from .exit import Egress
 
 PLUGIN = "web.links"
 NOT_HTTPS = "not https: only https links are tried"
@@ -44,12 +48,15 @@ def _answer(url: str, status: int | None) -> LinkAnswer:
 
 
 class Links:
-    def __init__(self, caller: Caller, *, user_agent: str | None = None):
+    def __init__(self, caller: Caller, *, user_agent: str | None = None, egress: Egress | None = None):
         self.caller = caller
         self.headers = {"User-Agent": user_agent} if user_agent else {}
+        self.egress = egress
 
     def _status(self, method: str, url: str) -> int | None:
-        return self.caller.call(PLUGIN, "resolve", Request(method, url, dict(self.headers), repeatable=True)).status
+        proxy = self.egress.proxy if self.egress is not None else None
+        return self.caller.call(PLUGIN, "resolve", Request(method, url, dict(self.headers), repeatable=True,
+                                                           proxy=proxy)).status
 
     def resolve(self, url: str) -> LinkAnswer:
         if not url.startswith("https://"):
