@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from urllib.parse import quote
 
-from ..calls import Caller, Network, Refused, Request, Response
+from ..calls import Caller, Network, Refused, Request, Response, Unavailable
 from .github_app_token import AppToken
 
 PLUGIN = "github.repo-ops"
@@ -116,17 +116,24 @@ class GitHubTestOrg:
     def _call(self, method: str, path: str, body: Any = None) -> Response:
         """One call, asked again while GitHub answers that an earlier operation on the
         repository (a rename, a visibility change) is still in progress, or that the lock
-        on the name a rename takes could not be acquired: it waits 1, 2, 4,
-        then 8 s at a time, BUSY_TRIES asks in all."""
+        on the name a rename takes could not be acquired, and a read (a GET, which
+        changes nothing) while GitHub answers 500: it waits 1, 2, 4, then 8 s at a time,
+        BUSY_TRIES asks in all. The last answer, or the last Unavailable, is the call's."""
         data = None if body is None else json.dumps(body).encode("utf-8")
         for attempt in range(BUSY_TRIES):
+            last = attempt == BUSY_TRIES - 1
             headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
                        "X-GitHub-Api-Version": "2022-11-28"}
             if data is not None:
                 headers["Content-Type"] = "application/json"
-            response = self.caller.call(PLUGIN, self.operation, Request(method, f"{API}{path}", headers, data))
-            if not _busy(response) or attempt == BUSY_TRIES - 1:
-                return response
+            try:
+                response = self.caller.call(PLUGIN, self.operation, Request(method, f"{API}{path}", headers, data))
+            except Unavailable as e:
+                if last or method != "GET" or e.response is None or e.response.status != 500:
+                    raise
+            else:
+                if not _busy(response) or last:
+                    return response
             self.sleep(min(2 ** attempt, 8))
         raise AssertionError("unreachable")  # pragma: no cover
 

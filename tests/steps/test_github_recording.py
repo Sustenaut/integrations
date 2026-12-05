@@ -79,6 +79,11 @@ def standin_locked(ctx, rule, count):
     standin(ctx).locked[rule] = count
 
 
+@given(parsers.parse('the stand-in test org answers "{rule}" with 500 {count:d} times'))
+def standin_failing(ctx, rule, count):
+    standin(ctx).failing[rule] = count
+
+
 @given(parsers.parse('the recorder app\'s client id "{client_id}", installation id "{installation}" and a key of '
                      'its own are in the environment'))
 def app_credentials(ctx, monkeypatch, client_id, installation):
