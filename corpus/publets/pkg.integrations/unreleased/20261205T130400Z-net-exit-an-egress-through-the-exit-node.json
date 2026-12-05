@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "net.exit, an egress through the exit node a project has attached: Exits(caller).egress(node) asks the local tailscaled whether the node is online, offers an exit and is the one in use, and gives its proxy; ExitUnavailable says why not; FakeExit for tests. A Request's proxy sends it through that proxy, and Links(caller, egress=...) sends each request so"
-}
