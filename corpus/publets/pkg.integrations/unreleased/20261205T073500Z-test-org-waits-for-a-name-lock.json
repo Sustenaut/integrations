@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "Recording, the GitHub test org's calls are also asked again while GitHub answers 422 that a name's lock could not be acquired (\"retired namespace lock could not be acquired\", a rename onto a name just given up), as for an operation still in progress"
-}
