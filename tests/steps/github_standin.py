@@ -37,6 +37,7 @@ class StandInGitHub:
         self.refuse: dict[str, int] = {}  # "METHOD /path-pattern" -> status
         self.busy: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered "still in progress"
         self.locked: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered "lock could not be acquired"
+        self.failing: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered 500
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
         self.upstreams: dict[str, dict[str, str]] = {}  # public repositories outside the org, by OWNER/REPO
@@ -97,6 +98,11 @@ class StandInGitHub:
                 self.busy[rule] = left - 1
                 return self._json(422, {"message": "Failed to update visibility. A previous repository "
                                                    "operation is still in progress."})
+        for rule, left in self.failing.items():
+            method, _, pattern = rule.partition(" ")
+            if left and method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
+                self.failing[rule] = left - 1
+                return self._json(500, {"message": "Server Error"})
         for rule, left in self.locked.items():
             method, _, pattern = rule.partition(" ")
             if left and method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):

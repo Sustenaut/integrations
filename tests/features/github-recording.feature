@@ -299,6 +299,34 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask how long the harness slept
     Then the result is "[1, 2]"
 
+  Scenario: Recording, a read GitHub fails with 500 is asked for again
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org makes a new repository's first branch only after 1 asks
+    And the stand-in test org answers "GET /repos/SustenautTest/*/git/ref/heads/main" with 500 1 times
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When I ask how long the harness slept
+    Then the result is "[1, 1]"
+
+  Scenario: Recording, a write GitHub fails with 500 is not asked for again
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/git/trees" with 500 1 times
+    And the harness's sleep is kept
+    When I set up the GitHub repository "o/r" holding "{"a.txt": "old\n"}", and the scenario's recording ends
+    Then the result's "refused" includes "HTTP 500"
+    And the result's "left" is "[]"
+
   Scenario: Recording, a repository an earlier operation holds for too long is refused, saying so
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"
