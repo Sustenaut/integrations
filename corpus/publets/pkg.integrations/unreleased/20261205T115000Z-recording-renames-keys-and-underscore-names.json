@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "A recording against the test org writes a JSON key that is a real name as the scenario's, and a test repository's name with _ for - (as code makes an identifier of it, such as pubfleet's OBSERVABILITY_SENDERS keys) as the scenario's name so written; such a key kept the test org's name, so the cassette never replayed"
-}
