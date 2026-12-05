@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.1 is released as v0.23.1 from commit 8b52e6f8a32f4a05eddc48584e5e563c336b605f.",
+      "content": "integrations 0.23.2 is released as v0.23.2 from commit 7b53386c5affc1535116ae7865f3c552dff741a0.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.1",
+            "0.23.2",
             "",
             "",
-            "v0.23.1",
-            "8b52e6f8a32f4a05eddc48584e5e563c336b605f"
+            "v0.23.2",
+            "7b53386c5affc1535116ae7865f3c552dff741a0"
           ]
         ]
       },
-      "scope": "the published release v0.23.1 of integrations",
+      "scope": "the published release v0.23.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "8b52e6f8a32f4a05eddc48584e5e563c336b605f"
+          "revision": "7b53386c5affc1535116ae7865f3c552dff741a0"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.1 was released on 2026-12-04 from commit 8b52e6f8a32f4a05eddc48584e5e563c336b605f with these changes.",
+      "content": "integrations 0.23.2 was released on 2026-12-05 from commit 7b53386c5affc1535116ae7865f3c552dff741a0 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,24 @@
         ],
         "rows": [
           [
-            "added",
-            "codespell is a program of local.tools, the operation codespell-local: run for real in replay, like git and cargo"
-          ],
-          [
-            "added",
-            "web.links: a client, integrations.clients.links.Links, that says whether a link a document cites answers (any https host; HEAD, then GET when HEAD is refused; status only), with FakeLinks for tests"
+            "fixed",
+            "Recording, the GitHub test org's calls are also asked again while GitHub answers 422 that a name's lock could not be acquired (\"retired namespace lock could not be acquired\", a rename onto a name just given up), as for an operation still in progress"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.1 of integrations",
+      "scope": "the published release v0.23.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "8b52e6f8a32f4a05eddc48584e5e563c336b605f"
+          "revision": "7b53386c5affc1535116ae7865f3c552dff741a0"
         }
       ]
     }
   },
-  "created": "2026-12-04T00:00:00Z",
+  "created": "2026-12-05T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
