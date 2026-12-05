@@ -74,6 +74,11 @@ def standin_busy(ctx, rule, count):
     standin(ctx).busy[rule] = count
 
 
+@given(parsers.parse('the stand-in test org answers "{rule}" that the name\'s lock could not be acquired {count:d} times'))
+def standin_locked(ctx, rule, count):
+    standin(ctx).locked[rule] = count
+
+
 @given(parsers.parse('the recorder app\'s client id "{client_id}", installation id "{installation}" and a key of '
                      'its own are in the environment'))
 def app_credentials(ctx, monkeypatch, client_id, installation):

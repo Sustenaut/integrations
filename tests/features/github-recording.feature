@@ -284,6 +284,21 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask how long the harness slept
     Then the result is "[1, 2, 4]"
 
+  Scenario: Recording, a name whose lock GitHub could not take yet is asked for again
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/git/trees" that the name's lock could not be acquired 2 times
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When I ask how long the harness slept
+    Then the result is "[1, 2]"
+
   Scenario: Recording, a repository an earlier operation holds for too long is refused, saying so
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"

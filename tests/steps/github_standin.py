@@ -36,6 +36,7 @@ class StandInGitHub:
         self.taken: int = 0  # this many names are taken, as another process's
         self.refuse: dict[str, int] = {}  # "METHOD /path-pattern" -> status
         self.busy: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered "still in progress"
+        self.locked: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered "lock could not be acquired"
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
         self.upstreams: dict[str, dict[str, str]] = {}  # public repositories outside the org, by OWNER/REPO
@@ -96,6 +97,13 @@ class StandInGitHub:
                 self.busy[rule] = left - 1
                 return self._json(422, {"message": "Failed to update visibility. A previous repository "
                                                    "operation is still in progress."})
+        for rule, left in self.locked.items():
+            method, _, pattern = rule.partition(" ")
+            if left and method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
+                self.locked[rule] = left - 1
+                return self._json(422, {"message": "Validation Failed", "errors": [
+                    {"resource": "Repository", "code": "custom", "field": "name",
+                     "message": "retired namespace lock could not be acquired"}]})
         for rule, status in self.refuse.items():
             method, _, pattern = rule.partition(" ")
             if method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):

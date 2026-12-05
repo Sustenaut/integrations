@@ -86,9 +86,14 @@ def token_from_env(caller: Caller, env: dict[str, str] | None = None) -> Callabl
 BUSY_TRIES = 8  # 1+2+4+8*4 = 39 s of waiting at most
 
 
+# What GitHub's 422 says while a repository, or the name it is renamed to, is held for
+# a moment: by an earlier operation, or by the lock on a just-freed name.
+BUSY = (b"operation is still in progress", b"lock could not be acquired")
+
+
 def _busy(response: Response) -> bool:
-    """GitHub's 422 for a repository an earlier operation still holds, which passes."""
-    return response.status == 422 and b"operation is still in progress" in (response.body or b"")
+    """GitHub's 422 for a repository or a name something else holds for now, which passes."""
+    return response.status == 422 and any(phrase in (response.body or b"") for phrase in BUSY)
 
 
 class GitHubTestOrg:
@@ -110,7 +115,8 @@ class GitHubTestOrg:
 
     def _call(self, method: str, path: str, body: Any = None) -> Response:
         """One call, asked again while GitHub answers that an earlier operation on the
-        repository (a rename, a visibility change) is still in progress: it waits 1, 2, 4,
+        repository (a rename, a visibility change) is still in progress, or that the lock
+        on the name a rename takes could not be acquired: it waits 1, 2, 4,
         then 8 s at a time, BUSY_TRIES asks in all."""
         data = None if body is None else json.dumps(body).encode("utf-8")
         for attempt in range(BUSY_TRIES):
