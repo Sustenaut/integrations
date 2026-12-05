@@ -78,6 +78,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
       | rules.json | A plugin's record rules, its extends merged over the defaults; a plugin with none gets the defaults |
       | secret-leak.json | A secret the recorder saw that would still be written, here echoed in a body, stops the save |
       | secret.json | A secret is never written: the Authorization header dropped, a secret query parameter and JSON path replaced; replay answers a stand-in token |
+      | temp-clone-token.json | GitHub's temp_clone_token, in the answer that makes a private repository, is never written; a null one stays null |
       | unused.json | A recorded call never made is listed, and closing the cassette fails on it |
       | verification.json | GitHub's signature on a commit, with what it signs and when it checked it, is volatile, so a re-recording differs in none of it; whether it is verified, and why, stays, and so does an unsigned commit's null |
       | volatile.json | Volatile values are written as placeholders in requests and answers, replayed as stand-ins, and a stand-in sent back matches; a value the code sent first (the tree) is answered as it sent it |
@@ -86,7 +87,7 @@ Feature: The vectors in tests/vectors/, which clients/js/caller.js runs too, so 
     When I list the vectors of cassettes
     Then the result is:
       """
-      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "form-secret.json", "git-outside.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names-faulty.json", "names.json", "narrow.json", "no-snapshot.json", "old-format.json", "program-api-faulty.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "unused.json", "verification.json", "volatile.json"]
+      ["baseline.json", "bodies.json", "digest.json", "escape.json", "faulty.json", "form-secret.json", "git-outside.json", "graphql.json", "host.json", "in-order.json", "labels.json", "loose.json", "match.json", "names-faulty.json", "names.json", "narrow.json", "no-snapshot.json", "old-format.json", "program-api-faulty.json", "program-argv.json", "program-env-leak.json", "program-faulty.json", "program-loose.json", "program-match.json", "program-record.json", "program-reports.json", "program-secret-leak.json", "program-secret.json", "raw-token.json", "repeats.json", "rules.json", "secret-leak.json", "secret.json", "temp-clone-token.json", "unused.json", "verification.json", "volatile.json"]
       """
 
   Scenario: A file the JS sink wrote reads as its records and report

@@ -42,7 +42,8 @@
       "json": [
         "$.token",
         "$..private_key",
-        "$..client_secret"
+        "$..client_secret",
+        "$..temp_clone_token"
       ],
       "query": [
         "access_token"

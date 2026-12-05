@@ -1,0 +1,233 @@
+{
+  "description": "GitHub's temp_clone_token, in the answer that makes a private repository, is never written; a null one stays null",
+  "scenario": "vectors: temp-clone-token",
+  "record": [
+    {
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "json": {
+          "name": "r",
+          "full_name": "o/r",
+          "private": true,
+          "temp_clone_token": "AAAAQTEMPCLONE0123456789"
+        }
+      }
+    },
+    {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "json": {
+          "name": "r",
+          "full_name": "o/r",
+          "private": true,
+          "temp_clone_token": null
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "test-org",
+        "method": "POST",
+        "url": "https://api.github.com/orgs/o/repos",
+        "body": {
+          "json": {
+            "name": "r",
+            "private": true
+          }
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json"
+        }
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "test-org",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r",
+        "headers": {
+          "Accept": "application/vnd.github+json"
+        }
+      }
+    },
+    {
+      "save": true
+    },
+    {
+      "replay": true
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "test-org",
+        "method": "POST",
+        "url": "https://api.github.com/orgs/o/repos",
+        "body": {
+          "json": {
+            "name": "r",
+            "private": true
+          }
+        },
+        "headers": {}
+      }
+    },
+    {
+      "call": {
+        "plugin": "github.repo-ops",
+        "operation": "test-org",
+        "method": "GET",
+        "url": "https://api.github.com/repos/o/r",
+        "headers": {}
+      }
+    },
+    {
+      "close": true
+    }
+  ],
+  "absent": [
+    "AAAAQTEMPCLONE0123456789"
+  ],
+  "expect": {
+    "results": [
+      {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "json": {
+          "name": "r",
+          "full_name": "o/r",
+          "private": true,
+          "temp_clone_token": "AAAAQTEMPCLONE0123456789"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "json": {
+          "name": "r",
+          "full_name": "o/r",
+          "private": true,
+          "temp_clone_token": null
+        }
+      },
+      {
+        "saved": {
+          "format": "integrations.cassette/1",
+          "scenario": "vectors: temp-clone-token",
+          "current": {
+            "volatile": {
+              "⟦integrations:secret:1⟧": {
+                "kind": "secret",
+                "first": "calls.0.response.body.temp_clone_token"
+              }
+            },
+            "calls": [
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "test-org",
+                "request": {
+                  "method": "POST",
+                  "url": "https://api.github.com/orgs/o/repos",
+                  "headers": {},
+                  "body": {
+                    "json": {
+                      "name": "r",
+                      "private": true
+                    }
+                  }
+                },
+                "response": {
+                  "status": 201,
+                  "headers": {
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "json": {
+                      "name": "r",
+                      "full_name": "o/r",
+                      "private": true,
+                      "temp_clone_token": "⟦integrations:secret:1⟧"
+                    }
+                  }
+                },
+                "elapsed_ms": 0
+              },
+              {
+                "kind": "http",
+                "plugin": "github.repo-ops",
+                "operation": "test-org",
+                "request": {
+                  "method": "GET",
+                  "url": "https://api.github.com/repos/o/r",
+                  "headers": {},
+                  "body": null
+                },
+                "response": {
+                  "status": 200,
+                  "headers": {
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "json": {
+                      "name": "r",
+                      "full_name": "o/r",
+                      "private": true,
+                      "temp_clone_token": null
+                    }
+                  }
+                },
+                "elapsed_ms": 0
+              }
+            ]
+          },
+          "baseline": null
+        },
+        "leaked": []
+      },
+      {
+        "replayed": true
+      },
+      {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "json": {
+          "name": "r",
+          "full_name": "o/r",
+          "private": true,
+          "temp_clone_token": "ghs_90c0482045ac8cc4b3cfe5e439e076565399"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "json": {
+          "name": "r",
+          "full_name": "o/r",
+          "private": true,
+          "temp_clone_token": null
+        }
+      },
+      {
+        "closed": true
+      }
+    ]
+  }
+}
