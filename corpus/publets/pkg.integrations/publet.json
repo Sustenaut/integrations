@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.5 is released as v0.23.5 from commit d109090a11570b1b9c6b82791849db1ffefc9095.",
+      "content": "integrations 0.23.6 is released as v0.23.6 from commit 029bd9f475b2f68eaebfb09db568f931acf8829e.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.5",
+            "0.23.6",
             "",
             "",
-            "v0.23.5",
-            "d109090a11570b1b9c6b82791849db1ffefc9095"
+            "v0.23.6",
+            "029bd9f475b2f68eaebfb09db568f931acf8829e"
           ]
         ]
       },
-      "scope": "the published release v0.23.5 of integrations",
+      "scope": "the published release v0.23.6 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "d109090a11570b1b9c6b82791849db1ffefc9095"
+          "revision": "029bd9f475b2f68eaebfb09db568f931acf8829e"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.5 was released on 2026-12-05 from commit d109090a11570b1b9c6b82791849db1ffefc9095 with these changes.",
+      "content": "integrations 0.23.6 was released on 2026-12-07 from commit 029bd9f475b2f68eaebfb09db568f931acf8829e with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,24 @@
         ],
         "rows": [
           [
-            "added",
-            "net.exit, an egress through the exit node a project has attached: Exits(caller).egress(node) asks the local tailscaled whether the node is online, offers an exit and is the one in use, and gives its proxy; ExitUnavailable says why not; FakeExit for tests. A Request's proxy sends it through that proxy, and Links(caller, egress=...) sends each request so"
+            "fixed",
+            "A recording never writes GitHub's temp_clone_token: every GitHub plugin's record rules hold `$..temp_clone_token` among their secret JSON paths, so the token in the answer that makes a private repository is written as a secret placeholder and replayed as a stand-in; it was written as GitHub sent it"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.5 of integrations",
+      "scope": "the published release v0.23.6 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "d109090a11570b1b9c6b82791849db1ffefc9095"
+          "revision": "029bd9f475b2f68eaebfb09db568f931acf8829e"
         }
       ]
     }
   },
-  "created": "2026-12-05T00:00:00Z",
+  "created": "2026-12-07T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
