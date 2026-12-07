@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "integrations doc-link-checks FACTS writes a nightly link check's facts (pubdoc review --json) to storage's doc-link-checks buffer with the job's own OIDC token, and INGEST_BUFFERS may name the doc_link_checks table, which the ingest pod loads them into for observability's link_dead and links_unchecked rules"
-}
