@@ -17,6 +17,7 @@ from nacl.encoding import Base64Encoder
 from nacl.public import PrivateKey, SealedBox
 
 MINTED = "ghs_minted"
+ACTIONS_APP = 15368  # GitHub Actions, as a ruleset's bypass actor
 
 
 def _sha(kind: str, data) -> str:
@@ -45,6 +46,7 @@ class StandInGitHub:
         self.moved: dict[str, str] = {}  # a renamed repository's old name -> its new one
         self.forgets: set[str] = set()  # what it answers it made, and then has not
         self.lag = 0  # what it made shows only after this many reads back
+        self.next_id = 1000  # the id the last repository made has
         self.secret_key = PrivateKey.generate()  # each repository's and environment's secrets, as GitHub's
 
     # --- state ---------------------------------------------------------------------
@@ -63,7 +65,9 @@ class StandInGitHub:
         refs = {}
         if files is not None:
             refs["main"] = self.commit(self.tree(files), [], "first")
-        self.repos[name] = {"name": name, "created_at": created_at, "private": True, "description": "",
+        self.next_id += 1
+        self.repos[name] = {"id": self.next_id, "name": name, "created_at": created_at, "private": True,
+                            "description": "",
                             "default_branch": "main", "refs": refs, "visibility": "private", "archived": False,
                             "variables": {}, "secrets": {}, "environments": {}, "rulesets": [], "tags": {},
                             "checks": [], "statuses": [], "pulls": [], "releases": []}
@@ -126,6 +130,13 @@ class StandInGitHub:
             if unquote(m.group(1)) != self.org:
                 return self._json(404, {"message": "Not Found"})
             return self._list(query) if request.method == "GET" else self._create(body)
+        m = re.fullmatch(r"/orgs/([^/]+)/actions/permissions/repositories/(\d+)", path)
+        if m and request.method in ("PUT", "DELETE") and unquote(m.group(1)) == self.org:
+            found = next((r for r in self.repos.values() if r["id"] == int(m.group(2))), None)
+            if found is None:
+                return self._json(404, {"message": "Not Found"})
+            found["actions"] = request.method == "PUT"
+            return Response(204)
         m = re.fullmatch(r"/repos/([^/]+)/([^/]+)/forks", path)
         if m and request.method == "POST":
             return self._fork(f"{unquote(m.group(1))}/{unquote(m.group(2))}", body)
@@ -217,6 +228,8 @@ class StandInGitHub:
         if method == "GET" and self.lag > 0 and rest.startswith("/actions/variables/"):
             self.lag -= 1
             return none
+        if rest == "/actions/permissions" and method == "GET":
+            return ok({"enabled": repo.get("actions", False), "allowed_actions": "all"})
         if rest == "/vulnerability-alerts":
             if method in ("PUT", "DELETE"):
                 repo["alerts"] = method == "PUT"
@@ -270,6 +283,10 @@ class StandInGitHub:
             if method == "POST":
                 if repo["visibility"] == "private":
                     return self._json(403, {"message": "Upgrade to GitHub Pro or make this repository public"})
+                actions = any(a.get("actor_id") == ACTIONS_APP for a in body.get("bypass_actors", []))
+                if actions and not repo.get("actions"):  # as GitHub, while the org lets Actions run in none
+                    return self._json(422, {"message": "Validation Failed", "errors": [
+                        "Actor GitHub Actions integration must be part of the ruleset source or owner org"]})
                 repo["rulesets"].append({"id": len(repo["rulesets"]) + 1, **body})
                 return ok(repo["rulesets"][-1], 201)
             return ok([{"id": r["id"], "name": r["name"]} for r in repo["rulesets"]])
@@ -339,7 +356,7 @@ class StandInGitHub:
         return Response(status, json.dumps(data).encode(), headers={"Content-Type": "application/json"})
 
     def _shown(self, repo: dict) -> dict:
-        return {"name": repo["name"], "full_name": f"{self.org}/{repo['name']}", "private": repo["private"],
+        return {"id": repo["id"], "name": repo["name"], "full_name": f"{self.org}/{repo['name']}", "private": repo["private"],
                 "visibility": repo.get("visibility", "private"), "archived": repo.get("archived", False),
                 "fork": repo.get("fork", False), "allow_auto_merge": repo.get("allow_auto_merge", False),
                 "security_and_analysis": {k: {"status": v} for k, v in repo.get("scanning", {}).items()},

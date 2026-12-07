@@ -911,6 +911,29 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask whether the GitHub repository "o/r" is now '{"settings": {"visibility": "public", "allow_auto_merge": true, "vulnerability_alerts": true, "security_and_analysis": {"secret_scanning": "enabled"}}}'
     Then it is not refused
 
+  Scenario: Recording, Actions is turned on through the org, so a ruleset may let GitHub Actions bypass it
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the code under test records its calls
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "x\n"}, "settings": {"actions": true},
+       "rulesets": [{"name": "tags", "target": "tag", "enforcement": "active",
+                     "bypass_actors": [{"actor_id": 15368, "actor_type": "Integration", "bypass_mode": "always"}],
+                     "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+                     "rules": [{"type": "deletion"}]}]}
+      """
+    When I ask whether the GitHub repository "o/r" is now '{"settings": {"actions": true}}'
+    Then it is not refused
+
+  Scenario: Actions declared as anything but true or false is refused
+    Given the environment does not set "INTEGRATIONS_MODE"
+    When I declare the GitHub repository "o/r" as '{"settings": {"actions": "on"}}'
+    Then it is refused, saying "settings' actions is true or false"
+
   Scenario: Secret scanning declared on a private repository is refused
     Given the environment does not set "INTEGRATIONS_MODE"
     When I declare the GitHub repository "o/r" as '{"settings": {"visibility": "private", "security_and_analysis": {"secret_scanning": "enabled"}}}'

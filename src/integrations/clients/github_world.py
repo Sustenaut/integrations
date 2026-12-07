@@ -5,7 +5,8 @@ scenario's repository in the test org while recording, then read back.
 is optional:
 
     {"files": {"PATH": "text"},
-     "settings": {"visibility": "public|private", "archived": false, "default_branch": "main"},
+     "settings": {"visibility": "public|private", "archived": false, "default_branch": "main",
+                  "actions": true},
      "variables": {"NAME": "value"},
      "secrets": ["NAME"],
      "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"]}},
@@ -23,7 +24,9 @@ its head branch, made from its base.
 
 `converge` makes it so, in this order: settings but archived; variables, environments and
 secrets; rulesets; then activity (pulls, tags, checks, statuses, releases); archived last.
-A repository that declares rulesets or environments is made public, as GitHub's free plan
+`actions` turns GitHub Actions on (or off) for the repository through the org's list of
+repositories Actions may run in, which a ruleset needs before GitHub Actions can be one of
+its bypass actors. A repository that declares rulesets or environments is made public, as GitHub's free plan
 has neither on a private one. `verify` then reads it all back with plain GETs of its own,
 field by field, trying again briefly for what GitHub has not settled yet, and raises
 `NotAsDeclared` naming each difference.
@@ -43,7 +46,7 @@ from urllib.parse import quote
 KEYS = ("files", "settings", "variables", "secrets", "environments", "rulesets", "checks", "statuses", "pulls",
         "releases", "tags")
 SETTINGS = ("visibility", "archived", "default_branch", "fork_of", "renamed_from", "allow_auto_merge",
-            "security_and_analysis", "vulnerability_alerts")
+            "security_and_analysis", "vulnerability_alerts", "actions")
 SCANNING = ("secret_scanning", "secret_scanning_push_protection")
 # What a seeded secret holds: no scenario reads it back, as GitHub shows none.
 DUMMY = "a seeded secret's value"
@@ -98,7 +101,7 @@ def problems(world: Any) -> list[str]:
             out.append("settings' renamed_from is the name it had, OWNER/OLD")
         if fork and old:
             out.append("a repository is a fork or renamed, not both")
-        for key in ("allow_auto_merge", "vulnerability_alerts"):
+        for key in ("allow_auto_merge", "vulnerability_alerts", "actions"):
             if key in settings and not isinstance(settings[key], bool):
                 out.append(f"settings' {key} is true or false")
         scanning = settings.get("security_and_analysis")
@@ -232,6 +235,12 @@ class World:
         if "vulnerability_alerts" in settings:
             self.call("PUT" if settings["vulnerability_alerts"] else "DELETE", "/vulnerability-alerts", None,
                       "setting vulnerability alerts")
+        if "actions" in settings:
+            on = settings["actions"]
+            where = self.call("GET", "", doing="reading")["id"]
+            self.org.api("PUT" if on else "DELETE",
+                         f"/orgs/{quote(self.org.org)}/actions/permissions/repositories/{where}", None,
+                         f"turning Actions {'on' if on else 'off'} for {self.name}")
         if settings.get("default_branch"):
             branch = settings["default_branch"]
             if self.org.ref(self.name, branch) is None:
@@ -334,6 +343,10 @@ class World:
                 got = self.exists(f"{self.repo}/vulnerability-alerts")
                 if got != value:
                     out.append(f"settings.vulnerability_alerts is {got!r}, not {value!r}")
+            elif key == "actions":
+                got = (self.answer("/actions/permissions") or {}).get("enabled", False)
+                if got != value:
+                    out.append(f"settings.actions is {got!r}, not {value!r}")
             elif repo.get(key) != value:
                 out.append(f"settings.{key} is {repo.get(key)!r}, not {value!r}")
         out += self._settings_back("", world.get("variables", {}), world.get("secrets", []))
