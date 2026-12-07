@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.7 is released as v0.23.7 from commit eacffad9efd1a78c0e6782f8838095f9b313cb05.",
+      "content": "integrations 0.23.8 is released as v0.23.8 from commit 28c7d3503b6343605ac4ac29778fd16ae3060c54.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.7",
+            "0.23.8",
             "",
             "",
-            "v0.23.7",
-            "eacffad9efd1a78c0e6782f8838095f9b313cb05"
+            "v0.23.8",
+            "28c7d3503b6343605ac4ac29778fd16ae3060c54"
           ]
         ]
       },
-      "scope": "the published release v0.23.7 of integrations",
+      "scope": "the published release v0.23.8 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "eacffad9efd1a78c0e6782f8838095f9b313cb05"
+          "revision": "28c7d3503b6343605ac4ac29778fd16ae3060c54"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.7 was released on 2026-12-07 from commit eacffad9efd1a78c0e6782f8838095f9b313cb05 with these changes.",
+      "content": "integrations 0.23.8 was released on 2026-12-07 from commit 28c7d3503b6343605ac4ac29778fd16ae3060c54 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,30 +58,18 @@
         "rows": [
           [
             "added",
-            "auth.sign-in keys: SignIn.keys() reads the realm's public keys (its JWKS), for a service checking a person's token, such as the convergence engine reading a gate for a member of its group"
-          ],
-          [
-            "added",
-            "integrations engine-token, and storage_token.access_token(caller, ENGINE) for a program: a token for the convergence engine from the sign-in's client convergence-cli, its session kept apart from storage's, which a member of a gate's group reads it with"
-          ],
-          [
-            "fixed",
-            "Recording, the test org's calls wait out two more of GitHub's answers that pass: a delete's 409 that a conflicting repository operation is still in progress, and a 403 that the repository has been locked (as while its visibility changes); a scenario's repositories were left to the janitor, and declaring rulesets failed"
-          ],
-          [
-            "added",
-            "GitHub worlds: settings.actions turns GitHub Actions on or off for a test repository through the org's list of repositories Actions may run in, so a declared ruleset can name GitHub Actions as a bypass actor"
+            "integrations doc-link-checks FACTS writes a nightly link check's facts (pubdoc review --json) to storage's doc-link-checks buffer with the job's own OIDC token, and INGEST_BUFFERS may name the doc_link_checks table, which the ingest pod loads them into for observability's link_dead and links_unchecked rules"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.7 of integrations",
+      "scope": "the published release v0.23.8 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "eacffad9efd1a78c0e6782f8838095f9b313cb05"
+          "revision": "28c7d3503b6343605ac4ac29778fd16ae3060c54"
         }
       ]
     }
