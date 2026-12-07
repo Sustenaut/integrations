@@ -36,6 +36,7 @@ class StandInGitHub:
         self.requests: list[dict] = []
         self.taken: int = 0  # this many names are taken, as another process's
         self.refuse: dict[str, int] = {}  # "METHOD /path-pattern" -> status
+        self.wants: dict[str, str] = {}  # "METHOD /path-pattern" -> the permissions GitHub says it needs, 403
         self.busy: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered "still in progress"
         self.locked: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered "lock could not be acquired"
         self.failing: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered 500
@@ -126,6 +127,11 @@ class StandInGitHub:
                 return self._json(422, {"message": "Validation Failed", "errors": [
                     {"resource": "Repository", "code": "custom", "field": "name",
                      "message": "retired namespace lock could not be acquired"}]})
+        for rule, wants in self.wants.items():
+            method, _, pattern = rule.partition(" ")
+            if method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
+                return Response(403, json.dumps({"message": "Resource not accessible by integration"}).encode(),
+                                headers={"Content-Type": "application/json", "X-Accepted-GitHub-Permissions": wants})
         for rule, status in self.refuse.items():
             method, _, pattern = rule.partition(" ")
             if method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):

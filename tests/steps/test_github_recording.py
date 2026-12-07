@@ -68,6 +68,11 @@ def standin_refuses(ctx, rule, status):
     standin(ctx).refuse[rule] = status
 
 
+@given(parsers.parse('the stand-in test org answers "{rule}" that the app needs "{wants}"'))
+def standin_wants(ctx, rule, wants):
+    standin(ctx).wants[rule] = wants
+
+
 @given(parsers.parse('the stand-in test org answers "{rule}" that an earlier operation is still in progress '
                      '{count:d} times'))
 def standin_busy(ctx, rule, count):

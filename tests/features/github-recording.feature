@@ -325,6 +325,17 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I set up the GitHub repository "o/r" holding "{"a.txt": "old\n"}", and the scenario's recording ends
     Then the result's "left" is "[]"
 
+  Scenario: Recording, a write GitHub refuses for want of a permission names the permission GitHub accepts
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/releases" that the app needs "contents=write"
+    When I declare the GitHub repository "o/r" as '{"files": {"a.txt": "x\n"}, "releases": [{"tag": "v1.0.0"}]}'
+    Then it is refused, saying "releasing v1.0.0 of rec-"
+    And it is refused, saying "Resource not accessible by integration (GitHub accepts it with contents=write)"
+
   Scenario: Recording, a read GitHub fails with 500 is asked for again
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"
