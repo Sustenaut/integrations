@@ -346,6 +346,9 @@ def _message(response: Response) -> str:
                                                                      if e.get(k))
            for e in errors if isinstance(e, (str, dict))]
     said = "; ".join(w for w in why if w)
+    wants = {k.lower(): v for k, v in (response.headers or {}).items()}.get("x-accepted-github-permissions")
+    if response.status == 403 and wants:  # what GitHub says the call needs, where the token lacks it
+        said = "; ".join(w for w in (said, f"GitHub accepts it with {wants}") if w)
     return (f": {message}" if message else "") + (f" ({said})" if said else "")
 
 
