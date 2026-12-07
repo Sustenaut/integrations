@@ -26,7 +26,8 @@ its head branch, made from its base.
 secrets; rulesets; then activity (pulls, tags, checks, statuses, releases); archived last.
 `actions` turns GitHub Actions on (or off) for the repository through the org's list of
 repositories Actions may run in, which a ruleset needs before GitHub Actions can be one of
-its bypass actors. A repository that declares rulesets or environments is made public, as GitHub's free plan
+its bypass actors. This assumes the org lets Actions run in selected repositories
+(GitHub answers 409 otherwise), as SustenautTest does. A repository that declares rulesets or environments is made public, as GitHub's free plan
 has neither on a private one. `verify` then reads it all back with plain GETs of its own,
 field by field, trying again briefly for what GitHub has not settled yet, and raises
 `NotAsDeclared` naming each difference.
