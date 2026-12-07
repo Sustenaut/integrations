@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "Test org: a 403 GitHub answers while recording now says which permissions GitHub accepts for the call (its X-Accepted-GitHub-Permissions header), where GitHub sends one"
+}
