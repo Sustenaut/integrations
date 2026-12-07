@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.8 is released as v0.23.8 from commit 28c7d3503b6343605ac4ac29778fd16ae3060c54.",
+      "content": "integrations 0.24.0 is released as v0.24.0 from commit 1748db489886bbb988243c49c92f8874f7e1026a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.8",
+            "0.24.0",
             "",
             "",
-            "v0.23.8",
-            "28c7d3503b6343605ac4ac29778fd16ae3060c54"
+            "v0.24.0",
+            "1748db489886bbb988243c49c92f8874f7e1026a"
           ]
         ]
       },
-      "scope": "the published release v0.23.8 of integrations",
+      "scope": "the published release v0.24.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "28c7d3503b6343605ac4ac29778fd16ae3060c54"
+          "revision": "1748db489886bbb988243c49c92f8874f7e1026a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.8 was released on 2026-12-07 from commit 28c7d3503b6343605ac4ac29778fd16ae3060c54 with these changes.",
+      "content": "integrations 0.24.0 was released on 2026-12-07 from commit 1748db489886bbb988243c49c92f8874f7e1026a with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "added",
-            "integrations doc-link-checks FACTS writes a nightly link check's facts (pubdoc review --json) to storage's doc-link-checks buffer with the job's own OIDC token, and INGEST_BUFFERS may name the doc_link_checks table, which the ingest pod loads them into for observability's link_dead and links_unchecked rules"
+            "changed",
+            "Test org: a 403 GitHub answers while recording now says which permissions GitHub accepts for the call (its X-Accepted-GitHub-Permissions header), where GitHub sends one"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.8 of integrations",
+      "scope": "the published release v0.24.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "28c7d3503b6343605ac4ac29778fd16ae3060c54"
+          "revision": "1748db489886bbb988243c49c92f8874f7e1026a"
         }
       ]
     }
