@@ -1,7 +1,7 @@
 {
   "id": "auth.sign-in",
   "provider": "Our sign-in service",
-  "use": "Sign a person in at their own machine, for a short token for one of our services",
+  "use": "Sign a person in at their own machine, for a short token for one of our services; and the sign-in's public keys, for a service checking such a token",
   "operations": [
     {
       "name": "token",
@@ -15,6 +15,11 @@
     },
     {
       "name": "revoke",
+      "class": "H",
+      "route": "routed"
+    },
+    {
+      "name": "keys",
       "class": "H",
       "route": "routed"
     }

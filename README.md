@@ -308,6 +308,10 @@ roles on sustenaut.eu, and a member of a gate's group reads that gate with it. A
 person's (`pubdoc approve`) gets those tokens from `storage_token.access_token(caller, ENGINE)`,
 signing them in when needed, without printing them.
 
+A service that checks such a person's token (the convergence engine, reading a gate for a member
+of its group) reads the realm's public keys with `SignIn(caller, client, issuer).keys()`, the JWKS
+at `<issuer>/protocol/openid-connect/certs`, as operation `keys` of `auth.sign-in`.
+
 Install it from PyPI, where its distribution is `pubint` (PyPI's `integrations` is another
 project; `import integrations` and the `integrations` command keep their names), pinned by version
 and hash:
