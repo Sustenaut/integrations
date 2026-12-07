@@ -6,6 +6,9 @@ with a public client and no secret: the code flow with PKCE, the device flow, a 
     sign_in = SignIn(caller, "storage-cli", "https://auth.sustenaut.eu/realms/team")
     tokens = sign_in.refresh(refresh_token)
 
+A service that checks such a token reads the realm's public keys, its JWKS, with
+`keys()`, the operation `keys`, which needs no client.
+
 The sign-in answering no is `SignInRefused`, with its `error`; failing or not answering is
 `Unavailable`. Neither holds a token or a code.
 """
@@ -107,6 +110,14 @@ class SignIn:
         """End the session the refresh token is from."""
         self._post("revoke", "revoke", {"client_id": self.client, "token": refresh_token,
                                         "token_type_hint": "refresh_token"})
+
+    def keys(self) -> dict:
+        """The realm's public keys (a JWKS), which a service checks a person's token against."""
+        response = self.caller.call(PLUGIN, "keys", Request("GET", f"{self.base}/certs", {"Accept": "application/json"}))
+        answer = _json(response)
+        if not response.ok or not isinstance(answer.get("keys"), list):
+            raise SignInRefused("keys", response.status, "answered without keys")
+        return answer
 
     def _tokens(self, form: dict[str, str]) -> Tokens:
         answer = self._post("token", "token", {"client_id": self.client, **form})

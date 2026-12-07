@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "auth.sign-in keys: SignIn.keys() reads the realm's public keys (its JWKS), for a service checking a person's token, such as the convergence engine reading a gate for a member of its group"
+}
