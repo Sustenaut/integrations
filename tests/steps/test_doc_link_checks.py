@@ -47,14 +47,14 @@ def oidc(monkeypatch):
     monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token")
 
 
-def _write(ctx, monkeypatch, out):
+def _write(ctx, monkeypatch, out, facts=None):
     ctx.stands = Stands()
     caller = Caller("Sustenaut/docs", "doc-link-checks", sink=records(ctx), transport=ctx.stands, sleep=lambda _: None)
     ctx.out = ctx.directory / "out.avro"
     stdout, stderr = io.StringIO(), io.StringIO()
     ctx.acting()
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-        code = doc_link_checks.run(caller, ctx.directory / "facts.jsonl", "Sustenaut/docs", RUN,
+        code = doc_link_checks.run(caller, facts or ctx.directory / "facts.jsonl", "Sustenaut/docs", RUN,
                                    out=ctx.out if out else None, now=NOW)
     ctx.ran(Result(code=code, stdout=stdout.getvalue(), stderr=stderr.getvalue(),
                    argv=["integrations", "doc-link-checks"]))
@@ -63,6 +63,12 @@ def _write(ctx, monkeypatch, out):
 @when("the facts are written to a file")
 def to_file(ctx, monkeypatch):
     _write(ctx, monkeypatch, True)
+
+
+@when(parsers.parse('the facts at "{path}" are written to a file'))
+def from_elsewhere(ctx, monkeypatch, path):
+    from pathlib import Path
+    _write(ctx, monkeypatch, True, Path(path))
 
 
 @when("the facts are written to storage")

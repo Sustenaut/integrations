@@ -55,3 +55,8 @@ Feature: integrations doc-link-checks: a nightly link check's facts, into storag
     When the facts are written to a file
     Then the exit code is 2
     And stderr mentions "line 1 is not JSON"
+
+  Scenario: Facts from outside the working and temporary directories are not read
+    When the facts at "/etc/hostname" are written to a file
+    Then the exit code is 2
+    And stderr mentions "is not under the working directory or a temporary directory"

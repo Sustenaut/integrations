@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -84,17 +85,37 @@ def oidc_token(caller: Caller, audience: str) -> str:
     return value
 
 
+def allowed_roots() -> list[Path]:
+    """Where the facts may be read from and the file written to: the working directory, the
+    job's temporary directory (RUNNER_TEMP) and the system's."""
+    roots = [Path.cwd(), Path(tempfile.gettempdir())]
+    if os.environ.get("RUNNER_TEMP"):
+        roots.append(Path(os.environ["RUNNER_TEMP"]))
+    return [r.resolve() for r in roots]
+
+
+def confined(path: Path, roots: list[Path]) -> Path:
+    """`path`, resolved (links followed), when it lies under one of `roots`; NotFacts otherwise."""
+    resolved = Path(path).resolve()
+    if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
+        raise NotFacts(f"{path} is not under the working directory or a temporary directory")
+    return resolved
+
+
 def run(caller: Caller, facts: Path, repository: str, run_url: str, *, url: str = URL, tenant: str = TENANT,
         out: Path | None = None, now: datetime | None = None) -> int:
     now = (now or datetime.now(timezone.utc)).replace(microsecond=0)
+    roots = allowed_roots()
     try:
-        found = rows(facts.read_text(encoding="utf-8"), repository, run_url, now)
+        source = confined(facts, roots)
+        target = confined(out, roots) if out is not None else None
+        found = rows(source.read_text(encoding="utf-8"), repository, run_url, now)
     except (OSError, NotFacts) as e:
         print(f"integrations: {facts}: {e}", file=sys.stderr)
         return 2
     data = encode_doc_link_checks(found)
-    if out is not None:
-        out.write_bytes(data)
+    if target is not None:
+        target.write_bytes(data)
     else:
         try:
             storage = Storage(caller, tenant, base_url=url, token=lambda: oidc_token(caller, urlsplit(url).hostname))
