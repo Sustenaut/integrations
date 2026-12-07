@@ -182,11 +182,11 @@ def test_org_sweep(org: str | None, older_than_hours: float, caller: Caller | No
     return 0
 
 
-def storage_token(device: bool, sign_in: bool, sign_out: bool) -> int:
-    from .storage_token import run  # noqa: PLC0415
+def storage_token(device: bool, sign_in: bool, sign_out: bool, engine: bool = False) -> int:
+    from .storage_token import ENGINE, STORAGE, run  # noqa: PLC0415
 
     return run(Caller(os.environ.get("GITHUB_REPOSITORY", "unknown"), "cli"), device=device, sign_in_here=sign_in,
-               sign_out=sign_out)
+               sign_out=sign_out, service=ENGINE if engine else STORAGE)
 
 
 def doc_link_checks(facts: str, repository: str, run_url: str, url: str, tenant: str, out: str | None) -> int:
@@ -232,6 +232,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--device", action="store_true", help="sign in on another machine: print the address to open there")
     p.add_argument("--no-sign-in", action="store_true", help="fail when there is no session, and start none")
     p.add_argument("--sign-out", action="store_true", help="end the session, and print no token")
+    p = commands.add_parser("engine-token", help="print a five-minute token for the convergence engine, for the "
+                                                 "person at this machine (a member of a gate's group reads it), "
+                                                 "signing them in when needed")
+    p.add_argument("--device", action="store_true", help="sign in on another machine: print the address to open there")
+    p.add_argument("--no-sign-in", action="store_true", help="fail when there is no session, and start none")
+    p.add_argument("--sign-out", action="store_true", help="end the session, and print no token")
     p = commands.add_parser("doc-link-checks", help="write the facts of a nightly link check (pubdoc review --json) "
                                                     "to storage's doc-link-checks buffer, for BigQuery")
     p.add_argument("facts", help="pubdoc's facts, one JSON object a line")
@@ -243,8 +249,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "doc-link-checks":
         return doc_link_checks(args.facts, args.repository, args.run_url, args.url, args.tenant, args.out)
-    if args.command == "storage-token":
-        return storage_token(args.device, not args.no_sign_in, args.sign_out)
+    if args.command in ("storage-token", "engine-token"):
+        return storage_token(args.device, not args.no_sign_in, args.sign_out, engine=args.command == "engine-token")
     if args.command == "test-org":
         return test_org_sweep(args.org, args.older_than_hours)
     if args.command == "migrate":
