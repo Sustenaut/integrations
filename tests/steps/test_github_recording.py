@@ -79,6 +79,17 @@ def standin_locked(ctx, rule, count):
     standin(ctx).locked[rule] = count
 
 
+@given(parsers.parse('the stand-in test org answers "{rule}" that a conflicting repository operation is still '
+                     'in progress {count:d} times'))
+def standin_conflicting(ctx, rule, count):
+    standin(ctx).conflicting[rule] = count
+
+
+@given(parsers.parse('the stand-in test org answers "{rule}" that the repository has been locked {count:d} times'))
+def standin_repo_locked(ctx, rule, count):
+    standin(ctx).repo_locked[rule] = count
+
+
 @given(parsers.parse('the stand-in test org answers "{rule}" with 500 {count:d} times'))
 def standin_failing(ctx, rule, count):
     standin(ctx).failing[rule] = count
