@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "integrations engine-token, and storage_token.access_token(caller, ENGINE) for a program: a token for the convergence engine from the sign-in's client convergence-cli, its session kept apart from storage's, which a member of a gate's group reads it with"
+}
