@@ -10,6 +10,11 @@ is the session's refresh token alone, in $XDG_STATE_HOME/integrations/storage-si
 (~/.local/state without it), mode 600 in a directory of mode 700. `--sign-out` ends the
 session at the sign-in and removes the file.
 
+`integrations engine-token` is the same for the convergence engine (the client convergence-cli,
+its session in engine-sign-in.json beside storage's): a member of a gate's group reads it with
+that token. `access_token(caller, ENGINE)` gives a program of the person's (pubdoc approve) the
+tokens without printing them.
+
 The browser comes back to http://127.0.0.1:<a free port>/callback with a code, taken only
 with this sign-in's own state and from this issuer, and worth nothing without the verifier,
 which never leaves this process.
@@ -24,6 +29,7 @@ import stat
 import sys
 import time
 import webbrowser
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlsplit
@@ -33,6 +39,24 @@ from .clients.sign_in import Pkce, SignIn, SignInRefused, Tokens
 
 ISSUER = "https://auth.sustenaut.eu/realms/team"
 CLIENT = "storage-cli"
+
+
+@dataclass(frozen=True)
+class Service:
+    """One of our services a person gets a token for: the sign-in's public client for it, the
+    command that prints one, and the file its session is kept in."""
+
+    name: str
+    client: str
+    command: str
+    file: str
+    roles: str  # what a token without any lacks, as a person is told
+
+
+STORAGE = Service("storage", CLIENT, "storage-token", "storage-sign-in.json", "storage role")
+# The convergence engine: a member of a gate's group reads it, and who decided it (pubdoc approve).
+ENGINE = Service("the convergence engine", "convergence-cli", "engine-token", "engine-sign-in.json",
+                 "role on sustenaut.eu")
 # How long a person has to sign in.
 WAIT = 300.0
 PENDING = "authorization_pending"
@@ -51,11 +75,11 @@ class UnsafeFile(Exception):
     """The session's file is one another person could have read or written."""
 
 
-def state_file(env: dict[str, str] | None = None) -> Path:
+def state_file(env: dict[str, str] | None = None, service: Service = STORAGE) -> Path:
     env = dict(os.environ) if env is None else env
     base = env.get("XDG_STATE_HOME") or ""
     root = Path(base) if base.startswith("/") else Path(env.get("HOME") or Path.home()) / ".local" / "state"
-    return root / "integrations" / "storage-sign-in.json"
+    return root / "integrations" / service.file
 
 
 class Session:
@@ -165,7 +189,8 @@ def on_a_device(sign_in: SignIn, say: Callable[[str], None], sleep: Callable[[fl
     raise SignInFailed("nobody signed in: run it again")
 
 
-def tokens(sign_in: SignIn, session: Session, start: Callable[[], Tokens] | None) -> Tokens:
+def tokens(sign_in: SignIn, session: Session, start: Callable[[], Tokens] | None,
+           service: Service = STORAGE) -> Tokens:
     """The person's tokens, refreshed, or after `start`, a sign-in; `NotSignedIn` where there is
     none to start. The session is kept, or forgotten once the sign-in has ended it."""
     kept = session.read()
@@ -179,20 +204,35 @@ def tokens(sign_in: SignIn, session: Session, start: Callable[[], Tokens] | None
             session.forget()
     if found is None:
         if start is None:
-            raise NotSignedIn("not signed in: run `integrations storage-token` at a terminal")
+            raise NotSignedIn(f"not signed in: run `integrations {service.command}` at a terminal")
         found = start()
     if found.refresh_token:
         session.write(found.refresh_token)
     return found
 
 
-def run(caller: Caller, *, device: bool = False, sign_in_here: bool = True, sign_out: bool = False,
-        path: Path | None = None, browse: Callable[[str], object] = webbrowser.open, wait: float = WAIT) -> int:
-    def say(line: str) -> None:
-        print(line, file=sys.stderr, flush=True)
+def _say(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
 
-    sign_in = SignIn(caller, CLIENT, ISSUER)
-    session = Session(path or state_file(), sign_in)
+
+def access_token(caller: Caller, service: Service, *, device: bool = False, sign_in_here: bool = True,
+                 path: Path | None = None, browse: Callable[[str], object] = webbrowser.open,
+                 wait: float = WAIT) -> Tokens:
+    """The person's tokens for `service`, for a program of theirs (pubdoc approve, reading the engine's
+    gates): refreshed from the kept session, or after a sign-in, said on standard error, where one may
+    start. Raises `NotSignedIn`, `UnsafeFile`, `SignInFailed` or an `IntegrationError`."""
+    sign_in = SignIn(caller, service.client, ISSUER)
+    session = Session(path or state_file(service=service), sign_in)
+    start = (lambda: on_a_device(sign_in, _say)) if device else (lambda: in_browser(sign_in, _say, browse, wait))
+    return tokens(sign_in, session, start if sign_in_here else None, service)
+
+
+def run(caller: Caller, *, device: bool = False, sign_in_here: bool = True, sign_out: bool = False,
+        path: Path | None = None, browse: Callable[[str], object] = webbrowser.open, wait: float = WAIT,
+        service: Service = STORAGE) -> int:
+    say = _say
+    sign_in = SignIn(caller, service.client, ISSUER)
+    session = Session(path or state_file(service=service), sign_in)
     start = (lambda: on_a_device(sign_in, say)) if device else (lambda: in_browser(sign_in, say, browse, wait))
     try:
         if sign_out:
@@ -202,7 +242,7 @@ def run(caller: Caller, *, device: bool = False, sign_in_here: bool = True, sign
             session.forget()
             say("Signed out." if kept else "Not signed in.")
             return 0
-        found = tokens(sign_in, session, start if sign_in_here else None)
+        found = tokens(sign_in, session, start if sign_in_here else None, service)
     except (NotSignedIn, UnsafeFile) as e:
         say(f"integrations: {e}")
         return 2
@@ -210,7 +250,7 @@ def run(caller: Caller, *, device: bool = False, sign_in_here: bool = True, sign
         say(f"integrations: {e}")
         return 1
     if not found.claims.get("access"):
-        say(f"integrations: {found.claims.get('email', 'you')} holds no storage role: a controller gives one on "
+        say(f"integrations: {found.claims.get('email', 'you')} holds no {service.roles}: a controller gives one on "
             f"{ISSUER}/access")
     print(found.access_token)
     return 0

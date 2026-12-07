@@ -158,6 +158,32 @@ def ask(ctx, **options):
     ctx.ran(Result(code=code, stdout=out.getvalue(), stderr=err.getvalue(), argv=["integrations", "storage-token"]))
 
 
+@given(parsers.parse('the session holds the refresh token "{refresh}" of the client "{client}"'))
+def holds_of_client(ctx, refresh, client):
+    keep(ctx, kept(refresh_token=refresh, client=client))
+
+
+@when("I ask for an engine token")
+def ask_engine_token(ctx):
+    ask(ctx, service=storage_token.ENGINE)
+
+
+@when("I ask for an engine token, starting no sign-in")
+def ask_engine_token_no_sign_in(ctx):
+    ask(ctx, service=storage_token.ENGINE, sign_in_here=False)
+
+
+@when("a program asks for the engine's tokens, starting no sign-in")
+def program_asks(ctx):
+    ctx.attempt(lambda: storage_token.access_token(caller(ctx), storage_token.ENGINE, sign_in_here=False,
+                                                   path=session_file(ctx)).access_token == made("corpus"))
+
+
+@when(parsers.re(r'I ask where the engine\'s session is kept, with HOME "(?P<home>[^"]*)"'))
+def where_engine_kept(ctx, home):
+    ctx.attempt(lambda: str(storage_token.state_file({"HOME": home}, storage_token.ENGINE)))
+
+
 @when("I ask for a storage token")
 def ask_token(ctx):
     ask(ctx)

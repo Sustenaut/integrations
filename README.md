@@ -302,6 +302,12 @@ five minutes and is for storage alone. What is kept is the session's refresh tok
 anyone else could read is refused); `--sign-out` ends the session and removes it.
 `--no-sign-in` fails, with 2, where there is no session. Its calls are plugin `auth.sign-in`.
 
+`integrations engine-token` does the same for the convergence engine, with the sign-in's client
+`convergence-cli` and a session of its own (`engine-sign-in.json`): its token carries the person's
+roles on sustenaut.eu, and a member of a gate's group reads that gate with it. A program of the
+person's (`pubdoc approve`) gets those tokens from `storage_token.access_token(caller, ENGINE)`,
+signing them in when needed, without printing them.
+
 Install it from PyPI, where its distribution is `pubint` (PyPI's `integrations` is another
 project; `import integrations` and the `integrations` command keep their names), pinned by version
 and hash:
