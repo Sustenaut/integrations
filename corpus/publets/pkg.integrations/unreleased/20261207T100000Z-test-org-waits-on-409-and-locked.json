@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "Recording, the test org's calls wait out two more of GitHub's answers that pass: a delete's 409 that a conflicting repository operation is still in progress, and a 403 that the repository has been locked (as while its visibility changes); a scenario's repositories were left to the janitor, and declaring rulesets failed"
+}

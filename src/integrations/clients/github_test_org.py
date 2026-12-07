@@ -89,11 +89,17 @@ BUSY_TRIES = 8  # 1+2+4+8*4 = 39 s of waiting at most
 # What GitHub's 422 says while a repository, or the name it is renamed to, is held for
 # a moment: by an earlier operation, or by the lock on a just-freed name.
 BUSY = (b"operation is still in progress", b"lock could not be acquired")
+LOCKED = b"Repository has been locked"
 
 
 def _busy(response: Response) -> bool:
-    """GitHub's 422 for a repository or a name something else holds for now, which passes."""
-    return response.status == 422 and any(phrase in (response.body or b"") for phrase in BUSY)
+    """GitHub's answer for a repository or a name something else holds for now, which passes:
+    a 422 or 409 that an operation is still in progress or a lock could not be taken, and a
+    403 that the repository is locked (as it is while its visibility changes)."""
+    body = response.body or b""
+    if response.status in (409, 422):
+        return any(phrase in body for phrase in BUSY)
+    return response.status == 403 and LOCKED in body
 
 
 class GitHubTestOrg:
@@ -115,8 +121,9 @@ class GitHubTestOrg:
 
     def _call(self, method: str, path: str, body: Any = None) -> Response:
         """One call, asked again while GitHub answers that an earlier operation on the
-        repository (a rename, a visibility change) is still in progress, or that the lock
-        on the name a rename takes could not be acquired, and a read (a GET, which
+        repository (a rename, a visibility change) is still in progress (422, or 409 to a
+        delete), that the repository is locked meanwhile (403), or that the lock on the name
+        a rename takes could not be acquired, and a read (a GET, which
         changes nothing) while GitHub answers 500: it waits 1, 2, 4, then 8 s at a time,
         BUSY_TRIES asks in all. The last answer, or the last Unavailable, is the call's."""
         data = None if body is None else json.dumps(body).encode("utf-8")

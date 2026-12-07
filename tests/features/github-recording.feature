@@ -299,6 +299,32 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask how long the harness slept
     Then the result is "[1, 2]"
 
+  Scenario: Recording, a repository GitHub keeps locked for now is asked again
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/git/trees" that the repository has been locked 2 times
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" holds:
+      """
+      {"a.txt": "old\n"}
+      """
+    When I ask how long the harness slept
+    Then the result is "[1, 2]"
+
+  Scenario: Recording ends, a repository a conflicting operation still holds is deleted once it is let go
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "DELETE /repos/SustenautTest/*" that a conflicting repository operation is still in progress 3 times
+    And the harness's sleep is kept
+    When I set up the GitHub repository "o/r" holding "{"a.txt": "old\n"}", and the scenario's recording ends
+    Then the result's "left" is "[]"
+
   Scenario: Recording, a read GitHub fails with 500 is asked for again
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"
