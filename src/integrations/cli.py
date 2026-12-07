@@ -182,11 +182,11 @@ def test_org_sweep(org: str | None, older_than_hours: float, caller: Caller | No
     return 0
 
 
-def storage_token(device: bool, sign_in: bool, sign_out: bool) -> int:
-    from .storage_token import run  # noqa: PLC0415
+def storage_token(device: bool, sign_in: bool, sign_out: bool, engine: bool = False) -> int:
+    from .storage_token import ENGINE, STORAGE, run  # noqa: PLC0415
 
     return run(Caller(os.environ.get("GITHUB_REPOSITORY", "unknown"), "cli"), device=device, sign_in_here=sign_in,
-               sign_out=sign_out)
+               sign_out=sign_out, service=ENGINE if engine else STORAGE)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -225,9 +225,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--device", action="store_true", help="sign in on another machine: print the address to open there")
     p.add_argument("--no-sign-in", action="store_true", help="fail when there is no session, and start none")
     p.add_argument("--sign-out", action="store_true", help="end the session, and print no token")
+    p = commands.add_parser("engine-token", help="print a five-minute token for the convergence engine, for the "
+                                                 "person at this machine (a member of a gate's group reads it), "
+                                                 "signing them in when needed")
+    p.add_argument("--device", action="store_true", help="sign in on another machine: print the address to open there")
+    p.add_argument("--no-sign-in", action="store_true", help="fail when there is no session, and start none")
+    p.add_argument("--sign-out", action="store_true", help="end the session, and print no token")
     args = parser.parse_args(argv)
-    if args.command == "storage-token":
-        return storage_token(args.device, not args.no_sign_in, args.sign_out)
+    if args.command in ("storage-token", "engine-token"):
+        return storage_token(args.device, not args.no_sign_in, args.sign_out, engine=args.command == "engine-token")
     if args.command == "test-org":
         return test_org_sweep(args.org, args.older_than_hours)
     if args.command == "migrate":

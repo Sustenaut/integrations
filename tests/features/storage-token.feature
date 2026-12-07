@@ -204,3 +204,34 @@ Feature: integrations storage-token: a token for storage, for the person at this
     When I run the command "integrations storage-token --no-sign-in" with an empty home
     Then it ends with 2
     And stderr mentions "not signed in"
+
+  # The same sign-in, for the convergence engine: integrations engine-token, and access_token() for a program.
+
+  Scenario: The engine's token is refreshed with its own client
+    Given the session holds the refresh token "r-1" of the client "convergence-cli"
+    And the sign-in answers with the token "corpus" and the refresh token "r-2"
+    When I ask for an engine token
+    Then it prints exactly the token "corpus"
+    And no browser was opened
+    And the sign-in was sent the form field "client_id" set to "convergence-cli"
+
+  Scenario: Storage's session is not the engine's
+    Given the session holds the refresh token "r-1"
+    When I ask for an engine token, starting no sign-in
+    Then it ends with 2
+    And stderr mentions "run `integrations engine-token` at a terminal"
+
+  Scenario: A program gets the engine's tokens from the kept session
+    Given the session holds the refresh token "r-1" of the client "convergence-cli"
+    And the sign-in answers with the token "corpus" and the refresh token "r-2"
+    When a program asks for the engine's tokens, starting no sign-in
+    Then the result is "true"
+
+  Scenario: The engine's session is kept apart from storage's
+    When I ask where the engine's session is kept, with HOME "/home/ann"
+    Then the result is "/home/ann/.local/state/integrations/engine-sign-in.json"
+
+  Scenario: integrations engine-token, with no session and no sign-in, fails
+    When I run the command "integrations engine-token --no-sign-in" with an empty home
+    Then it ends with 2
+    And stderr mentions "run `integrations engine-token` at a terminal"
