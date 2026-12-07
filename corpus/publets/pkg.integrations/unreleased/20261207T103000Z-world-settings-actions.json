@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "GitHub worlds: settings.actions turns GitHub Actions on or off for a test repository through the org's list of repositories Actions may run in, so a declared ruleset can name GitHub Actions as a bypass actor"
-}
