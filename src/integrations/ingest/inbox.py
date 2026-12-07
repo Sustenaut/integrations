@@ -45,9 +45,10 @@ from datetime import datetime
 from typing import Callable
 
 from .. import __version__
-from ..avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_need_states, decode_pubrules_checks,
-                        decode_signals, encode, encode_ci_jobs, encode_cluster_usage, encode_need_states,
-                        encode_pubrules_checks, encode_signals, encode_status, file_status, timestamp)
+from ..avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_doc_link_checks, decode_need_states,
+                        decode_pubrules_checks, decode_signals, encode, encode_ci_jobs, encode_cluster_usage,
+                        encode_doc_link_checks, encode_need_states, encode_pubrules_checks, encode_signals,
+                        encode_status, file_status, timestamp)
 from ..calls import Request, Response, Transport
 from .bigquery import STATUS_TABLE, TABLE, BigQueryLoader, JobBudget, LoadResult, Outcome, job_id
 
@@ -102,8 +103,12 @@ CI_JOBS = Kind("inbox/ci-jobs/", "ci_jobs", decode_ci_jobs, encode_ci_jobs, repo
                batches=f"{BATCHES}ci_jobs-")
 CLUSTER_USAGE = Kind("inbox/cluster-usage/", "cluster_usage", decode_cluster_usage, encode_cluster_usage,
                      reports=False, what="cluster usage", batches=f"{BATCHES}cluster_usage-")
+# Each doc's links, night by night: content repositories' nightly link checks, a tenant of their own.
+DOC_LINK_CHECKS = Kind("inbox/doc-link-checks/", "doc_link_checks", decode_doc_link_checks, encode_doc_link_checks,
+                       reports=False, what="doc link checks")
 # The Kinds INGEST_BUFFERS may name, by their tables.
-KINDS = {kind.table: kind for kind in (SIGNALS, NEED_STATES, PUBRULES_CHECKS, CI_JOBS, CLUSTER_USAGE)}
+KINDS = {kind.table: kind for kind in (SIGNALS, NEED_STATES, PUBRULES_CHECKS, CI_JOBS, CLUSTER_USAGE,
+                                       DOC_LINK_CHECKS)}
 
 
 def dataset_of(key: str) -> str:
