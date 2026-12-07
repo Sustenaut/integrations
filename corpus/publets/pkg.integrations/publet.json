@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.23.6 is released as v0.23.6 from commit 029bd9f475b2f68eaebfb09db568f931acf8829e.",
+      "content": "integrations 0.23.7 is released as v0.23.7 from commit eacffad9efd1a78c0e6782f8838095f9b313cb05.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.23.6",
+            "0.23.7",
             "",
             "",
-            "v0.23.6",
-            "029bd9f475b2f68eaebfb09db568f931acf8829e"
+            "v0.23.7",
+            "eacffad9efd1a78c0e6782f8838095f9b313cb05"
           ]
         ]
       },
-      "scope": "the published release v0.23.6 of integrations",
+      "scope": "the published release v0.23.7 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "029bd9f475b2f68eaebfb09db568f931acf8829e"
+          "revision": "eacffad9efd1a78c0e6782f8838095f9b313cb05"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.23.6 was released on 2026-12-07 from commit 029bd9f475b2f68eaebfb09db568f931acf8829e with these changes.",
+      "content": "integrations 0.23.7 was released on 2026-12-07 from commit eacffad9efd1a78c0e6782f8838095f9b313cb05 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,31 @@
         ],
         "rows": [
           [
+            "added",
+            "auth.sign-in keys: SignIn.keys() reads the realm's public keys (its JWKS), for a service checking a person's token, such as the convergence engine reading a gate for a member of its group"
+          ],
+          [
+            "added",
+            "integrations engine-token, and storage_token.access_token(caller, ENGINE) for a program: a token for the convergence engine from the sign-in's client convergence-cli, its session kept apart from storage's, which a member of a gate's group reads it with"
+          ],
+          [
             "fixed",
-            "A recording never writes GitHub's temp_clone_token: every GitHub plugin's record rules hold `$..temp_clone_token` among their secret JSON paths, so the token in the answer that makes a private repository is written as a secret placeholder and replayed as a stand-in; it was written as GitHub sent it"
+            "Recording, the test org's calls wait out two more of GitHub's answers that pass: a delete's 409 that a conflicting repository operation is still in progress, and a 403 that the repository has been locked (as while its visibility changes); a scenario's repositories were left to the janitor, and declaring rulesets failed"
+          ],
+          [
+            "added",
+            "GitHub worlds: settings.actions turns GitHub Actions on or off for a test repository through the org's list of repositories Actions may run in, so a declared ruleset can name GitHub Actions as a bypass actor"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.6 of integrations",
+      "scope": "the published release v0.23.7 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "029bd9f475b2f68eaebfb09db568f931acf8829e"
+          "revision": "eacffad9efd1a78c0e6782f8838095f9b313cb05"
         }
       ]
     }
