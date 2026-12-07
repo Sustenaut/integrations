@@ -457,6 +457,7 @@ Feature: The scanner: files in storage reach BigQuery once and leave, whatever s
       | signals         |
       | need states     |
       | pubrules checks |
+      | doc link checks |
 
   Scenario Outline: Ingest signals names the tenant and dataset
     When INGEST_SIGNALS is <text>
@@ -531,6 +532,14 @@ Feature: The scanner: files in storage reach BigQuery once and leave, whatever s
     And the result's "pubrules checks" is "[["example-org/repo1", "pass"], ["example-org/repo2", "fail"]]"
     And the result's "rejected" is "["rejected/pubrules-checks/2027-01-15/024101-nightly-2.avro"]"
     And the result's "reports.0.problems" includes "can't be read"
+
+  Scenario: Doc link checks load into their own table from their own tenant, which INGEST_BUFFERS names
+    Given a scanner of the buffers INGEST_PUBRULES_CHECKS and INGEST_BUFFERS name:
+      | INGEST_BUFFERS | [{"tenant": "doc-link-checks", "dataset": "platform", "table": "doc_link_checks"}] |
+    And storage holds "inbox/doc-link-checks/2027-01-15/031000-nightly-1.avro", with doc link check a failed and doc link check b unchecked
+    When the scanner passes
+    Then the result's "tables" is "["doc_link_checks"]"
+    And the result's "doc link checks" is "[["p/a", "failed"], ["p/b", "unchecked"]]"
 
   Scenario: Ingest pubrules checks names its tenant and dataset beside the others
     When the ingest buffers are read from:

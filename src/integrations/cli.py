@@ -189,6 +189,13 @@ def storage_token(device: bool, sign_in: bool, sign_out: bool, engine: bool = Fa
                sign_out=sign_out, service=ENGINE if engine else STORAGE)
 
 
+def doc_link_checks(facts: str, repository: str, run_url: str, url: str, tenant: str, out: str | None) -> int:
+    from .doc_link_checks import run  # noqa: PLC0415
+
+    return run(Caller(repository, "doc-link-checks"), Path(facts), repository, run_url, url=url, tenant=tenant,
+               out=Path(out) if out else None)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="integrations", description=__doc__)
     parser.add_argument("--version", action="version", version=f"integrations {__version__}")
@@ -231,7 +238,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--device", action="store_true", help="sign in on another machine: print the address to open there")
     p.add_argument("--no-sign-in", action="store_true", help="fail when there is no session, and start none")
     p.add_argument("--sign-out", action="store_true", help="end the session, and print no token")
+    p = commands.add_parser("doc-link-checks", help="write the facts of a nightly link check (pubdoc review --json) "
+                                                    "to storage's doc-link-checks buffer, for BigQuery")
+    p.add_argument("facts", help="pubdoc's facts, one JSON object a line")
+    p.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", ""), help="OWNER/NAME (GITHUB_REPOSITORY)")
+    p.add_argument("--run-url", default="", help="the run that checked them")
+    p.add_argument("--url", default="https://storage.sustenaut.eu", help="storage's address")
+    p.add_argument("--tenant", default="doc-link-checks", help="the buffer's tenant")
+    p.add_argument("--out", help="write the file here instead of to storage")
     args = parser.parse_args(argv)
+    if args.command == "doc-link-checks":
+        return doc_link_checks(args.facts, args.repository, args.run_url, args.url, args.tenant, args.out)
     if args.command in ("storage-token", "engine-token"):
         return storage_token(args.device, not args.no_sign_in, args.sign_out, engine=args.command == "engine-token")
     if args.command == "test-org":

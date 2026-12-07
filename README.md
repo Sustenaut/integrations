@@ -859,6 +859,16 @@ compute load (below) beside `pubrules_checks`. Buffers that share a tenant keep 
 batch records apart, under `batches/<table>-`. The three variables before it work as
 they did.
 
+`{"tenant": "doc-link-checks", "dataset": "platform", "table": "doc_link_checks"}` in
+`INGEST_BUFFERS` loads each doc's links, night by night, from `inbox/doc-link-checks/`
+into `platform.doc_link_checks`, for observability's `link_dead` and `links_unchecked`
+rules: one row per doc and checker (passes too, and `unchecked` where no home node was
+there to try them through), its status the checker's own, `advisory`, findings and notes.
+A content repository's nightly link check writes them with `integrations doc-link-checks
+FACTS --repository OWNER/NAME --run-url URL`, from the facts `pubdoc review --json` wrote,
+one file a run, with the job's own GitHub OIDC token (`--out FILE` writes the file there
+instead).
+
 `INGEST_NOTIFY_KEY` (the Secret `ingest-notify`, from Bitwarden's `INGEST_NOTIFY_KEY`)
 turns on storage's notices, below; without it they are refused. `INGEST_SWEEP_SECONDS`,
 `INGEST_REPORT_SECONDS` and `INGEST_BATCH_GAP_SECONDS`, numbers of seconds, set how often

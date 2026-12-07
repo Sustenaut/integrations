@@ -13,9 +13,10 @@ import re
 import threading
 from datetime import datetime, timezone
 
-from integrations.avrofile import (decode_need_states,
+from integrations.avrofile import (decode_doc_link_checks, decode_need_states,
                                    decode_pubrules_checks, decode_signals, encode, encode_ci_jobs,
-                                   encode_cluster_usage, encode_need_states, encode_pubrules_checks, encode_signals)
+                                   encode_cluster_usage, encode_doc_link_checks, encode_need_states,
+                                   encode_pubrules_checks, encode_signals)
 from integrations.calls import Caller, MemorySink
 from integrations.ingest.bigquery import JOBS_PER_TABLE_PER_DAY, STATUS_TABLE, BigQueryLoader, JobBudget
 from integrations.ingest.inbox import KINDS, Inbox, Scanner, Waiting
@@ -56,6 +57,12 @@ def pubrules_check(n: int, **fields) -> dict:
             "run_started_at": CHECKED, **fields}
 
 
+def doc_link_check(doc: str, **fields) -> dict:
+    return {"observed_at": CHECKED, "repository": "example-org/docs", "doc": doc, "checker": "links",
+            "version": "pubint 0.23.5", "status": "passed", "advisory": True, "findings": "", "notes": "",
+            "pubdoc": "0.8.0", "run_url": "", **fields}
+
+
 def ci_job() -> bytes:
     from integrations.ci_usage.jobs import row  # noqa: PLC0415
     job = {"id": 1, "run_id": 2, "name": "test", "created_at": "2027-01-15T02:30:00Z",
@@ -77,6 +84,9 @@ CONTENTS = {
         [pubrules_check(1), pubrules_check(2, status="fail", pinned="0.35.1",
                                           fix="`git latest && ./pubrules bump`, then open its PR")]),
     "a CI job that waited 5 minutes": ci_job,
+    "doc link check a failed and doc link check b unchecked": lambda: encode_doc_link_checks(
+        [doc_link_check("p/a", status="failed", findings="a.md:1: https://x.example: HTTP 404"),
+         doc_link_check("p/b", status="unchecked", notes="exit unavailable: offline")]),
     "a node using 400 millicores": lambda: encode_cluster_usage(
         [{"observed_at": CHECKED, "kind": "node", "node": "n", "cpu_millicores": 400}]),
 }
@@ -88,6 +98,8 @@ ROWS = {
     "need states": (encode_need_states, decode_need_states, lambda: [need_state(1), need_state(2, state="drift")]),
     "pubrules checks": (encode_pubrules_checks, decode_pubrules_checks,
                         lambda: [pubrules_check(1), pubrules_check(2, check="sync", status="fail")]),
+    "doc link checks": (encode_doc_link_checks, decode_doc_link_checks,
+                        lambda: [doc_link_check("p/a"), doc_link_check("p/b", status="unchecked", advisory=False)]),
 }
 
 VARIABLES = {"INGEST_SIGNALS": signals, "INGEST_NEED_STATES": need_states,
@@ -127,6 +139,7 @@ def seen(ctx) -> dict:
         "signal evidence": [r["evidence"] for r in bigquery.rows_of["signals"]],
         "need states": sorted([r["need"], r["state"]] for r in bigquery.rows_of["need_states"]),
         "pubrules checks": sorted([r["repository"], r["status"]] for r in bigquery.rows_of["pubrules_checks"]),
+        "doc link checks": sorted([r["doc"], r["status"]] for r in bigquery.rows_of["doc_link_checks"]),
         "CI job waits": [r["wait_seconds"] for r in bigquery.rows_of["ci_jobs"]],
         "cluster millicores": [r["cpu_millicores"] for r in bigquery.rows_of["cluster_usage"]],
         "files": sorted(buffer.files),

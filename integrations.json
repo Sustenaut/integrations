@@ -51,7 +51,8 @@
       "plugin": "github.actions-oidc",
       "paths": [
         ".github/workflows/service-needs.yml",
-        ".github/workflows/wheel.yml"
+        ".github/workflows/wheel.yml",
+        "src/integrations/doc_link_checks.py"
       ],
       "mode": "required"
     },
@@ -203,7 +204,8 @@
         "src/integrations/clients/storage.py",
         "src/integrations/storage_sink.py",
         "src/integrations/ci_usage/jobs.py",
-        "src/integrations/ci_usage/main.py"
+        "src/integrations/ci_usage/main.py",
+        "src/integrations/doc_link_checks.py"
       ],
       "mode": "required"
     },

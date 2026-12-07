@@ -195,6 +195,39 @@ def decode_pubrules_checks(data: bytes) -> list[dict]:
     return list(fastavro.reader(io.BytesIO(data), PUBRULES_CHECK_SCHEMA))
 
 
+# Each doc's links, night by night, as a content repository's nightly link check (pubrules'
+# job-doc-links, `integrations doc-link-checks`) writes them to the doc-link-checks tenant: one
+# row per doc and checker, passes too, unchecked where no home node was there to try them
+# through; the columns of platform.doc_link_checks, for observability's link_dead and
+# links_unchecked rules. findings and notes are a result's lines, joined by newlines.
+DOC_LINK_CHECK_SCHEMA = fastavro.parse_schema({
+    "type": "record", "name": "doc_link_check", "fields": [
+        {"name": "observed_at", "type": _TIME},
+        {"name": "repository", "type": "string"},
+        {"name": "doc", "type": "string"},
+        {"name": "checker", "type": "string"},
+        {"name": "version", "type": "string"},
+        {"name": "status", "type": "string"},
+        {"name": "advisory", "type": "boolean"},
+        {"name": "findings", "type": "string"},
+        {"name": "notes", "type": "string"},
+        {"name": "pubdoc", "type": "string"},
+        {"name": "run_url", "type": "string"},
+    ]})
+
+
+def encode_doc_link_checks(rows: list[dict]) -> bytes:
+    """Doc link checks as one file to load; the same rows always give the same bytes."""
+    out = io.BytesIO()
+    marker = hashlib.sha256(repr(sorted(map(repr, rows))).encode()).digest()[:16]
+    fastavro.writer(out, DOC_LINK_CHECK_SCHEMA, rows, codec="deflate", sync_marker=marker)
+    return out.getvalue()
+
+
+def decode_doc_link_checks(data: bytes) -> list[dict]:
+    return list(fastavro.reader(io.BytesIO(data), DOC_LINK_CHECK_SCHEMA))
+
+
 def _nullable(avro_type) -> list:
     return ["null", avro_type]
 
