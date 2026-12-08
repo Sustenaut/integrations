@@ -92,21 +92,22 @@ BUSY = (b"operation is still in progress", b"lock could not be acquired")
 LOCKED = b"Repository has been locked"
 # What GitHub at times answers a release made soon after the repository was set up, and
 # not when it is asked again: the same call passes a few seconds later.
-UNSETTLED_RELEASE = b"Resource not accessible by integration"
+UNSETTLED = b"Resource not accessible by integration"
 
 
 def _busy(response: Response, method: str = "", path: str = "") -> bool:
     """GitHub's answer for a repository or a name something else holds for now, which passes:
     a 422 or 409 that an operation is still in progress or a lock could not be taken, a
     403 that the repository is locked (as it is while its visibility changes), and a 403
-    "not accessible" to making a release, which a new repository answers at times."""
+    "not accessible" to making a release or a ref (a tag on a commit holding workflow
+    files), which a new repository answers at times."""
     body = response.body or b""
     if response.status in (409, 422):
         return any(phrase in body for phrase in BUSY)
     if response.status != 403:
         return False
-    release = method == "POST" and path.endswith("/releases")
-    return LOCKED in body or (release and UNSETTLED_RELEASE in body)
+    unsettled = method == "POST" and path.endswith(("/releases", "/git/refs"))
+    return LOCKED in body or (unsettled and UNSETTLED in body)
 
 
 class GitHubTestOrg:

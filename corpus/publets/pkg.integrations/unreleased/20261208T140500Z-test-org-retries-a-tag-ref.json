@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "Setting up a test-org world asks again, with the same bounded waits, when GitHub answers a new repository's tag ref 403 \"Resource not accessible by integration\", as it already did for a release: a tag on a commit holding workflow files gets it at times, then goes through."
+}
