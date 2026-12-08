@@ -359,8 +359,8 @@ class StandInGitHub:
                 pull.update(state=body["state"])
                 return ok(pull)
         if rest == "/releases" and method == "POST":
-            sha = self.sha_of(repo, body["target_commitish"])
-            repo["tags"].setdefault(body["tag_name"], sha)
+            if body["tag_name"] not in repo["tags"]:  # as GitHub answers the app in a new repository
+                return self._json(403, {"message": "Resource not accessible by integration"})
             repo["releases"].append({"id": 70 + len(repo["releases"]), "tag_name": body["tag_name"],
                                      "prerelease": body.get("prerelease", False), "assets": []})
             return ok(repo["releases"][-1], 201)

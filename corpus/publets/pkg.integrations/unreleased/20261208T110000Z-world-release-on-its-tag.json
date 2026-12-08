@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "GitHub worlds: a declared release is made on a tag made first (unless `tags` declares it), as GitHub refuses the recorder app a release that makes its own tag in a repository just set up (403 though it holds contents write)"
+}
