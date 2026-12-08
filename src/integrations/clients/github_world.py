@@ -23,7 +23,8 @@ sealed to the repository's (or environment's) public key. A pull's files are com
 its head branch, made from its base.
 
 `converge` makes it so, in this order: settings but archived; variables, environments and
-secrets; rulesets; then activity (pulls, tags, checks, statuses, releases); archived last.
+secrets; rulesets; then activity (pulls, tags, checks, statuses, releases, each on a tag
+made first unless `tags` makes it); archived last.
 `actions` turns GitHub Actions on (or off) for the repository through the org's list of
 repositories Actions may run in, which a ruleset needs before GitHub Actions can be one of
 its bypass actors. This assumes the org lets Actions run in selected repositories
@@ -291,9 +292,15 @@ class World:
         for status in world.get("statuses", []):
             self.call("POST", f"/statuses/{self.sha(status['ref'])}",
                       {"state": status["state"], "context": status["context"]}, f"making the status {status['context']}")
+        tagged = {tag["name"] for tag in world.get("tags", [])}
         for release in world.get("releases", []):
+            # The tag first, then the release on it: GitHub refuses the app a release that
+            # makes its own tag in a repository it has just set up (403, though it holds
+            # contents write), and takes the same release on a tag already there.
+            if release["tag"] not in tagged:
+                self.call("POST", "/git/refs", {"ref": f"refs/tags/{release['tag']}",
+                                                "sha": self.sha(self.default_branch())}, f"tagging {release['tag']}")
             made = self.call("POST", "/releases", {"tag_name": release["tag"], "name": release["tag"],
-                                                   "target_commitish": self.default_branch(),
                                                    "prerelease": bool(release.get("prerelease", False))},
                              f"releasing {release['tag']}")
             for asset, text in release.get("assets", {}).items():
