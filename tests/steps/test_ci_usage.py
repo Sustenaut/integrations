@@ -7,6 +7,7 @@ scenario's scratch directory, so pubtest's file steps read it."""
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -88,12 +89,14 @@ def job(n: int, *, status="completed", queued=-30, started=-20, done=-10, runner
 
 
 class FakeGitHub:
-    """GitHub's REST API for one repository: its runs by day, each run's jobs."""
+    """GitHub's REST API for one repository: its runs by day, each run's jobs. A day's
+    listing has an ETag of what it lists, and asked with that ETag answers 304."""
 
     def __init__(self):
         self.runs: list[dict] = []
         self.jobs: dict[int, list[dict]] = {}
         self.asked: list[str] = []
+        self.unchanged: list[str] = []
         self.refuse: list[Response] = []
 
     def send(self, request, timeout):
@@ -112,7 +115,12 @@ class FakeGitHub:
         if url.path.endswith("/actions/runs"):
             begin, end = (datetime.fromisoformat(t.replace("Z", "+00:00")) for t in query["created"][0].split(".."))
             runs = [r for r in self.runs if begin <= datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) <= end]
-            return Response(200, json.dumps({"workflow_runs": runs}).encode())
+            body = json.dumps({"workflow_runs": runs}, sort_keys=True).encode()
+            tag = f'W/"{hashlib.sha256(body).hexdigest()[:16]}"'
+            if request.headers.get("If-None-Match") == tag:
+                self.unchanged.append(url.path)
+                return Response(304, b"", etag=tag)
+            return Response(200, body, etag=tag)
         run = int(url.path.split("/")[-2])
         assert query["filter"] == ["all"]
         return Response(200, json.dumps({"jobs": self.jobs[run]}).encode())
@@ -174,10 +182,10 @@ class FakeStore:
         return [r for name in sorted(self.buffer) for r in self.decode(self.buffer[name])]
 
 
-def poller(ctx, now=NOW):
+def poller(ctx, now=NOW, lookback=3):
     caller = Caller("integrations", "ci-jobs", sink=MemorySink(), transport=ctx.github, sleep=lambda _: None)
     gh = GitHub(caller, lambda: "app-token", sleep=ctx.sleeps.append)
-    return Poller(gh, ctx.store, ctx.store, [REPO], clock=lambda: now, report=lambda _: None)
+    return Poller(gh, ctx.store, ctx.store, [REPO], clock=lambda: now, report=lambda _: None, lookback_days=lookback)
 
 
 @given("storage for CI's usage")
@@ -299,9 +307,51 @@ def makes_a_pass(ctx):
     ctx.attempt(lambda: poller(ctx).poll())
 
 
+@when(parsers.parse("the poller makes a pass with a look back of {days:d} day"))
+def makes_a_short_pass(ctx, days):
+    ctx.asked_before = len(ctx.github.asked)
+    ctx.attempt(lambda: poller(ctx, lookback=days).poll())
+
+
+@when(parsers.re(r'the look back is read from CI_JOBS_LOOKBACK_DAYS "(?P<given>[^"]*)"'))
+def look_back_read(ctx, given):
+    from integrations.ci_usage.jobs import lookback_days
+
+    ctx.attempt(lambda: lookback_days({"CI_JOBS_LOOKBACK_DAYS": given}))
+
+
+@then(parsers.parse('GitHub answered {count:d} of the pass\'s listings "not modified"'))
+def not_modified(ctx, count):
+    assert len(ctx.github.unchanged) - ctx.unchanged_before == count, ctx.github.unchanged
+
+
+@then(parsers.parse("GitHub was asked for {count:d} days' runs"))
+def days_asked(ctx, count):
+    since = ctx.github.asked[ctx.asked_before:]
+    assert sum(path.endswith("/actions/runs") for path in since) == count, since
+
+
+@then(parsers.parse("the state keeps an ETag for each of the {count:d} days listed"))
+def etags_kept(ctx, count):
+    state = json.loads((ctx.directory / "state.json").read_text())
+    assert len(state.get("etags", {})) == count and all(k.startswith(f"{REPO}|") for k in state["etags"]), state
+
+
+@then("the rows written since the pass began are:")
+def rows_written_since(ctx, datatable):
+    got = ctx.store.rows()[ctx.rows_before:]
+    keys, rows = datatable[0], datatable[1:]
+    assert len(got) == len(rows), f"{len(got)} rows were written: {show(got)}"
+    for item, values in zip(got, rows, strict=True):
+        for key, wanted in zip(keys, values, strict=True):
+            assert same(dig(item, key), wanted), f"a row's {key} is {dig(item, key)!r}, not {wanted}: {show(item)}"
+
+
 @when(parsers.parse("the poller makes a pass {minutes:d} minutes later"))
 def makes_a_pass_later(ctx, minutes):
     ctx.asked_before = len(ctx.github.asked)
+    ctx.unchanged_before = len(ctx.github.unchanged)
+    ctx.rows_before = len(ctx.store.rows())
     ctx.attempt(lambda: poller(ctx, NOW + timedelta(minutes=minutes)).poll())
 
 

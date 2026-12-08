@@ -6,6 +6,7 @@ CI_USAGE_STORAGE_URL         storage (https://storage.sustenaut.eu)
 CI_USAGE_STORAGE_TOKEN_FILE  the pod's projected token for it
 CI_JOBS_APP_DIR              the reader app's app-id, app-key and installation-id files
 CI_JOBS_STATE                OWNER/REPO:PATH of the state.json whose board --except-board leaves out
+CI_JOBS_LOOKBACK_DAYS        how many days a pass lists again, for re-runs of older runs (3)
 CI_USAGE_CGROUPS             where the node's /sys/fs/cgroup is mounted
 
 With CALL_LOG_METRIC_SECONDS, `jobs` writes its heartbeat metric (integrations.heartbeat) once
@@ -59,9 +60,9 @@ def _storage(caller: Caller, tenant: str):
                                                   "/var/run/secrets/storage.sustenaut.eu/token")))
 
 
-def jobs(since_days: int, except_board: bool = False) -> int:  # pragma: no cover - the pod's wiring, with real keys
+def jobs(since_days: int | None, except_board: bool = False) -> int:  # pragma: no cover - the pod's wiring, with real keys
     from ..clients.github_app_token import AppToken  # noqa: PLC0415
-    from .jobs import GitHub, Poller, board, installed  # noqa: PLC0415
+    from .jobs import GitHub, Poller, board, installed, lookback_days  # noqa: PLC0415
 
     caller = Caller("integrations", "ci-jobs", sink=StdoutSink())
     app = Path(os.environ.get("CI_JOBS_APP_DIR", "/etc/ci-jobs-app"))
@@ -80,7 +81,8 @@ def jobs(since_days: int, except_board: bool = False) -> int:  # pragma: no cove
     from ..heartbeat import from_environment  # noqa: PLC0415
 
     def work() -> int:
-        Poller(github, storage.for_tenant(STATE_TENANT), storage, repositories).poll(since_days)
+        Poller(github, storage.for_tenant(STATE_TENANT), storage, repositories,
+               lookback_days=lookback_days(os.environ)).poll(since_days)
         return 0
     return beat_after(work, lambda: from_environment([OWN_DATASET], SENDER, Network(), start=False))
 

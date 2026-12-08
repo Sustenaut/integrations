@@ -1,4 +1,4 @@
-# The ci-jobs poller (src/integrations/ci_usage/jobs.py): every ten minutes, each finished
+# The ci-jobs poller (src/integrations/ci_usage/jobs.py): every thirty minutes, each finished
 # GitHub Actions job of every repository the release reader app sees, once, into storage's ci-usage
 # buffer, for platform.ci_jobs. It reads GitHub as the release reader app, whose id, key and
 # installation id the deploy walk puts in the Secret ci-jobs-app (pubrules.json's needs), and
@@ -10,7 +10,7 @@ kind: CronJob
 metadata:
   name: ci-jobs
 spec:
-  schedule: "*/10 * * * *"
+  schedule: "*/30 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 1
@@ -47,6 +47,9 @@ spec:
                   value: /etc/ci-jobs-app
                 - name: CI_JOBS_STATE
                   value: Sustenaut/release-state:state.json
+                # How many days each pass lists again, for re-runs of older runs.
+                - name: CI_JOBS_LOOKBACK_DAYS
+                  value: "3"
                 # Its heartbeat metric once a pass finishes, as sustenaut-heartbeat
                 # (heartbeat-credential.yaml); deploy.yml renders the variable into
                 # ingest-settings, and empty there is no heartbeat.
