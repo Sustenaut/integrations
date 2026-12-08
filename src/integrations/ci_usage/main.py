@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 from typing import Callable
@@ -32,12 +33,20 @@ SENDER = "ci-jobs"
 OWN_DATASET = "calls_integrations"
 
 
-def beat_after(work: Callable[[], int], metric) -> int:
+def beat_after(work: Callable[[], int], heartbeat: Callable[[], object]) -> int:
     """`work`, then one heartbeat if there is one (CALL_LOG_METRIC_SECONDS) and the work
-    finished: a pass that fails leaves no beat. A beat that doesn't go is said in the log,
-    never raised."""
+    finished: a pass that fails leaves no beat. The heartbeat is made only then, so a
+    heartbeat set up wrong (a credential that can't be read) never stops a pass: it is a
+    missed beat, said in the log, as a beat that doesn't go is."""
     code = work()
-    if code == 0 and metric is not None:
+    if code != 0:
+        return code
+    try:
+        metric = heartbeat()
+    except ValueError as e:
+        print(f"integrations: the heartbeat of {SENDER} didn't go: {e}", file=sys.stderr, flush=True)
+        return code
+    if metric is not None:
         metric.beat()
     return code
 
@@ -73,7 +82,7 @@ def jobs(since_days: int, except_board: bool = False) -> int:  # pragma: no cove
     def work() -> int:
         Poller(github, storage.for_tenant(STATE_TENANT), storage, repositories).poll(since_days)
         return 0
-    return beat_after(work, from_environment([OWN_DATASET], SENDER, Network(), start=False))
+    return beat_after(work, lambda: from_environment([OWN_DATASET], SENDER, Network(), start=False))
 
 
 def cluster() -> int:  # pragma: no cover - the pod's wiring, in the cluster

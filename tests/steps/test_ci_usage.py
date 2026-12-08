@@ -36,13 +36,27 @@ class Beats:
         return True
 
 
+@when(parsers.parse("the poller's pass {ends} and its heartbeat's credential can't be read"))
+def pass_with_broken_heartbeat(ctx, ends):
+    from integrations.ci_usage.main import beat_after
+
+    def broken():
+        raise ValueError("CALL_LOG_METRIC_CREDENTIAL_FILE names /nowhere.json, which isn't a Google credential")
+    ctx.attempt(lambda: {"code": beat_after(lambda: 0 if ends == "finishes" else 1, broken)})
+
+
 @when(parsers.parse("the poller's pass {ends}, with {heartbeat}"))
 def pass_with_heartbeat(ctx, ends, heartbeat):
     from integrations.ci_usage.main import beat_after
 
     metric = Beats() if heartbeat == "a heartbeat" else None
-    code = beat_after(lambda: 0 if ends == "finishes" else 1, metric)
-    ctx.attempt(lambda: {"code": code, "beats": metric.beats if metric else 0})
+    made = []
+
+    def make():
+        made.append(True)
+        return metric
+    code = beat_after(lambda: 0 if ends == "finishes" else 1, make)
+    ctx.attempt(lambda: {"code": code, "beats": metric.beats if metric else 0, "made": bool(made)})
 
 
 @when("the poller's heartbeat is made from the environment")

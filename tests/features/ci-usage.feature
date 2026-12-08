@@ -16,12 +16,18 @@ Feature: CI's wait times and compute load
     When the poller's pass <ends>, with <heartbeat>
     Then the result's "code" is "<code>"
     And the result's "beats" is "<beats>"
+    And the result's "made" is "<made>"
 
     Examples:
-      | ends     | heartbeat    | code | beats |
-      | finishes | a heartbeat  | 0    | 1     |
-      | fails    | a heartbeat  | 1    | 0     |
-      | finishes | no heartbeat | 0    | 0     |
+      | ends     | heartbeat    | code | beats | made  |
+      | finishes | a heartbeat  | 0    | 1     | true  |
+      | fails    | a heartbeat  | 1    | 0     | false |
+      | finishes | no heartbeat | 0    | 0     | true  |
+
+  Scenario: A heartbeat whose credential can't be read is a missed beat, never a failed pass
+    When the poller's pass finishes and its heartbeat's credential can't be read
+    Then the result's "code" is "0"
+    And stderr mentions "the heartbeat of ci-jobs didn't go"
 
   Scenario: The poller beats as the sender ci-jobs of the project integrations, not as its pod
     When the poller's heartbeat is made from the environment
