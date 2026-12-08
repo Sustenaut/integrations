@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The ci-jobs poller looks back one day every thirty minutes, and a new CronJob ci-jobs-daily three days once a day; every pass keeps three days of state, so neither writes a job twice. The ETag listings are gone: GitHub's ETags change with the token, and each pass has a new one, so none ever matched"
+}
