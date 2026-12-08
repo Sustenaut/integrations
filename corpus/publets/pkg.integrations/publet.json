@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.26.0 is released as v0.26.0 from commit 0c40ebf6d8cf6875efaf8b9d7beeb052f3fd25c9.",
+      "content": "integrations 0.26.1 is released as v0.26.1 from commit cd628774586330924bf22b1d9fd4c59480bdf5c8.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.26.0",
+            "0.26.1",
             "",
             "",
-            "v0.26.0",
-            "0c40ebf6d8cf6875efaf8b9d7beeb052f3fd25c9"
+            "v0.26.1",
+            "cd628774586330924bf22b1d9fd4c59480bdf5c8"
           ]
         ]
       },
-      "scope": "the published release v0.26.0 of integrations",
+      "scope": "the published release v0.26.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "0c40ebf6d8cf6875efaf8b9d7beeb052f3fd25c9"
+          "revision": "cd628774586330924bf22b1d9fd4c59480bdf5c8"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.26.0 was released on 2026-12-08 from commit 0c40ebf6d8cf6875efaf8b9d7beeb052f3fd25c9 with these changes.",
+      "content": "integrations 0.26.1 was released on 2026-12-08 from commit cd628774586330924bf22b1d9fd4c59480bdf5c8 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "changed",
-            "GitHub worlds: a declared release is made on a tag made first (unless `tags` declares it), as GitHub refuses the recorder app a release that makes its own tag in a repository just set up (403 though it holds contents write)"
+            "fixed",
+            "Replay tells a scenario's other processes which recorded call it used by its place, not by the first one equal to it: two calls recorded alike in one process (the same GET twice) were both told as the first, so a later process answered from the second again and a call was left 'never made'."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.26.0 of integrations",
+      "scope": "the published release v0.26.1 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "0c40ebf6d8cf6875efaf8b9d7beeb052f3fd25c9"
+          "revision": "cd628774586330924bf22b1d9fd4c59480bdf5c8"
         }
       ]
     }

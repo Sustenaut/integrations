@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "Replay tells a scenario's other processes which recorded call it used by its place, not by the first one equal to it: two calls recorded alike in one process (the same GET twice) were both told as the first, so a later process answered from the second again and a call was left 'never made'."
-}
