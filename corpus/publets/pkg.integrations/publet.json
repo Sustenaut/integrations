@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.26.1 is released as v0.26.1 from commit cd628774586330924bf22b1d9fd4c59480bdf5c8.",
+      "content": "integrations 0.26.2 is released as v0.26.2 from commit 147e00d250a9c40e212c338f8fc70a22204056d2.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.26.1",
+            "0.26.2",
             "",
             "",
-            "v0.26.1",
-            "cd628774586330924bf22b1d9fd4c59480bdf5c8"
+            "v0.26.2",
+            "147e00d250a9c40e212c338f8fc70a22204056d2"
           ]
         ]
       },
-      "scope": "the published release v0.26.1 of integrations",
+      "scope": "the published release v0.26.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "cd628774586330924bf22b1d9fd4c59480bdf5c8"
+          "revision": "147e00d250a9c40e212c338f8fc70a22204056d2"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.26.1 was released on 2026-12-08 from commit cd628774586330924bf22b1d9fd4c59480bdf5c8 with these changes.",
+      "content": "integrations 0.26.2 was released on 2026-12-08 from commit 147e00d250a9c40e212c338f8fc70a22204056d2 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "fixed",
-            "Replay tells a scenario's other processes which recorded call it used by its place, not by the first one equal to it: two calls recorded alike in one process (the same GET twice) were both told as the first, so a later process answered from the second again and a call was left 'never made'."
+            "Setting up a test-org world asks again, with the same bounded waits, when GitHub answers a new repository's tag ref 403 \"Resource not accessible by integration\", as it already did for a release: a tag on a commit holding workflow files gets it at times, then goes through."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.26.1 of integrations",
+      "scope": "the published release v0.26.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "cd628774586330924bf22b1d9fd4c59480bdf5c8"
+          "revision": "147e00d250a9c40e212c338f8fc70a22204056d2"
         }
       ]
     }
