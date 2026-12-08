@@ -770,7 +770,7 @@ def _graphql(url: str, body: dict | None, rules: dict) -> dict | None:
 
 # --- the cassette ---------------------------------------------------------------
 
-@dataclass
+@dataclass(eq=False)  # a call is itself: two recorded alike are still two answers
 class _Call:
     plugin: str | None
     operation: str | None
