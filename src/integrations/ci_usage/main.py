@@ -7,18 +7,48 @@ CI_USAGE_STORAGE_TOKEN_FILE  the pod's projected token for it
 CI_JOBS_APP_DIR              the reader app's app-id, app-key and installation-id files
 CI_JOBS_STATE                OWNER/REPO:PATH of the state.json whose board --except-board leaves out
 CI_USAGE_CGROUPS             where the node's /sys/fs/cgroup is mounted
+
+With CALL_LOG_METRIC_SECONDS, `jobs` writes its heartbeat metric (integrations.heartbeat) once
+a pass has finished, as the sender `ci-jobs` of the project integrations: so a poller that
+fails or stops goes silent. Its credential is CALL_LOG_METRIC_CREDENTIAL_FILE's. A CronJob's
+process runs once, so the library's own thread never beats in it.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
-from ..calls import Caller, StdoutSink
+from typing import Callable
+
+from ..calls import Caller, Network, StdoutSink
 
 BUFFER_TENANT = "ci-usage"
 STATE_TENANT = "ci-jobs"
+# The poller's sender, as release-state's SLA block names it: the CronJob's name, not its
+# pods', whose names carry a schedule number heartbeat.sender_of would keep.
+SENDER = "ci-jobs"
+OWN_DATASET = "calls_integrations"
+
+
+def beat_after(work: Callable[[], int], heartbeat: Callable[[], object]) -> int:
+    """`work`, then one heartbeat if there is one (CALL_LOG_METRIC_SECONDS) and the work
+    finished: a pass that fails leaves no beat. The heartbeat is made only then, so a
+    heartbeat set up wrong (a credential that can't be read) never stops a pass: it is a
+    missed beat, said in the log, as a beat that doesn't go is."""
+    code = work()
+    if code != 0:
+        return code
+    try:
+        metric = heartbeat()
+    except ValueError as e:
+        print(f"integrations: the heartbeat of {SENDER} didn't go: {e}", file=sys.stderr, flush=True)
+        return code
+    if metric is not None:
+        metric.beat()
+    return code
 
 
 def _storage(caller: Caller, tenant: str):
@@ -47,8 +77,12 @@ def jobs(since_days: int, except_board: bool = False) -> int:  # pragma: no cove
         on_board = set(board(json.loads(github.file(repository, path))))
         repositories = [r for r in repositories if r not in on_board]
     storage = _storage(caller, BUFFER_TENANT)
-    Poller(github, storage.for_tenant(STATE_TENANT), storage, repositories).poll(since_days)
-    return 0
+    from ..heartbeat import from_environment  # noqa: PLC0415
+
+    def work() -> int:
+        Poller(github, storage.for_tenant(STATE_TENANT), storage, repositories).poll(since_days)
+        return 0
+    return beat_after(work, lambda: from_environment([OWN_DATASET], SENDER, Network(), start=False))
 
 
 def cluster() -> int:  # pragma: no cover - the pod's wiring, in the cluster

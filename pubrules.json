@@ -100,6 +100,15 @@
       },
       {
         "type": "gcp.workload-identity",
+        "name": "ci-jobs-heartbeat",
+        "account": "sustenaut-heartbeat",
+        "project": "sustenaut",
+        "serviceaccount": "ci-jobs",
+        "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
+      },
+      {
+        "type": "gcp.workload-identity",
         "name": "ingest-heartbeat",
         "account": "sustenaut-heartbeat",
         "project": "sustenaut",

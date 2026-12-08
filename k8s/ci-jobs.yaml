@@ -47,6 +47,13 @@ spec:
                   value: /etc/ci-jobs-app
                 - name: CI_JOBS_STATE
                   value: Sustenaut/release-state:state.json
+                # Its heartbeat metric once a pass finishes, as sustenaut-heartbeat
+                # (heartbeat-credential.yaml); deploy.yml renders the variable into
+                # ingest-settings, and empty there is no heartbeat.
+                - name: CALL_LOG_METRIC_SECONDS
+                  valueFrom: { configMapKeyRef: { name: ingest-settings, key: CALL_LOG_METRIC_SECONDS } }
+                - name: CALL_LOG_METRIC_CREDENTIAL_FILE
+                  value: /etc/google-heartbeat/credential.json
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -65,6 +72,12 @@ spec:
                 - name: storage-token
                   mountPath: /var/run/secrets/storage.sustenaut.eu
                   readOnly: true
+                - name: google-token
+                  mountPath: /var/run/secrets/google
+                  readOnly: true
+                - name: heartbeat-credential
+                  mountPath: /etc/google-heartbeat
+                  readOnly: true
           volumes:
             - name: app
               secret:
@@ -77,3 +90,14 @@ spec:
                       audience: storage.sustenaut.eu
                       path: token
                       expirationSeconds: 600
+            # Only for the heartbeat metric: traded for sustenaut-heartbeat's token.
+            - name: google-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: "//iam.googleapis.com/projects/948171295184/locations/global/workloadIdentityPools/services/providers/sustenaut-k3s"
+                      path: token
+                      expirationSeconds: 3600
+            - name: heartbeat-credential
+              configMap:
+                name: heartbeat-credential

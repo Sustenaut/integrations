@@ -24,6 +24,52 @@ from integrations.ci_usage.jobs import GitHub, Poller, State, board, installed, 
 
 scenarios("ci-usage.feature")
 
+
+class Beats:
+    """A heartbeat that counts its beats."""
+
+    def __init__(self) -> None:
+        self.beats = 0
+
+    def beat(self) -> bool:
+        self.beats += 1
+        return True
+
+
+@when(parsers.parse("the poller's pass {ends} and its heartbeat's credential can't be read"))
+def pass_with_broken_heartbeat(ctx, ends):
+    from integrations.ci_usage.main import beat_after
+
+    def broken():
+        raise ValueError("CALL_LOG_METRIC_CREDENTIAL_FILE names /nowhere.json, which isn't a Google credential")
+    ctx.attempt(lambda: {"code": beat_after(lambda: 0 if ends == "finishes" else 1, broken)})
+
+
+@when(parsers.parse("the poller's pass {ends}, with {heartbeat}"))
+def pass_with_heartbeat(ctx, ends, heartbeat):
+    from integrations.ci_usage.main import beat_after
+
+    metric = Beats() if heartbeat == "a heartbeat" else None
+    made = []
+
+    def make():
+        made.append(True)
+        return metric
+    code = beat_after(lambda: 0 if ends == "finishes" else 1, make)
+    ctx.attempt(lambda: {"code": code, "beats": metric.beats if metric else 0, "made": bool(made)})
+
+
+@when("the poller's heartbeat is made from the environment")
+def heartbeat_made(ctx):
+    from integrations import heartbeat
+    from integrations.ci_usage.main import OWN_DATASET, SENDER
+
+    key = {"type": "service_account", "project_id": "a-project", "client_email": "b@a-project.iam.gserviceaccount.com",
+           "token_uri": "https://oauth.example/token", "private_key": "unused"}
+    environ = {"CALL_LOG_METRIC_SECONDS": "120", "CALL_LOG_METRIC_CREDENTIAL_FILE": "/c.json"}
+    ctx.attempt(lambda: heartbeat.from_environment([OWN_DATASET], SENDER, None, environ, start=False,
+                                                    read=lambda path: json.dumps(key)))
+
 NOW = datetime(2027, 1, 15, 12, 0, tzinfo=timezone.utc)
 REPO = "example-org/app"
 LIMIT = 1048576

@@ -12,6 +12,28 @@ Feature: CI's wait times and compute load
     Given a scratch directory
     And storage for CI's usage
 
+  Scenario Outline: A finished pass beats once; a failed one, or none to beat with, doesn't
+    When the poller's pass <ends>, with <heartbeat>
+    Then the result's "code" is "<code>"
+    And the result's "beats" is "<beats>"
+    And the result's "made" is "<made>"
+
+    Examples:
+      | ends     | heartbeat    | code | beats | made  |
+      | finishes | a heartbeat  | 0    | 1     | true  |
+      | fails    | a heartbeat  | 1    | 0     | false |
+      | finishes | no heartbeat | 0    | 0     | true  |
+
+  Scenario: A heartbeat whose credential can't be read is a missed beat, never a failed pass
+    When the poller's pass finishes and its heartbeat's credential can't be read
+    Then the result's "code" is "0"
+    And stderr mentions "the heartbeat of ci-jobs didn't go"
+
+  Scenario: The poller beats as the sender ci-jobs of the project integrations, not as its pod
+    When the poller's heartbeat is made from the environment
+    Then the result's "projects" is "["integrations"]"
+    And the result's "sender" is "ci-jobs"
+
   Scenario: The poller writes each finished job once, with its wait
     Given a finished run 7, created 40 minutes ago and updated 5 minutes ago, with the jobs:
       | id | queued | started | done | labels        | runner                | runner_group_name |
