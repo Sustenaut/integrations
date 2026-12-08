@@ -90,16 +90,23 @@ BUSY_TRIES = 8  # 1+2+4+8*4 = 39 s of waiting at most
 # a moment: by an earlier operation, or by the lock on a just-freed name.
 BUSY = (b"operation is still in progress", b"lock could not be acquired")
 LOCKED = b"Repository has been locked"
+# What GitHub at times answers a release made soon after the repository was set up, and
+# not when it is asked again: the same call passes a few seconds later.
+UNSETTLED_RELEASE = b"Resource not accessible by integration"
 
 
-def _busy(response: Response) -> bool:
+def _busy(response: Response, method: str = "", path: str = "") -> bool:
     """GitHub's answer for a repository or a name something else holds for now, which passes:
-    a 422 or 409 that an operation is still in progress or a lock could not be taken, and a
-    403 that the repository is locked (as it is while its visibility changes)."""
+    a 422 or 409 that an operation is still in progress or a lock could not be taken, a
+    403 that the repository is locked (as it is while its visibility changes), and a 403
+    "not accessible" to making a release, which a new repository answers at times."""
     body = response.body or b""
     if response.status in (409, 422):
         return any(phrase in body for phrase in BUSY)
-    return response.status == 403 and LOCKED in body
+    if response.status != 403:
+        return False
+    release = method == "POST" and path.endswith("/releases")
+    return LOCKED in body or (release and UNSETTLED_RELEASE in body)
 
 
 class GitHubTestOrg:
@@ -122,7 +129,8 @@ class GitHubTestOrg:
     def _call(self, method: str, path: str, body: Any = None) -> Response:
         """One call, asked again while GitHub answers that an earlier operation on the
         repository (a rename, a visibility change) is still in progress (422, or 409 to a
-        delete), that the repository is locked meanwhile (403), or that the lock on the name
+        delete), that the repository is locked meanwhile (403) or not yet open to a release
+        (403, not accessible), or that the lock on the name
         a rename takes could not be acquired, and a read (a GET, which
         changes nothing) while GitHub answers 500: it waits 1, 2, 4, then 8 s at a time,
         BUSY_TRIES asks in all. The last answer, or the last Unavailable, is the call's."""
@@ -139,7 +147,7 @@ class GitHubTestOrg:
                 if last or method != "GET" or e.response is None or e.response.status != 500:
                     raise
             else:
-                if not _busy(response) or last:
+                if not _busy(response, method, path) or last:
                     return response
             self.sleep(min(2 ** attempt, 8))
         raise AssertionError("unreachable")  # pragma: no cover
