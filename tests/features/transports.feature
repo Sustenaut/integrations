@@ -337,6 +337,29 @@ Feature: Record and replay: the transport a caller given none uses, cassettes in
       {"cassette": "reported.json", "calls": 1, "used": [0], "sent": 1, "answered": 1}
       """
 
+  Scenario: Two calls recorded alike are told to the other processes as the two they are
+    Given a scratch directory
+    And a file "alike.json" holding:
+      """
+      {"format": "integrations.cassette/1", "scenario": "transports.feature: alike",
+       "current": {"recorded": {"at": "2026-12-08T13:00:00Z", "integrations": "0.26.0", "consumer": null}, "volatile": {},
+                   "calls": [{"kind": "http", "plugin": "github.board-read", "operation": "read",
+                              "request": {"method": "GET", "url": "https://api.github.com/repos/o/r", "headers": {}, "body": null},
+                              "response": {"status": 200, "headers": {}, "body": {"json": {"name": "r"}}}, "elapsed_ms": 90},
+                             {"kind": "http", "plugin": "github.board-read", "operation": "read",
+                              "request": {"method": "GET", "url": "https://api.github.com/repos/o/r", "headers": {}, "body": null},
+                              "response": {"status": 200, "headers": {}, "body": {"json": {"name": "r"}}}, "elapsed_ms": 90}]},
+       "baseline": null}
+      """
+    And the environment sets "INTEGRATIONS_MODE" to "replay"
+    And the environment sets "PUBTEST_RUN" to "1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "alike.json"
+    When a caller given no transport calls "github.board-read" "read" with "GET https://api.github.com/repos/o/r" twice, telling the scenario's other processes
+    Then the result is:
+      """
+      [0, 1]
+      """
+
   Scenario: A harness's clock, sleep and jitter reach a caller made before them
     When a caller made before the harness's clock calls "github.board-read" "read" with "GET https://api.github.com/x", answered 503 and then 200
     Then the result is:

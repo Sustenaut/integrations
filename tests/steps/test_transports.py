@@ -196,6 +196,22 @@ def call_and_report(ctx, plugin, operation, asked, cassette):
     ctx.attempt(reported)
 
 
+@when(parsers.parse('a caller given no transport calls "{plugin}" "{operation}" with "{asked}" twice, telling '
+                    "the scenario's other processes"))
+def call_twice_shared(ctx, plugin, operation, asked, monkeypatch, tmp_path):
+    """The calls, as the shared log tells them to the scenario's other processes."""
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    monkeypatch.setenv("INTEGRATIONS_SHARED", str(shared))
+
+    def told():
+        call_current(ctx, plugin, operation, asked)
+        call_current(ctx, plugin, operation, asked)
+        lines = (shared / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+        return [json.loads(line)["call"] for line in lines]
+    ctx.attempt(told)
+
+
 @when(parsers.parse('a caller given no transport calls "{plugin}" "{operation}" with "{asked}"'))
 def call_through_current(ctx, plugin, operation, asked):
     ctx.attempt(lambda: call_current(ctx, plugin, operation, asked))
