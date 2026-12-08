@@ -2,15 +2,20 @@
 reader app's installation sees, archived ones aside, as one row of platform.ci_jobs, written
 once. Not the release board's: what CI waits for is every repository's, on the board or not.
 
-Every ten minutes (k8s/ci-jobs.yaml) it lists each repository's runs created in the last
-LOOKBACK_DAYS, day by day (GitHub answers at most 1,000 runs to one query), and reads the
-jobs of each run it hasn't finished with: a run is finished with once it has completed and
+Every thirty minutes (k8s/ci-jobs.yaml) it lists each repository's runs created in the last
+LOOKBACK_DAYS (CI_JOBS_LOOKBACK_DAYS), day by day, whole UTC days (GitHub answers at most
+1,000 runs to one query), and reads the jobs of each run it hasn't finished with: a run is finished with once it has completed and
 every job of it is written, until it changes again (a re-run). A job is written once it has
 completed. GitHub's list of runs filters only by when a run was created, so the look back
 is what catches a re-run of a run some days old.
 
-Its state is a head in the ci-jobs tenant: the job ids it has written and the runs it has
-finished with, within the look back. It saves it after writing the rows, so a pod stopped
+A repository's day that hasn't changed since the last pass costs nothing: the listing
+is asked with the ETag that pass got (If-None-Match), and GitHub's 304 counts against no
+rate limit, so a pass spends the installation's calls only on days with new or changed
+runs. A day of more than one page is always listed in full.
+
+Its state is a head in the ci-jobs tenant: the job ids it has written, the runs it has
+finished with and each repository's day's ETag, within the look back. It saves it after writing the rows, so a pod stopped
 in between writes those rows again, with the same job_id: a reader keeps one row per job_id.
 The head moves with If-Match, so of two runs at once only one saves.
 
@@ -39,9 +44,23 @@ API = "https://api.github.com"
 FOLDER = "inbox/ci-jobs/"
 HEAD = "written"
 LOOKBACK_DAYS = 3
+LOOKBACK_VARIABLE = "CI_JOBS_LOOKBACK_DAYS"
 PER_PAGE = 100
 RATE_LIMIT_WAITS = 60
 SAVE_TRIES = 5
+# An answer GitHub said hasn't changed since the ETag it was asked with.
+NOT_MODIFIED = object()
+
+
+def lookback_days(environ) -> int:
+    """CI_JOBS_LOOKBACK_DAYS: how many days a pass lists again, for re-runs of older runs,
+    1 to 90; unset or empty, LOOKBACK_DAYS."""
+    text = (environ.get(LOOKBACK_VARIABLE) or "").strip()
+    if not text:
+        return LOOKBACK_DAYS
+    if not text.isdigit() or not 1 <= int(text) <= 90:
+        raise ValueError(f"{LOOKBACK_VARIABLE} is a whole number of days, 1 to 90, not {text!r}")
+    return int(text)
 
 
 def when(text: str | None) -> datetime | None:
@@ -61,27 +80,46 @@ class GitHub:
     def get(self, path: str) -> Any:
         """One answer. A rate limit is waited out, a minute at a time, up to an hour: the
         installation's 5,000 calls an hour are the backfill's pace, not a failure."""
+        return self.get_if(path, None)[0]
+
+    def get_if(self, path: str, etag: str | None) -> tuple[Any, str | None]:
+        """An answer and its ETag; with `etag`, asked if it changed, and (NOT_MODIFIED, etag)
+        when it hasn't (304), which counts against no rate limit."""
+        headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+        if etag:
+            headers["If-None-Match"] = etag
         for _ in range(RATE_LIMIT_WAITS + 1):
             response = self.caller.call(PLUGIN, OPERATION, Request("GET", f"{API}{path}", {
-                "Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28"}))
+                **headers, "Authorization": f"Bearer {self.token()}"}))
+            if etag and response.status == 304:
+                return NOT_MODIFIED, etag
             if response.ok:
-                return response.json()
+                return response.json(), response.etag
             if response.status not in (403, 429) or b"rate limit" not in response.body.lower():
                 break
             self.sleep(60)
         raise Refused(PLUGIN, OPERATION, f"HTTP {response.status} for {path.split('?')[0]}")
 
     def pages(self, path: str, key: str) -> list[dict]:
+        return self.pages_if(path, key, None)[0]
+
+    def pages_if(self, path: str, key: str, etag: str | None) -> tuple[list[dict] | None, str | None]:
+        """Every page's items and the first page's ETag, for asking again; with `etag`,
+        (None, etag) when the first page hasn't changed. Of more pages than one the ETag
+        is None: a later page may change alone."""
         found: list[dict] = []
-        page = 1
+        page, first = 1, None
         while True:
             separator = "&" if "?" in path else "?"
-            answer = self.get(f"{path}{separator}per_page={PER_PAGE}&page={page}")
+            answer, tag = self.get_if(f"{path}{separator}per_page={PER_PAGE}&page={page}", etag if page == 1 else None)
+            if answer is NOT_MODIFIED:
+                return None, etag
+            first = tag if page == 1 else None
             items = answer.get(key) or []
             found += items
             if len(items) < PER_PAGE:
-                return found
+                return found, first
             page += 1
 
     def file(self, repository: str, path: str) -> bytes:
@@ -107,24 +145,30 @@ class State:
 
     written: dict[str, str] = field(default_factory=dict)
     finished: dict[str, str] = field(default_factory=dict)
+    # Each repository's day's listing's ETag, "OWNER/NAME|YYYY-MM-DD": what the next pass asks with.
+    etags: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def decode(cls, data: bytes) -> State:
         given = json.loads(data)
-        return cls(dict(given.get("written", {})), dict(given.get("finished", {})))
+        return cls(dict(given.get("written", {})), dict(given.get("finished", {})), dict(given.get("etags", {})))
 
     def encode(self) -> bytes:
-        return json.dumps({"written": self.written, "finished": self.finished}, sort_keys=True).encode()
+        kept = {"written": self.written, "finished": self.finished}
+        return json.dumps({**kept, **({"etags": self.etags} if self.etags else {})}, sort_keys=True).encode()
 
     def merge(self, other: State) -> None:
         """What another pass saved, kept beside this one's: a job either wrote is written."""
         self.written = {**other.written, **self.written}
         self.finished = {**other.finished, **self.finished}
+        self.etags = {**other.etags, **self.etags}
 
     def forget_before(self, start: datetime) -> None:
         """Only what the next look back can see again is worth keeping."""
         self.written = {k: v for k, v in self.written.items() if when(v) >= start}
         self.finished = {k: v for k, v in self.finished.items() if when(v.split("|")[0]) >= start}
+        first = f"{start:%Y-%m-%d}"
+        self.etags = {k: v for k, v in self.etags.items() if k.rsplit("|", 1)[1] >= first}
 
 
 def row(repository: str, run: dict, job: dict, observed: datetime) -> dict:
@@ -145,11 +189,12 @@ def row(repository: str, run: dict, job: dict, observed: datetime) -> dict:
 
 
 def days(start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
-    """[start, end) in whole UTC days, the first and last cut to fit."""
+    """The whole UTC days from start's to end's, each [midnight, the next): the same query for
+    a day each pass, so its ETag can say it hasn't changed."""
     out = []
-    day = start
+    day = start.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     while day < end:
-        following = min(end, (day + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0))
+        following = day + timedelta(days=1)
         out.append((day, following))
         day = following
     return out
@@ -163,6 +208,8 @@ class Poller:
     repositories: list[str]
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
     report: Callable[[str], None] = print
+    # The days a routine pass lists again (CI_JOBS_LOOKBACK_DAYS); a backfill lists more.
+    lookback_days: int = LOOKBACK_DAYS
     # The jobs this pass wrote, older ones too.
     _seen: set[str] = field(default_factory=set, init=False, repr=False)
 
@@ -177,7 +224,7 @@ class Poller:
 
     def save(self, state: State, read: str | None, keep_since: datetime | None = None) -> str:
         """Saves it, and gives the head's new hash, for the next save's If-Match. When another
-        pass moved the head since it was read (a backfill and the ten-minute CronJob run side
+        pass moved the head since it was read (a backfill and the thirty-minute CronJob run side
         by side), storage refuses the move (412): what that pass saved is read back and merged
         in, a job written by either staying written, and the save tried again, SAVE_TRIES
         times in all."""
@@ -205,16 +252,17 @@ class Poller:
         self.store.move_head(HEAD, stored["id"], if_match=read)
         return stored["id"]
 
-    def poll(self, since_days: int = LOOKBACK_DAYS) -> int:
+    def poll(self, since_days: int | None = None) -> int:
         """One pass: the rows of every job finished since it last looked, written as one file
-        a day of runs. Returns how many rows it wrote."""
+        a day of runs, over the look back (or `since_days`, a backfill's). Returns how many
+        rows it wrote."""
         now = self.clock().replace(microsecond=0)
-        start = (now - timedelta(days=since_days)).replace(microsecond=0)
+        start = (now - timedelta(days=since_days or self.lookback_days)).replace(microsecond=0)
         state, read = self.load()
         saved = state.encode()
         # What the next pass can list again: runs created in its look back, so jobs that
         # completed since, with a day's margin. A backfill's older ids go as it passes them.
-        keep_since = now - timedelta(days=LOOKBACK_DAYS + 1)
+        keep_since = now - timedelta(days=self.lookback_days + 1)
         # Jobs written in this pass, older ones too: a run created at midnight is listed by
         # two days' queries.
         self._seen = set()
@@ -239,8 +287,17 @@ class Poller:
         return written
 
     def _rows(self, repository: str, begin: datetime, end: datetime, state: State, now: datetime) -> list[dict]:
-        runs = self.github.pages(f"/repos/{repository}/actions/runs?created={stamp(begin)}..{stamp(end)}",
-                                 "workflow_runs")
+        # The day's last second, so no run of the next day's midnight is listed twice.
+        last = end - timedelta(seconds=1)
+        key = f"{repository}|{begin:%Y-%m-%d}"
+        runs, etag = self.github.pages_if(f"/repos/{repository}/actions/runs?created={stamp(begin)}..{stamp(last)}",
+                                          "workflow_runs", state.etags.get(key))
+        if runs is None:
+            return []
+        if etag:
+            state.etags[key] = etag
+        else:
+            state.etags.pop(key, None)
         rows = []
         for run in runs:
             key, changed = str(run["id"]), f"{run.get('created_at')}|{run.get('updated_at')}"

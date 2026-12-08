@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The ci-jobs poller runs every thirty minutes, not ten; lists whole UTC days of runs with each repository's day's ETag, so a day that hasn't changed (GitHub's 304) costs no API call; and lists CI_JOBS_LOOKBACK_DAYS of them (3 unless set, 1 to 90)"
+}

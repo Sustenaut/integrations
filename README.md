@@ -881,11 +881,14 @@ how far apart a notified buffer's batches are; unset, each is 120, as the pod ha
 `platform.ci_jobs` and `platform.cluster_usage` (shared-infra's `infra/platform.tf`).
 Nothing reads them as a rule yet: they are the history a rule will be designed from.
 
-- `integrations ci-usage jobs`, the CronJob `ci-jobs` (`k8s/ci-jobs.yaml`), every ten
+- `integrations ci-usage jobs`, the CronJob `ci-jobs` (`k8s/ci-jobs.yaml`), every thirty
   minutes: each finished GitHub Actions job of every repository the release reader app's
   installation sees, archived ones aside (the board's and the others alike), GitHub's
   runners and `sustenaut-ci` alike, written once, with `wait_seconds` (started minus queued)
-  and `run_seconds`. It reads as the release reader app, from the Secret `ci-jobs-app`, and
+  and `run_seconds`. Each pass lists the runs of the last `CI_JOBS_LOOKBACK_DAYS` (3), whole
+  UTC days, to catch re-runs of older runs; a repository's day that hasn't changed since the
+  last pass is asked with its ETag, and GitHub's 304 costs no API call, so a quiet pass
+  spends nearly none of the app's 5,000 an hour. It reads as the release reader app, from the Secret `ci-jobs-app`, and
   keeps which jobs it has written in a head of the `ci-jobs` tenant. `--since-days 90`
   backfills, once: the deploy block's `k8s.job-once` need `ci-jobs-backfill` (pubdeploy
   0.4.4) makes that Job from the CronJob's template, and the walk then shows it running,

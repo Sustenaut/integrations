@@ -146,15 +146,19 @@ def slack_post(channel: str, text: str) -> int:
 
 def ci_usage(action: str, since_days: int | None, except_board: bool = False) -> int:  # pragma: no cover - the pods' wiring
     from .ci_usage import main as ci  # noqa: PLC0415
-    from .ci_usage.jobs import LOOKBACK_DAYS  # noqa: PLC0415
+    from .ci_usage.jobs import lookback_days  # noqa: PLC0415
 
     if action == "cluster":
         return ci.cluster()
-    days = since_days or LOOKBACK_DAYS
-    if not 1 <= days <= 90:
+    if since_days is not None and not 1 <= since_days <= 90:
         print("integrations: --since-days is 1 to 90", file=sys.stderr)
         return 2
-    return ci.jobs(days, except_board)
+    try:
+        lookback_days(os.environ)
+    except ValueError as e:
+        print(f"integrations: {e}", file=sys.stderr)
+        return 2
+    return ci.jobs(since_days, except_board)
 
 
 def test_org_sweep(org: str | None, older_than_hours: float, caller: Caller | None = None) -> int:
