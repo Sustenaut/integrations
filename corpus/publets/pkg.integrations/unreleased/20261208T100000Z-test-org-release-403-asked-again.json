@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "Test org: a release a recording's setup makes, answered 403 \"Resource not accessible by integration\", is asked for again with the same 1-2-4-8 s waits as a locked repository; GitHub gives that answer at times to a repository just set up. Other 403s are not asked again."
-}
