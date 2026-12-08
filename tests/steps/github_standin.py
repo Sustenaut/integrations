@@ -42,6 +42,7 @@ class StandInGitHub:
         self.failing: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered 500
         self.conflicting: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered 409, still in progress
         self.repo_locked: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered 403, repository locked
+        self.inaccessible: dict[str, int] = {}  # "METHOD /path-pattern" -> asks answered 403, not accessible
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
         self.upstreams: dict[str, dict[str, str]] = {}  # public repositories outside the org, by OWNER/REPO
@@ -115,6 +116,11 @@ class StandInGitHub:
             if left and method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
                 self.repo_locked[rule] = left - 1
                 return self._json(403, {"message": "Repository has been locked."})
+        for rule, left in self.inaccessible.items():
+            method, _, pattern = rule.partition(" ")
+            if left and method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):
+                self.inaccessible[rule] = left - 1
+                return self._json(403, {"message": "Resource not accessible by integration"})
         for rule, left in self.failing.items():
             method, _, pattern = rule.partition(" ")
             if left and method == request.method and re.fullmatch(pattern.replace("*", "[^/]+"), path):

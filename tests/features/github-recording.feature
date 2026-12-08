@@ -299,6 +299,32 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     When I ask how long the harness slept
     Then the result is "[1, 2]"
 
+  Scenario: Recording, a release GitHub does not yet let the app make is asked for again
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/releases" that it is not accessible 2 times
+    And the harness's sleep is kept
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "x\n"}, "releases": [{"tag": "v1.0.0"}]}
+      """
+    When I ask how long the harness slept
+    Then the result is "[1, 2]"
+
+  Scenario: Recording, another write GitHub says is not accessible is not asked for again
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the stand-in test org answers "POST /repos/SustenautTest/*/actions/variables" that it is not accessible 1 times
+    When I declare the GitHub repository "o/r" as '{"files": {"a.txt": "x\n"}, "variables": {"A": "1"}}'
+    Then it is refused, saying "setting the variable A of rec-"
+    And it is refused, saying "Resource not accessible by integration"
+
   Scenario: Recording, a repository GitHub keeps locked for now is asked again
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"
@@ -332,6 +358,7 @@ Feature: Recording against the GitHub test org: GitHub's test steps, and the jan
     And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
     And a stand-in GitHub test org
     And the stand-in test org answers "POST /repos/SustenautTest/*/releases" that the app needs "contents=write"
+    And the harness's sleep is kept
     When I declare the GitHub repository "o/r" as '{"files": {"a.txt": "x\n"}, "releases": [{"tag": "v1.0.0"}]}'
     Then it is refused, saying "releasing v1.0.0 of rec-"
     And it is refused, saying "Resource not accessible by integration (GitHub accepts it with contents=write)"
