@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The ci-jobs poller writes its heartbeat metric with CALL_LOG_METRIC_SECONDS once a pass has finished, as the sender ci-jobs of the project integrations, as sustenaut-heartbeat through Workload Identity, so a poller that fails or stops goes silent"
+}

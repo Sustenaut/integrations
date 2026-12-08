@@ -928,6 +928,7 @@ Every run can run again: what is ready is left alone. In order:
 | the namespace `integrations` | the server's `sustenaut-app`, which makes it and its deploy identity |
 | `gcp.workload-identity` `ingest` | that the ingest's ServiceAccount may act as `integrations-ingest` (Terraform's, in shared-infra) through the `services` Workload Identity pool: the ingest reads BigQuery with no key, its `INGEST_KEY_FILE` being `k8s/google-credential.yaml`'s external_account credential. The grant is Terraform's (`infra/services-identity.tf`), so a missing one is proposed |
 | `gcp.workload-identity` `app` | that the app's ServiceAccount may act as `sustenaut-heartbeat`, which writes the senders' heartbeat metric: the app's `CALL_LOG_METRIC_CREDENTIAL_FILE` is `k8s/heartbeat-credential.yaml`'s. The grant is shared-infra's too |
+| `gcp.workload-identity` `ci-jobs-heartbeat` | that the ci-jobs poller's ServiceAccount may act as `sustenaut-heartbeat`, for its heartbeat metric once a pass finishes. The grant is shared-infra's |
 | `gcp.workload-identity` `ingest-heartbeat` | that the ingest pod's ServiceAccount may act as `sustenaut-heartbeat` too, for its own heartbeat metric (`CALL_LOG_METRIC_CREDENTIAL_FILE`, `k8s/heartbeat-credential.yaml`), beside `integrations-ingest`, which reads and loads BigQuery. The grant is shared-infra's |
 | `k8s.manifests` | `k8s/admin/network-policy.yaml` applied: only the service's pods, and the cluster's Traefik with storage's notices, may reach the ingest pod |
 | `bitwarden.secret` `ingest-notify-key` | the Secret `ingest-notify` (key `key`), from Bitwarden's `INGEST_NOTIFY_KEY`: the key storage's notices are signed with. A person makes it in Bitwarden, and sets the same value on storage's Pages project and the call-log Worker |
@@ -999,7 +1000,8 @@ on the resource `global`, with exactly the labels `project` (each dataset's proj
 suffix, as observability names a sender) and `instance` (the pod's or revision's name).
 shared-infra's `sla-monitoring.tf` alerts when no instance of a sender has written for its
 SLA tier's window. The ingest pod writes it too, as the sender `ingest` of the project
-`integrations`, from its scan loop after a sweep, so a scanner that hangs goes silent. A sender that holds other projects' datasets names its own
+`integrations`, from its scan loop after a sweep, so a scanner that hangs goes silent, and
+the ci-jobs poller as the sender `ci-jobs`, once a pass has finished, so one that fails goes silent. A sender that holds other projects' datasets names its own
 (`StorageSink`'s `metric_datasets`), so it speaks for no other project: the service does. It
 writes through the Caller as `google.monitoring write`, with a Google
 token for the account `CALL_LOG_METRIC_CREDENTIAL_FILE` (else `GOOGLE_APPLICATION_CREDENTIALS`)
