@@ -12,8 +12,8 @@
     {
       "plugin": "bitwarden.secrets",
       "paths": [
-        "with-secrets.json",
-        "clients/js/transports.js"
+        "clients/js/transports.js",
+        "pubrules.json"
       ],
       "mode": "required"
     },
