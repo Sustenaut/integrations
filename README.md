@@ -27,7 +27,10 @@ the call goes through the service (`routed`), is made by a vendor's own action
 and only reported (`reported`), or has nothing to log (`none`).
 
 `detect` can hold `hosts`, `env`, `commands`, `actions`, `terraform_providers`,
-`files` and `patterns`. A plugin with none is set up by hand only, and every
+`files`, `json_keys` and `patterns`. `json_keys` entries are `PATH:KEY`: a JSON
+file at that path (a pattern, as for `files`) whose top-level object holds the
+key is a use, as pubrules.json's `bitwarden` block is of `bitwarden.secrets`.
+A plugin with none is set up by hand only, and every
 operation it has must be class `M`.
 
 A file whose name starts with `_` (`plugins/_github.json`) is not a plugin: it holds

@@ -43,7 +43,7 @@ def meets_schema(path):
 
 def compiles(path):
     for kind, texts in registry.load(path)["detect"].items():
-        if kind != "files":
+        if kind not in ("files", "json_keys"):
             for text in texts:
                 compile_signature(kind, text)
 

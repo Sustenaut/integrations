@@ -229,6 +229,26 @@ Feature: Comparing a repository's calls with its integrations.json
     Then it fails
     And it prints "with-secrets.json:1: undeclared: with-secrets.json (bitwarden.secrets)"
 
+  Scenario: A JSON file's top-level key can be a use
+    Given a file "pubrules.json" holding "{"kind": "service", "bitwarden": {"version": 1, "project": "p"}}"
+    And its integrations.json declares nothing
+    When I run "integrations scan ."
+    Then it fails
+    And it prints "pubrules.json:1: undeclared: pubrules.json:bitwarden (bitwarden.secrets)"
+
+  Scenario: The key declared where it is passes
+    Given a file "pubrules.json" holding "{"kind": "service", "bitwarden": {"version": 1, "project": "p"}}"
+    And its integrations.json declares "bitwarden.secrets" in "pubrules.json"
+    When I run "integrations scan ."
+    Then it succeeds
+
+  Scenario: The same file without the key, or with it only further in, is no use
+    Given a file "pubrules.json" holding "{"kind": "service", "deploy": {"bitwarden": 1}}"
+    And its integrations.json declares "bitwarden.secrets" in "pubrules.json"
+    When I run "integrations scan ."
+    Then it fails
+    And it prints "stale: bitwarden.secrets: nothing in pubrules.json uses it"
+
   Scenario: An excluded path is not read
     Given a file "tests/fake.py" holding "https://api.linear.app/graphql"
     And its integrations.json lists "exclude" entry "path" "tests/**"
