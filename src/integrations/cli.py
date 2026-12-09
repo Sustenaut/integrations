@@ -200,6 +200,18 @@ def doc_link_checks(facts: str, repository: str, run_url: str, url: str, tenant:
                out=Path(out) if out else None)
 
 
+def make_public(action: str, plan: str, url: str, private: str | None) -> int:
+    from . import make_public as mp  # noqa: PLC0415
+
+    caller = Caller(os.environ.get("GITHUB_REPOSITORY", "unknown"), "make-public")
+    if action == "check":
+        return mp.check(caller, Path(plan), url=url)
+    if not private:
+        print("integrations: make-public copy needs --private, the tenant the files are copied from", file=sys.stderr)
+        return 2
+    return mp.copy(caller, Path(plan), private, url=url)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="integrations", description=__doc__)
     parser.add_argument("--version", action="version", version=f"integrations {__version__}")
@@ -250,7 +262,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--url", default="https://storage.sustenaut.eu", help="storage's address")
     p.add_argument("--tenant", default="doc-link-checks", help="the buffer's tenant")
     p.add_argument("--out", help="write the file here instead of to storage")
+    p = commands.add_parser("make-public", help="look a published record's links up in the public tenants, or copy "
+                                                "what a project's list publishes from its private tenant to its public one")
+    p.add_argument("action", choices=("check", "copy"))
+    p.add_argument("plan", help="pub make-public --verify --json's output")
+    p.add_argument("--url", default="https://storage.sustenaut.eu", help="storage's address")
+    p.add_argument("--private", help="copy: the private tenant the files are copied from")
     args = parser.parse_args(argv)
+    if args.command == "make-public":
+        return make_public(args.action, args.plan, args.url, args.private)
     if args.command == "doc-link-checks":
         return doc_link_checks(args.facts, args.repository, args.run_url, args.url, args.tenant, args.out)
     if args.command in ("storage-token", "engine-token"):

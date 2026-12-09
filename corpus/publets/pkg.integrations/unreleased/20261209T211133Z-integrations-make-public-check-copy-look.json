@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "integrations make-public check|copy: look up a published record's links in the public tenants, and copy what a project's list publishes from its private tenant to its public one, in order and idempotently (publet's pub make-public)"
+}
