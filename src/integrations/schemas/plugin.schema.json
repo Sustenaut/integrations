@@ -39,6 +39,7 @@
         "actions": {"$ref": "#/$defs/strings", "description": "Prefixes of a GitHub Action's uses: value"},
         "terraform_providers": {"$ref": "#/$defs/strings", "description": "Provider sources, as namespace/name"},
         "files": {"$ref": "#/$defs/strings", "description": "Path patterns whose presence is a use"},
+        "json_keys": {"type": "array", "items": {"type": "string", "pattern": "^[^:]+:[^:]+$"}, "description": "PATH:KEY, a path pattern and a key: a JSON file there whose top-level object holds the key is a use"},
         "patterns": {"$ref": "#/$defs/strings", "description": "Other regexes, for a line of code or config"}
       }
     },

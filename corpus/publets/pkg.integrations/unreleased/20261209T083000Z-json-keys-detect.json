@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "A plugin's detect may hold json_keys, PATH:KEY entries: a JSON file there whose top-level object holds the key is a use. bitwarden.secrets detects pubrules.json's bitwarden block, where pubsec now reads a repository's Bitwarden settings"
+}

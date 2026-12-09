@@ -24,6 +24,7 @@ hit that no use covers fails whatever the modes.
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import re
 from collections import defaultdict
@@ -135,6 +136,22 @@ def compile_signature(kind: str, text: str) -> Signature:
     return Signature(kind, text, re.compile(regex))
 
 
+def json_key_line(path: Path, key: str) -> int | None:
+    """The line of `key` in a JSON file whose top level is an object holding it; None
+    when the file isn't one, or lacks the key."""
+    try:
+        if path.stat().st_size > MAX_BYTES:
+            return None
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict) or key not in data:
+        return None
+    quoted = json.dumps(key)
+    return next((n for n, line in enumerate(text.splitlines(), 1) if quoted in line), 1)
+
+
 def is_scanned(path: Path, name: str) -> bool:
     if name in LOCKS or name == FILE or name.endswith((".min.js", ".lock")):
         return False
@@ -179,11 +196,14 @@ class Scanner:
         self.not_providers = not_providers
         owners: dict[tuple[str, str], list[str]] = defaultdict(list)
         self.files: dict[str, list[str]] = defaultdict(list)
+        self.json_keys: dict[str, list[str]] = defaultdict(list)
         for plugin in plugins.values():
             for kind, texts in plugin.detect.items():
                 for text in texts:
                     if kind == "files":
                         self.files[text].append(plugin.id)
+                    elif kind == "json_keys":
+                        self.json_keys[text].append(plugin.id)
                     else:
                         owners[(kind, text)].append(plugin.id)
         self.signatures = [(compile_signature(k, t), tuple(ids)) for (k, t), ids in owners.items()]
@@ -192,6 +212,8 @@ class Scanner:
         self.secret_regexes = [s.regex for s, _ in self.signatures if s.kind == "env"]
         self.tf_providers = {s.text for s, _ in self.signatures if s.kind == "terraform_providers"}
         self.file_regexes = {pattern: glob_regex(pattern) for pattern in self.files}
+        self.json_key_regexes = {text: (glob_regex(text.rsplit(":", 1)[0]), text.rsplit(":", 1)[1])
+                                 for text in self.json_keys}
 
     def registered_host(self, host: str) -> bool:
         return any(r.search(host) for r in self.host_regexes)
@@ -282,6 +304,9 @@ class Scanner:
             for pattern, regex in self.file_regexes.items():
                 if regex.match(relative):
                     hits.append(Hit(relative, 1, pattern, tuple(self.files[pattern])))
+            for text, (regex, key) in self.json_key_regexes.items():
+                if regex.match(relative) and (line := json_key_line(path, key)) is not None:
+                    hits.append(Hit(relative, line, text, tuple(self.json_keys[text])))
             if not is_scanned(path, path.name):
                 continue
             found_runs += self.program_runs(path, relative)
