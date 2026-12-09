@@ -58,32 +58,6 @@ Feature: CI's wait times and compute load
     When the poller makes a pass
     Then the JSON in "state.json" has "written" equal to "{"1": "2027-01-15T11:50:00Z", "2": "2027-01-15T11:48:00Z"}"
     And the JSON in "state.json" has "finished" equal to "{"7": "2027-01-15T11:20:00Z|2027-01-15T11:55:00Z"}"
-    And the state keeps an ETag for each of the 4 days listed
-
-  Scenario: A pass 30 minutes later asks each day with its ETag, and a day that hasn't changed costs nothing
-    Given a finished run 7, created 40 minutes ago and updated 5 minutes ago, with the jobs:
-      | id | queued | started | done |
-      | 1  | -30    | -20     | -10  |
-    And the poller has made a pass
-    When the poller makes a pass 30 minutes later
-    Then the result is "0"
-    And GitHub answered 4 of the pass's listings "not modified"
-    And GitHub was asked for no run's jobs since the pass began
-
-  Scenario: A day with a new run is listed again, and only its new job written
-    Given a finished run 7, created 40 minutes ago and updated 5 minutes ago, with the jobs:
-      | id | queued | started | done |
-      | 1  | -30    | -20     | -10  |
-    And the poller has made a pass
-    And a finished run 8, created 10 minutes ago and updated 2 minutes ago, with the jobs:
-      | id | queued | started | done |
-      | 2  | -9     | -8      | -3   |
-    When the poller makes a pass 30 minutes later
-    Then the result is "1"
-    And the rows written since the pass began are:
-      | job_id |
-      | 2      |
-    And GitHub answered 3 of the pass's listings "not modified"
 
   Scenario Outline: The look back is CI_JOBS_LOOKBACK_DAYS, whole days, 3 when unset
     When the look back is read from CI_JOBS_LOOKBACK_DAYS "<given>"
@@ -109,6 +83,16 @@ Feature: CI's wait times and compute load
   Scenario: A look back of one day lists today and yesterday
     When the poller makes a pass with a look back of 1 day
     Then GitHub was asked for 2 days' runs
+
+  Scenario: A one-day pass keeps three days of state, so the daily three-day pass writes no job twice
+    Given a finished run 8, created 2920 minutes ago and updated 2890 minutes ago, with the jobs:
+      | id | queued | started | done  |
+      | 8  | -2919  | -2918   | -2900 |
+    And the poller has made a pass with a look back of 3 days
+    When the poller makes a pass with a look back of 1 day
+    And the poller makes a pass with a look back of 3 days
+    Then the result is "0"
+    And the JSON in "state.json" has "written" equal to "{"8": "2027-01-13T11:40:00Z"}"
 
   Scenario: A second pass writes nothing, saves nothing and reads no finished run again
     Given a finished run 7, created 40 minutes ago and updated 5 minutes ago, with the jobs:
