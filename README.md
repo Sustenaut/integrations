@@ -808,6 +808,21 @@ run `pubrel prepare` on an up-to-date main in a checkout holding the release key
 it), signs the release and opens its pull request. Merging that tags `vX.Y.Z` and makes
 the release, and `wheel.yml` then attaches `integrations-X.Y.Z-py3-none-any.whl`.
 
+### Publishing a signed record: `integrations make-public`
+
+The storage half of publet's `pub make-public`. `pub make-public --verify --json` checks a
+project's list of published records from the checkout and writes a plan (`pub.make-public/1`):
+each record's files in the order the copy writes them, and the links the list does not
+settle, with their addresses in the public tenants. `integrations make-public check PLAN`,
+in CI on the pull request, looks each of those up in the public tenants (a file counts only
+if its bytes hash to its name) and fails on any found in none; it never reads the private
+tenant. `integrations make-public copy PLAN --private TENANT`, in the copy workflow at main,
+checks the same, then copies each record's files to the public tenant in order (content,
+renders, keys, the record and its signatures, the `published` annotation last), from the
+checkout where the pull request carried them and otherwise from the private tenant, found
+under their hash. A file already in the public tenant is skipped, so a run that stopped is
+finished by running it again. Both call storage with the job's own GitHub OIDC token.
+
 ## The service
 
 `integrations.service` is one API per use case, in FastAPI. `openapi/integrations.json`

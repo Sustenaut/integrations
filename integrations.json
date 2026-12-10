@@ -52,7 +52,8 @@
       "paths": [
         ".github/workflows/service-needs.yml",
         ".github/workflows/wheel.yml",
-        "src/integrations/doc_link_checks.py"
+        "src/integrations/doc_link_checks.py",
+        "src/integrations/make_public.py"
       ],
       "mode": "required"
     },
@@ -205,7 +206,8 @@
         "src/integrations/storage_sink.py",
         "src/integrations/ci_usage/jobs.py",
         "src/integrations/ci_usage/main.py",
-        "src/integrations/doc_link_checks.py"
+        "src/integrations/doc_link_checks.py",
+        "src/integrations/make_public.py"
       ],
       "mode": "required"
     },
