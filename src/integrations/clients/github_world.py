@@ -9,7 +9,8 @@ is optional:
                   "actions": true},
      "variables": {"NAME": "value"},
      "secrets": ["NAME"],
-     "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"]}},
+     "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"],
+                              "branches": "protected" | ["PATTERN"]}},
      "rulesets": [the body POST /repos/{o}/{r}/rulesets takes],
      "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}],
      "statuses": [{"ref": "main", "context": "X", "state": "success"}],
@@ -18,6 +19,8 @@ is optional:
      "releases": [{"tag": "v1.2.3", "prerelease": false, "assets": {"NAME": "text"}}],
      "tags": [{"name": "v0.1.0", "ref": "main"}]}
 
+An environment's `branches` are the branches it deploys from: "protected" for protected
+branches alone, a list of branch name patterns for those alone; without it, any branch.
 A commit is named by a ref (a branch or a tag), never a sha. A secret's value is a dummy,
 sealed to the repository's (or environment's) public key. A pull's files are committed on
 its head branch, made from its base.
@@ -121,9 +124,13 @@ def problems(world: Any) -> list[str]:
         out.append("environments is an object from each environment to its variables and secrets")
     else:
         for env, holds in environments.items():
-            if not isinstance(holds, dict) or set(holds) - {"variables", "secrets"}:
-                out.append(f"environment {env} has variables and secrets")
+            if not isinstance(holds, dict) or set(holds) - {"variables", "secrets", "branches"}:
+                out.append(f"environment {env} has variables, secrets and branches")
                 continue
+            branches = holds.get("branches")
+            if branches is not None and branches != "protected" and not (
+                    isinstance(branches, list) and branches and all(isinstance(b, str) and b for b in branches)):
+                out.append(f"environment {env}'s branches are \"protected\" or a list of branch name patterns")
             texts(f"environment {env}'s variables", holds.get("variables", {}))
             names(f"environment {env}'s secrets", holds.get("secrets", []))
     rulesets = world.get("rulesets", [])
@@ -165,6 +172,14 @@ def needs_public(world: dict) -> bool:
     return bool(world.get("rulesets") or world.get("environments")
                 or world.get("settings", {}).get("security_and_analysis")) and \
         world.get("settings", {}).get("visibility") is None
+
+
+def _environment_body(branches: Any) -> dict:
+    """PUT /environments/{env}'s body: the branches it deploys from, or none (any branch)."""
+    if branches is None:
+        return {}
+    protected = branches == "protected"
+    return {"deployment_branch_policy": {"protected_branches": protected, "custom_branch_policies": not protected}}
 
 
 def seal(public_key: str, value: str) -> str:
@@ -253,7 +268,10 @@ class World:
             self.call("POST", "/actions/variables", {"name": variable, "value": value}, f"setting the variable {variable}")
         for env, holds in world.get("environments", {}).items():
             at = f"/environments/{quote(env, safe='')}"
-            self.call("PUT", at, {}, f"making the environment {env}")
+            self.call("PUT", at, _environment_body(holds.get("branches")), f"making the environment {env}")
+            for pattern in holds.get("branches") if isinstance(holds.get("branches"), list) else []:
+                self.call("POST", f"{at}/deployment-branch-policies", {"name": pattern, "type": "branch"},
+                          f"letting {env} deploy from {pattern}")
             for variable, value in holds.get("variables", {}).items():
                 self.call("POST", f"{at}/variables", {"name": variable, "value": value}, f"setting the variable {variable}")
             for secret in holds.get("secrets", []):
@@ -364,6 +382,8 @@ class World:
                 out.append(f"environments.{env} is not there")
                 continue
             out += self._settings_back(at, holds.get("variables", {}), holds.get("secrets", []), f"environments.{env}.")
+            if "branches" in holds:
+                out += self._branches_back(env, at, holds["branches"])
         listed = (self.answer("/rulesets") or []) if world.get("rulesets") else []
         for ruleset in world.get("rulesets", []):
             found = next((r for r in listed if r.get("name") == ruleset["name"]), None)
@@ -372,6 +392,19 @@ class World:
                 out.append(f"rulesets.{ruleset['name']} is {json.dumps(full)}, not {json.dumps(ruleset)}")
         out += self._activity_back(branch)
         return out
+
+    def _branches_back(self, env: str, at: str, branches: Any) -> list[str]:
+        """The branches the environment deploys from, read back as declared."""
+        policy = (self.answer(at) or {}).get("deployment_branch_policy")
+        if branches == "protected":
+            got = "protected" if isinstance(policy, dict) and policy.get("protected_branches") else policy
+        elif isinstance(policy, dict) and policy.get("custom_branch_policies"):
+            listed = self.answer(f"{at}/deployment-branch-policies?per_page=100") or {}
+            got = sorted(b.get("name") for b in listed.get("branch_policies", []))
+            branches = sorted(branches)
+        else:
+            got = policy
+        return [] if got == branches else [f"environments.{env}.branches is {got!r}, not {branches!r}"]
 
     def _settings_back(self, at: str, variables: dict, secrets: list, where: str = "") -> list[str]:
         out = []

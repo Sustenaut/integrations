@@ -657,7 +657,7 @@ pytest.ini or lists `pytest_plugins = ["integrations.testing.github"]`. For Node
  "settings": {"visibility": "public", "archived": false, "default_branch": "main"},
  "variables": {"NAME": "value"},
  "secrets": ["NAME"],
- "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"]}},
+ "environments": {"ENV": {"variables": {"NAME": "value"}, "secrets": ["NAME"], "branches": ["main"]}},
  "rulesets": [{"name": "main", "target": "branch", "enforcement": "active", "rules": [{"type": "deletion"}]}],
  "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}],
  "statuses": [{"ref": "main", "context": "deploy", "state": "success"}],
@@ -666,7 +666,9 @@ pytest.ini or lists `pytest_plugins = ["integrations.testing.github"]`. For Node
  "tags": [{"name": "v0.1.0", "ref": "main"}]}
 ```
 
-A ruleset is the body `POST /repos/{o}/{r}/rulesets` takes. A commit is named by a ref (a
+A ruleset is the body `POST /repos/{o}/{r}/rulesets` takes. An environment's `branches` are
+the branches it deploys from: `"protected"` for protected branches alone, or a list of branch
+name patterns; without it, any branch. A commit is named by a ref (a
 branch or a tag), never a sha. A secret holds a dummy value, sealed to the repository's (or
 the environment's) public key: PyNaCl in Python (`integrations[testing]`), libsodium-wrappers
 in Node (an optional peer). A pull's files are committed on its head branch, made from its

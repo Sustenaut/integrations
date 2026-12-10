@@ -454,6 +454,38 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
       ["A", "S", "B", "T"]
       """
 
+  Scenario Outline: Recording, an environment deploys from the branches declared
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "a\n"}, "environments": {"live": {"branches": <branches>}}}
+      """
+    When I read the stand-in's "o/r"
+    Then the result's "environments" is:
+      """
+      {"live": <held>}
+      """
+
+    Examples:
+      | branches          | held                                                                                                                               |
+      | "protected"       | {"variables": {}, "secrets": {}, "policy": {"protected_branches": true, "custom_branch_policies": false}, "branches": []}         |
+      | ["main", "rel/*"] | {"variables": {}, "secrets": {}, "policy": {"protected_branches": false, "custom_branch_policies": true}, "branches": ["main", "rel/*"]} |
+
+  Scenario: An environment's branches are "protected" or a list of patterns
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    When I declare the GitHub repository "o/r" as "{\"environments\": {\"live\": {\"branches\": \"any\"}}}"
+    Then it is refused, saying "or a list of branch name patterns"
+
   Scenario: Recording, archived is made last, after all else
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"

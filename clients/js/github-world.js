@@ -68,9 +68,14 @@ export function problems(world) {
   if (!isObject(environments)) out.push("environments is an object from each environment to its variables and secrets");
   else {
     for (const [env, holds] of Object.entries(environments)) {
-      if (!isObject(holds) || Object.keys(holds).some((k) => !["variables", "secrets"].includes(k))) {
-        out.push(`environment ${env} has variables and secrets`);
+      if (!isObject(holds) || Object.keys(holds).some((k) => !["variables", "secrets", "branches"].includes(k))) {
+        out.push(`environment ${env} has variables, secrets and branches`);
         continue;
+      }
+      const branches = holds.branches;
+      if (branches !== undefined && branches !== "protected"
+          && !(Array.isArray(branches) && branches.length && branches.every((b) => typeof b === "string" && b))) {
+        out.push(`environment ${env}'s branches are "protected" or a list of branch name patterns`);
       }
       texts(`environment ${env}'s variables`, holds.variables ?? {});
       names(`environment ${env}'s secrets`, holds.secrets ?? []);
@@ -100,6 +105,13 @@ export function madeNames(world) {
   for (const holds of Object.values(world.environments ?? {})) found.push(...Object.keys(holds.variables ?? {}), ...(holds.secrets ?? []));
   return [...new Set(found)];
 }
+
+// PUT /environments/{env}'s body: the branches it deploys from, or none (any branch).
+const environmentBody = (branches) => {
+  if (branches === undefined) return {};
+  const protectedOnly = branches === "protected";
+  return { deployment_branch_policy: { protected_branches: protectedOnly, custom_branch_policies: !protectedOnly } };
+};
 
 // Whether the step makes it public: GitHub's free plan has rulesets, environments and secret
 // scanning only on a public repository.
@@ -203,7 +215,10 @@ export class World {
     for (const [name, value] of Object.entries(world.variables ?? {})) await this.call("POST", "/actions/variables", { name, value }, `setting the variable ${name}`);
     for (const [env, holds] of Object.entries(world.environments ?? {})) {
       const at = `/environments/${enc(env)}`;
-      await this.call("PUT", at, {}, `making the environment ${env}`);
+      await this.call("PUT", at, environmentBody(holds.branches), `making the environment ${env}`);
+      for (const pattern of Array.isArray(holds.branches) ? holds.branches : []) {
+        await this.call("POST", `${at}/deployment-branch-policies`, { name: pattern, type: "branch" }, `letting ${env} deploy from ${pattern}`);
+      }
       for (const [name, value] of Object.entries(holds.variables ?? {})) await this.call("POST", `${at}/variables`, { name, value }, `setting the variable ${name}`);
       for (const secret of holds.secrets ?? []) await this.#secret(at, secret);
     }
@@ -284,6 +299,7 @@ export class World {
         continue;
       }
       out.push(...(await this.#settingsBack(at, holds.variables ?? {}, holds.secrets ?? [], `environments.${env}.`)));
+      if ("branches" in holds) out.push(...(await this.#branchesBack(env, at, holds.branches)));
     }
     const listed = world.rulesets?.length ? ((await this.answer("/rulesets")) ?? []) : [];
     for (const ruleset of world.rulesets ?? []) {
@@ -293,6 +309,20 @@ export class World {
     }
     out.push(...(await this.#activityBack()));
     return out;
+  }
+
+  // The branches the environment deploys from, read back as declared.
+  async #branchesBack(env, at, branches) {
+    const policy = (await this.answer(at))?.deployment_branch_policy ?? null;
+    let got;
+    let want = branches;
+    if (branches === "protected") got = policy?.protected_branches ? "protected" : policy;
+    else if (policy?.custom_branch_policies) {
+      const listed = (await this.answer(`${at}/deployment-branch-policies?per_page=100`)) ?? {};
+      got = (listed.branch_policies ?? []).map((b) => b.name).sort();
+      want = [...branches].sort();
+    } else got = policy;
+    return JSON.stringify(got) === JSON.stringify(want) ? [] : [`environments.${env}.branches is ${JSON.stringify(got)}, not ${JSON.stringify(want)}`];
   }
 
   async #settingsBack(at, variables, secrets, where = "") {
