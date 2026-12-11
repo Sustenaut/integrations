@@ -45,7 +45,7 @@
 // the JWT's issuer, which GitHub takes in place of the app's id.
 
 import { Caller, Unavailable } from "./caller.js";
-import { World, madeNames, problems } from "./github-world.js";
+import { OrgWorld, World, madeNames, named, orgNames, orgProblems, problems } from "./github-world.js";
 import { LIVE, MARKER, MODE, NAMES, SEEDED, label, namesFrom } from "./transports.js";
 
 export const CUSTOMER = "github.test";
@@ -73,6 +73,17 @@ let network = null;
 const PROCESS = crypto.randomUUID().replaceAll("-", "").slice(0, 6);
 let numbers = 0;
 const START = "start";
+// A recording's own org secrets and variables: REC_<8 upper-case hex>_<the scenario's name>.
+export const ORG_PREFIX = "REC_";
+let orgHash = () => crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+// The hash a scenario's org names are made from, for a test that names it; the old one back.
+export function useOrgHash(make) {
+  const was = orgHash;
+  orgHash = make;
+  return () => {
+    orgHash = was;
+  };
+}
 const LABEL = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const recordings = new WeakMap(); // a scenario's tape -> its recording
 
@@ -266,6 +277,34 @@ export class TestOrg {
     return commit;
   }
 
+  // Every org secret or variable (kind), as GitHub lists them, page by page.
+  async orgItems(kind) {
+    const found = [];
+    for (let page = 1; ; page++) {
+      const batch = this.#ok(await this.#call("GET", `/orgs/${enc(this.org)}/actions/${kind}?per_page=100&page=${page}`), `listing ${this.org}'s ${kind}`) ?? {};
+      const items = batch[kind] ?? [];
+      found.push(...items);
+      if (items.length < 100) return found;
+    }
+  }
+
+  // Delete every org secret and variable whose name starts with prefix (upper case, as
+  // GitHub keeps them); the names deleted.
+  async deleteOrgPrefixed(prefix) {
+    const deleted = [];
+    for (const kind of ["secrets", "variables"]) {
+      for (const item of await this.orgItems(kind)) {
+        const name = String(item.name ?? "");
+        if (!name.toUpperCase().startsWith(prefix.toUpperCase())) continue;
+        const answer = await this.#call("DELETE", `/orgs/${enc(this.org)}/actions/${kind}/${enc(name)}`);
+        if (answer.status === 404) continue;
+        this.#ok(answer, `deleting ${this.org}'s ${kind.slice(0, -1)} ${name}`);
+        deleted.push(name);
+      }
+    }
+    return deleted;
+  }
+
   // Delete the repository name; false when it was not there.
   async delete(name) {
     const answer = await this.#call("DELETE", this.#repo(name));
@@ -309,6 +348,8 @@ export class Recording {
   made = [];
   names = {};
   owner = null;
+  // The scenario's own org secrets and variables are named this, then their own name.
+  orgPrefix = null;
 
   constructor(org, consumer, run) {
     Object.assign(this, { org, consumer: slug(consumer, 40), run: slug(run, 16), seeded: [], before: { [NAMES]: env()[NAMES], [SEEDED]: env()[SEEDED] } });
@@ -374,9 +415,38 @@ export class Recording {
     return this.org.push(repository.recorded.split("/").slice(1).join("/"), branch, files);
   }
 
+  // The test org is written owner, as the scenario's repositories' is.
+  ownOrg(owner) {
+    if (this.owner !== null && owner !== this.owner) throw new Error(`a scenario's repositories and organisation are all the test org, so one owner: "${owner}" is not "${this.owner}"`);
+    this.owner = owner;
+    this.names[this.org.org] = owner;
+    process.env[NAMES] = JSON.stringify({ ...namesFrom(), ...this.names });
+  }
+
+  // The org secret or variable the scenario calls name, as the test org holds it:
+  // REC_<8 upper-case hex>_<name>, upper case as GitHub keeps every one; mapped back in
+  // INTEGRATIONS_NAMES.
+  orgReal(name) {
+    this.orgPrefix ??= `${ORG_PREFIX}${orgHash().toUpperCase()}_`;
+    const real = `${this.orgPrefix}${name}`;
+    if (this.names[real] !== name) {
+      this.names[real] = name;
+      process.env[NAMES] = JSON.stringify({ ...namesFrom(), ...this.names });
+    }
+    return real;
+  }
+
   // Delete what the scenario made, and put INTEGRATIONS_NAMES back.
   async close() {
     const errors = [];
+    if (this.orgPrefix !== null) {
+      try {
+        await this.org.deleteOrgPrefixed(this.orgPrefix);
+      } catch (err) {
+        errors.push(`${this.org.org}'s ${this.orgPrefix}*: ${err?.message ?? err}`);
+      }
+      this.orgPrefix = null;
+    }
     for (const name of [...this.made].reverse()) {
       try {
         await this.org.delete(name);
@@ -514,6 +584,50 @@ export async function now(ctx, name, world) {
   await new World(null, real, world, { owner, read, exists: async (path) => (await get(path)).ok, partial: true, old: old ? old.split("/")[1] : null, sleep: (s) => caller.sleep(s), tries: 5 }).verify();
 }
 
+const declaredIn = (ctx, owner) => Object.keys(repositories(ctx)).filter((n) => n.split("/")[0] === owner).map((n) => n.split("/")[1]);
+
+// The test org's own secrets and variables as world declares them (github-world.js,
+// OrgWorld): replaying, only checked; recording, each made under the scenario's own
+// REC_<hex>_ prefix, converged and read back, and deleted when the scenario ends. A
+// repository it names is one the scenario declared before it.
+export async function declareOrg(ctx, owner, world) {
+  if (!owner || owner.includes("/")) throw new Error(`"${owner}" is no organisation: a scenario names one by itself, such as "o"`);
+  const bad = orgProblems(world, declaredIn(ctx, owner));
+  if (bad.length) throw new Error(`the GitHub organisation "${owner}" is declared wrongly: ${bad.join("; ")}`);
+  if (!recordingMode()) return;
+  const found = await recording(ctx);
+  found.ownOrg(owner);
+  const real = Object.fromEntries(orgNames(world).map((n) => [n, found.orgReal(n)]));
+  found.seeds(Object.values(real));
+  const repoId = async (short) => (await found.org.api("GET", `/repos/${repositories(ctx)[`${owner}/${short}`].recorded}`, undefined, `reading ${owner}/${short}'s id`)).id;
+  const made = new OrgWorld(found.org, found.org.org, world, { real: (n) => real[n], repoId });
+  await made.converge();
+  await made.verify();
+}
+
+// The test org's own secrets and variables read back against world, through the
+// scenario's transport (github.repo-ops' test-assert), as now() reads a repository.
+export async function orgNow(ctx, owner, world) {
+  const bad = orgProblems(world, declaredIn(ctx, owner));
+  if (bad.length) throw new Error(`the GitHub organisation "${owner}" is described wrongly: ${bad.join("; ")}`);
+  const caller = new Caller("integrations", "testing");
+  const auth = { Authorization: `Bearer ${await token(ctx)}`, Accept: "application/vnd.github+json" };
+  const read = async (path) => {
+    const got = await caller.call(PLUGIN, "test-assert", { method: "GET", url: `${API}${path}`, headers: auth });
+    return got.ok && got.body.length ? named(got.json()) : null;
+  };
+  let real = (name) => name;
+  let org = owner;
+  if (recordingMode()) {
+    const found = ctx.githubRecording;
+    if (!found) throw new Error(`recording, a step says what the GitHub organisation "${owner}" or a repository of it holds first`);
+    found.ownOrg(owner);
+    real = (name) => found.orgReal(name);
+    org = found.org.org;
+  }
+  await new OrgWorld(null, org, world, { real, read, sleep: (s) => caller.sleep(s), tries: 5 }).verify();
+}
+
 // The commit of name a step labelled wanted: its real sha recording, its placeholder
 // ⟦integrations:commit:L⟧ replaying, which is what the cassette hands the code under test
 // for it, so a scenario's expectations are the same in both.
@@ -549,5 +663,7 @@ export const github = {
     ["Given", "someone else pushes to {string} of {string} as commit {string}:", (ctx, branch, name, asCommit, doc) => push(ctx, name, branch, JSON.parse(doc), asCommit)],
     ["Given", "the GitHub repository {string} is:", (ctx, name, doc) => declare(ctx, name, JSON.parse(doc))],
     ["Then", "the GitHub repository {string} is now:", (ctx, name, doc) => now(ctx, name, JSON.parse(doc))],
+    ["Given", "the GitHub organisation {string} holds:", (ctx, owner, doc) => declareOrg(ctx, owner, JSON.parse(doc))],
+    ["Then", "the GitHub organisation {string} holds now:", (ctx, owner, doc) => orgNow(ctx, owner, JSON.parse(doc))],
   ],
 };

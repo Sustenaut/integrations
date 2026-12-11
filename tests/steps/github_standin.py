@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
+from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from integrations.calls import Request, Response
@@ -46,6 +47,8 @@ class StandInGitHub:
         self.unsettled = 0  # a new repository's first branch is not there for this many asks
         self.now = lambda: datetime.now(timezone.utc)
         self.upstreams: dict[str, dict[str, str]] = {}  # public repositories outside the org, by OWNER/REPO
+        # The org's own secrets and variables, by kind and name: visibility, repository ids, value, made.
+        self.org_items: dict[str, dict[str, dict]] = {"secrets": {}, "variables": {}}
         self.second_fork = "existing"  # how a fork of a repository the org has one of is answered
         self.moved: dict[str, str] = {}  # a renamed repository's old name -> its new one
         self.forgets: set[str] = set()  # what it answers it made, and then has not
@@ -75,6 +78,41 @@ class StandInGitHub:
                             "default_branch": "main", "refs": refs, "visibility": "private", "archived": False,
                             "variables": {}, "secrets": {}, "environments": {}, "rulesets": [], "tags": {},
                             "checks": [], "statuses": [], "pulls": [], "releases": []}
+
+    def _org_item(self, method: str, kind: str, name: str | None, repositories: bool, body: Any, query: dict) -> Response:
+        held = self.org_items[kind]
+        if kind == "secrets" and name == "public-key" and method == "GET":
+            return self._json(200, {"key_id": "org-k1", "key": self.secret_key.public_key.encode(Base64Encoder).decode()})
+        if name is None:
+            if method == "POST" and kind == "variables":
+                held[body["name"].upper()] = {"value": body["value"], "visibility": body["visibility"],
+                                              "ids": list(body.get("selected_repository_ids", [])),
+                                              "created_at": self.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+                return self._json(201, {})
+            size, page = int(query.get("per_page", ["30"])[0]), int(query.get("page", ["1"])[0])
+            names = sorted(held)[(page - 1) * size:page * size]
+            return self._json(200, {"total_count": len(held),
+                                    kind: [{"name": n, "created_at": held[n]["created_at"]} for n in names]})
+        name = name.upper()
+        there = held.get(name)
+        if repositories:
+            if there is None:
+                return self._json(404, {"message": "Not Found"})
+            repos = [r for r in self.repos.values() if r["id"] in there["ids"]]
+            return self._json(200, {"total_count": len(repos), "repositories": [{"id": r["id"], "name": r["name"]} for r in repos]})
+        if method == "GET":
+            if there is None:
+                return self._json(404, {"message": "Not Found"})
+            return self._json(200, {"name": name, "visibility": there["visibility"],
+                                    **({"value": there["value"]} if kind == "variables" else {})})
+        if method == "DELETE":
+            return Response(204) if held.pop(name, None) is not None else self._json(404, {"message": "Not Found"})
+        if method == "PUT" and kind == "secrets":
+            SealedBox(self.secret_key).decrypt(base64.b64decode(body["encrypted_value"]))
+            held[name] = {"visibility": body["visibility"], "ids": list(body.get("selected_repository_ids", [])),
+                          "created_at": (there or {}).get("created_at") or self.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+            return Response(201 if there is None else 204)
+        return self._json(404, {"message": "Not Found"})
 
     def files(self, name: str, branch: str) -> dict[str, str]:
         return dict(self.trees[self.commits[self.repos[name]["refs"][branch]]["tree"]])
@@ -154,6 +192,10 @@ class StandInGitHub:
             if unquote(m.group(1)) != self.org:
                 return self._json(404, {"message": "Not Found"})
             return self._list(query) if request.method == "GET" else self._create(body)
+        m = re.fullmatch(r"/orgs/([^/]+)/actions/(secrets|variables)(?:/([^/]+))?(/repositories)?", path)
+        if m and unquote(m.group(1)) == self.org:
+            return self._org_item(request.method, m.group(2), unquote(m.group(3)) if m.group(3) else None,
+                                  bool(m.group(4)), body, query)
         m = re.fullmatch(r"/orgs/([^/]+)/actions/permissions/repositories/(\d+)", path)
         if m and request.method in ("PUT", "DELETE") and unquote(m.group(1)) == self.org:
             found = next((r for r in self.repos.values() if r["id"] == int(m.group(2))), None)

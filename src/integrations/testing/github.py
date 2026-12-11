@@ -72,7 +72,7 @@ from typing import Any
 from pytest_bdd import given, parsers, then
 
 from ..calls import Caller, IntegrationError, Network, Programs, Transport
-from ..clients.github_test_org import GitHubTestOrg, NameTaken, org_name, token_from_env
+from ..clients.github_test_org import ORG_PREFIX, GitHubTestOrg, NameTaken, org_name, token_from_env
 from ..transports import LABEL, MARKER, MODE, NAMES, SEEDED, label, names_from
 
 # The transport the steps' own calls go through when recording: the network, unless a
@@ -154,6 +154,8 @@ class Recording:
         self.names: dict[str, str] = {}
         self.owner: str | None = None
         self.seeded: list[str] = []
+        # The scenario's own org secrets and variables are named this, then their own name.
+        self.org_prefix: str | None = None
         self._before = {n: os.environ.get(n) for n in (NAMES, SEEDED)}
 
     def _name(self) -> str:
@@ -212,6 +214,27 @@ class Recording:
     def push(self, repository: Repository, branch: str, files: dict[str, str | None]) -> str:
         return self.org.push(repository.recorded.split("/", 1)[1], branch, files)
 
+    def own_org(self, owner: str) -> None:
+        """The test org is written `owner`, as the scenario's repositories' is."""
+        if self.owner is not None and owner != self.owner:
+            raise ValueError(f'a scenario\'s repositories and organisation are all the test org, so one owner: '
+                             f'"{owner}" is not "{self.owner}"')
+        self.owner = owner
+        self.names[self.org.org] = owner
+        os.environ[NAMES] = json.dumps({**names_from(), **self.names})
+
+    def org_real(self, name: str) -> str:
+        """The org secret or variable the scenario calls `name`, as the test org holds it:
+        REC_<8 upper-case hex>_<name>, upper case as GitHub keeps every one, so its own
+        answers name it exactly so; mapped back in INTEGRATIONS_NAMES."""
+        if self.org_prefix is None:
+            self.org_prefix = f"{ORG_PREFIX}{uuid.uuid4().hex[:8].upper()}_"
+        real = f"{self.org_prefix}{name}"
+        if self.names.get(real) != name:
+            self.names[real] = name
+            os.environ[NAMES] = json.dumps({**names_from(), **self.names})
+        return real
+
     def close(self) -> None:
         """Delete what the scenario made, and put INTEGRATIONS_NAMES back. The deletes
         go to the network in live mode: by now the harness may have put the scenario's
@@ -220,6 +243,12 @@ class Recording:
         mode = os.environ.get(MODE)
         os.environ[MODE] = "live"
         try:
+            if self.org_prefix is not None:
+                try:
+                    self.org.delete_org_prefixed(self.org_prefix)
+                except Exception as e:  # noqa: BLE001 - the repositories are still tried; the janitor takes what is left
+                    errors.append(f"{self.org.org}'s {self.org_prefix}*: {e}")
+                self.org_prefix = None
             for name in reversed(self.made):
                 try:
                     self.org.delete(name)
@@ -412,6 +441,82 @@ def now(ctx, name: str, world: Any) -> None:
     owner, _, real = (repository.recorded if recording_mode() else repository.name).partition("/")
     World(None, real, world, owner=owner, read=read, exists=lambda path: get(path).ok, partial=True, old=old.split("/", 1)[1] if old else None,
           sleep=caller.sleep, tries=5).verify()
+
+
+def _declared(ctx, owner: str) -> list[str]:
+    """The scenario's repositories in `owner`, by their short name."""
+    return [n.split("/", 1)[1] for n in repositories(ctx) if n.split("/", 1)[0] == owner]
+
+
+def _organisation(ctx, owner: str) -> dict:
+    if getattr(ctx, "github_organisations", None) is None:
+        ctx.github_organisations = {}
+    return ctx.github_organisations.setdefault(owner, {})
+
+
+def declare_org(ctx, owner: str, world: Any, request: Any = None) -> None:
+    """The test org's own secrets and variables as `world` declares them
+    (clients.github_world, OrgWorld): replaying, only checked; recording, each made under
+    the scenario's own REC_<hex>_ prefix, converged and read back, and deleted when the
+    scenario ends. A repository it names is one the scenario declared before it."""
+    from ..clients.github_world import OrgWorld, org_names, org_problems  # noqa: PLC0415
+    if "/" in owner or not owner:
+        raise ValueError(f'"{owner}" is no organisation: a scenario names one by itself, such as "o"')
+    if bad := org_problems(world, _declared(ctx, owner)):
+        raise ValueError(f'the GitHub organisation "{owner}" is declared wrongly: ' + "; ".join(bad))
+    _organisation(ctx, owner).update(world)
+    if not recording_mode():
+        return
+    if request is None:
+        raise ValueError("recording a GitHub organisation needs the scenario's pytest request")
+    found = recording(ctx, request)
+    found.own_org(owner)
+    real = {name: found.org_real(name) for name in org_names(world)}
+    found.seeds(list(real.values()))
+
+    def repo_id(short: str) -> int:
+        recorded = repositories(ctx)[f"{owner}/{short}"].recorded
+        return int(found.org.api("GET", f"/repos/{recorded}", doing=f"reading {owner}/{short}'s id")["id"])
+
+    made = OrgWorld(found.org, found.org.org, world, real=real.__getitem__, repo_id=repo_id)
+    made.converge()
+    made.verify()
+
+
+def org_now(ctx, owner: str, world: Any) -> None:
+    """The test org's own secrets and variables read back against `world`, through the
+    scenario's transport (github.repo-ops' test-assert), as now() reads a repository."""
+    from ..calls import Caller, Request  # noqa: PLC0415
+    from ..clients.github_world import OrgWorld, named, org_problems  # noqa: PLC0415
+    if bad := org_problems(world, _declared(ctx, owner)):
+        raise ValueError(f'the GitHub organisation "{owner}" is described wrongly: ' + "; ".join(bad))
+    caller = Caller("integrations", "testing")
+    auth = {"Authorization": f"Bearer {token(ctx)}", "Accept": "application/vnd.github+json"}
+
+    def read(path: str) -> Any:
+        answer = caller.call("github.repo-ops", "test-assert", Request("GET", f"https://api.github.com{path}", auth))
+        return named(answer.json()) if answer.ok and answer.body else None
+
+    if recording_mode():
+        found = getattr(ctx, "github_recording", None)
+        if found is None:
+            raise LookupError(f'recording, a step says what the GitHub organisation "{owner}" or a repository '
+                              "of it holds first")
+        found.own_org(owner)
+        real, org = found.org_real, found.org.org
+    else:
+        real, org = (lambda name: name), owner
+    OrgWorld(None, org, world, real=real, read=read, sleep=caller.sleep, tries=5).verify()
+
+
+@then(parsers.parse('the GitHub organisation "{owner}" holds now:'))
+def organisation_holds_now(ctx, owner, docstring):
+    org_now(ctx, owner, json.loads(docstring))
+
+
+@given(parsers.parse('the GitHub organisation "{owner}" holds:'))
+def organisation_holds(ctx, request, owner, docstring):
+    declare_org(ctx, owner, json.loads(docstring), request)
 
 
 @then(parsers.parse('the GitHub repository "{name}" is now:'))

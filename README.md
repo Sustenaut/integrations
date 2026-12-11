@@ -717,6 +717,38 @@ commits' check runs and statuses, pulls, releases by tag and tags: what `content
 `administration`, `actions`, `checks`, `pull requests`, `secrets`, `variables`,
 `environments` and `statuses` read take, which the recorder app has.
 
+**The test org's own secrets and variables.** Code that sets or reads org-level secrets
+and variables declares what the org holds, after the repositories it names:
+
+| Step | Recording | Replaying |
+|---|---|---|
+| `Given the GitHub organisation "o" holds:` + a JSON document | Each secret and variable made in the test org under the scenario's own name, then read back: a difference fails the step | Nothing is called; the document is checked |
+| `Then the GitHub organisation "o" holds now:` + a document | Read back through the scenario's transport (`test-assert`), as `is now:` is | The same reads, answered by the cassette |
+
+```json
+{"secrets":   {"NAME": {"visibility": "all"}},
+ "variables": {"NAME": {"value": "text", "visibility": "selected", "repositories": ["r"]}},
+ "absent":    ["NAME"]}
+```
+
+A name is upper case (GitHub keeps every one so), never `GITHUB_*`. `repositories` go with
+`"selected"` alone and name repositories the scenario declared before (`o/r` as `r`).
+`"private"` is refused: test repositories that hold secrets are public on the free plan.
+`absent` names what the org does not hold yet and the code under test may make. `o` is the
+test org, so it is the scenario's repositories' owner too.
+
+Recording, each name is made as `REC_<8 upper-case hex>_<NAME>`, the hash the scenario's own,
+mapped back in `INTEGRATIONS_NAMES` (so scratch files mapped with `pubtest.names.to_real`
+name the real one) and seeded in `INTEGRATIONS_SEEDED`, absent names too, so an org listing
+keeps them. The scenario's end deletes every org secret and variable under its prefix; the
+janitor deletes any `REC_*` older than a day, reading every page. Nothing else in the test
+org may be named `REC_*`. The recorder app needs the org's Secrets and Variables (read and
+write).
+
+Worlds are made fresh for each scenario, so a world never re-converges what it made: an
+environment's custom `branches` are only added, never replaced (a reused world whose
+policy changed would need the old ones deleted first).
+
 A program row may declare `method`, the HTTP method a run of it is (`gh secret set`: PUT,
 `gh variable set`: POST, `gh repo view` and `gh release view`: GET), and a `gh api` run is its
 own METHOD PATH, as a fault matches it (`transports.program_http`, `programHttp`; gh posts
@@ -781,7 +813,7 @@ runs is given its token (gh's `GH_TOKEN`, and git's password for github.com), so
 do all of that too, in the test org alone.
 
 **The janitor.** `integrations test-org sweep [--org ORG] [--older-than-hours 24]` deletes
-the test org's `rec-*` repositories made more than that long ago (`github.repo-ops`'
+the test org's `rec-*` repositories, and its `REC_*` org secrets and variables, made more than that long ago (`github.repo-ops`'
 `test-org-sweep`), for a run cut short. The `test-org` workflow runs it daily as the
 recorder app, with the token `actions/create-github-app-token` mints from its
 `client-id`, the `TEST_RECORDER_APP_CLIENT_ID` variable (a secret of that name wins),

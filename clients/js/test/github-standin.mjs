@@ -23,6 +23,9 @@ export class StandInGitHub {
   forgets = new Set(); // what it answers it made, and then has not
   lag = 0; // a variable it made shows only after this many reads back
   keys = null;
+  // The org's own secrets and variables, by kind and name: visibility, repository ids, value, made.
+  orgItems = { secrets: {}, variables: {} };
+  nextId = 100;
   publicKey = null;
   clientId = null;
 
@@ -46,7 +49,7 @@ export class StandInGitHub {
   addRepo(name, createdAt, files = null) {
     const refs = {};
     if (files !== null) refs.main = this.commit(this.tree(files), [], "first");
-    this.repos[name] = { name, created_at: createdAt, private: true, description: "", default_branch: "main", refs, visibility: "private", archived: false, variables: {}, secrets: {}, environments: {}, rulesets: [], tags: {}, checks: [], statuses: [], pulls: [], releases: [] };
+    this.repos[name] = { id: (this.nextId += 1), name, created_at: createdAt, private: true, description: "", default_branch: "main", refs, visibility: "private", archived: false, variables: {}, secrets: {}, environments: {}, rulesets: [], tags: {}, checks: [], statuses: [], pulls: [], releases: [] };
   }
 
   files(name, branch) {
@@ -66,7 +69,7 @@ export class StandInGitHub {
   }
 
   shown(repo) {
-    return { name: repo.name, full_name: `${this.org}/${repo.name}`, private: repo.private, visibility: repo.visibility ?? "private", archived: repo.archived ?? false, fork: repo.fork ?? false, ...(repo.parent ? { parent: { full_name: repo.parent } } : {}), allow_auto_merge: repo.allow_auto_merge ?? false, security_and_analysis: Object.fromEntries(Object.entries(repo.scanning ?? {}).map(([k, v]) => [k, { status: v }])), default_branch: repo.default_branch, created_at: repo.created_at, owner: { login: this.org }, html_url: `https://github.com/${this.org}/${repo.name}` };
+    return { id: repo.id, name: repo.name, full_name: `${this.org}/${repo.name}`, private: repo.private, visibility: repo.visibility ?? "private", archived: repo.archived ?? false, fork: repo.fork ?? false, ...(repo.parent ? { parent: { full_name: repo.parent } } : {}), allow_auto_merge: repo.allow_auto_merge ?? false, security_and_analysis: Object.fromEntries(Object.entries(repo.scanning ?? {}).map(([k, v]) => [k, { status: v }])), default_branch: repo.default_branch, created_at: repo.created_at, owner: { login: this.org }, html_url: `https://github.com/${this.org}/${repo.name}` };
   }
 
   fetch = async (url, init = {}) => {
@@ -93,6 +96,9 @@ export class StandInGitHub {
     if (m) {
       if (decodeURIComponent(m[1]) !== this.org) return json(404, { message: "Not Found" });
       return method === "GET" ? this.#list(target.searchParams) : this.#create(body);
+    }
+    if ((m = /^\/orgs\/([^/]+)\/actions\/(secrets|variables)(?:\/([^/]+))?(\/repositories)?$/.exec(path)) && decodeURIComponent(m[1]) === this.org) {
+      return this.#orgItem(method, m[2], m[3] ? decodeURIComponent(m[3]) : null, Boolean(m[4]), body, target.searchParams);
     }
     if ((m = /^\/repos\/([^/]+)\/([^/]+)\/forks$/.exec(path)) && method === "POST") return this.#fork(`${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`, body);
     m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path);
@@ -341,6 +347,41 @@ export class StandInGitHub {
     this.addRepo(body.name, new Date().toISOString().slice(0, 19) + "Z", { ...this.upstreams[upstream] });
     Object.assign(this.repos[body.name], { fork: true, parent: upstream, visibility: "public", private: false });
     return json(202, this.shown(this.repos[body.name]));
+  }
+
+  async #orgItem(method, kind, name, listing, body, params) {
+    const held = this.orgItems[kind];
+    const made = () => new Date().toISOString().slice(0, 19) + "Z";
+    if (kind === "secrets" && name === "public-key" && method === "GET") return json(200, { key_id: "org-k1", key: await this.publicKey64() });
+    if (name === null) {
+      if (method === "POST" && kind === "variables") {
+        held[body.name.toUpperCase()] = { value: body.value, visibility: body.visibility, ids: [...(body.selected_repository_ids ?? [])], created_at: made() };
+        return json(201, {});
+      }
+      const size = Number(params.get("per_page") ?? 30);
+      const page = Number(params.get("page") ?? 1);
+      const names = Object.keys(held).sort().slice((page - 1) * size, page * size);
+      return json(200, { total_count: Object.keys(held).length, [kind]: names.map((n) => ({ name: n, created_at: held[n].created_at })) });
+    }
+    const upper = name.toUpperCase();
+    const there = held[upper];
+    if (listing) {
+      if (!there) return json(404, { message: "Not Found" });
+      const repos = Object.values(this.repos).filter((r) => there.ids.includes(r.id));
+      return json(200, { total_count: repos.length, repositories: repos.map((r) => ({ id: r.id, name: r.name })) });
+    }
+    if (method === "GET") return there ? json(200, { name: upper, visibility: there.visibility, ...(kind === "variables" ? { value: there.value } : {}) }) : json(404, { message: "Not Found" });
+    if (method === "DELETE") {
+      if (!there) return json(404, { message: "Not Found" });
+      delete held[upper];
+      return new Response(null, { status: 204 });
+    }
+    if (method === "PUT" && kind === "secrets") {
+      await this.open(body.encrypted_value);
+      held[upper] = { visibility: body.visibility, ids: [...(body.selected_repository_ids ?? [])], created_at: there?.created_at ?? made() };
+      return new Response(null, { status: there ? 204 : 201 });
+    }
+    return json(404, { message: "Not Found" });
   }
 
   #create(body) {
