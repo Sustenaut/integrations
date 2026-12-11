@@ -379,3 +379,141 @@ export class World {
     return out;
   }
 }
+
+// --- the test org's own secrets and variables --------------------------------------------
+//
+// `Given the GitHub organisation "o" holds:` takes one JSON document, every key optional:
+//
+//     {"secrets":   {"NAME": {"visibility": "all|selected", "repositories": ["r"]}},
+//      "variables": {"NAME": {"value": "text", "visibility": "all|selected", "repositories": ["r"]}},
+//      "absent":    ["NAME"]}
+//
+// As github_world.py's: repositories go with "selected" alone and name repositories the
+// scenario declares (o/r as r); absent names what the org does not hold yet; a name is upper
+// case, never GITHUB_*; "private" is refused.
+
+export const ORG_KEYS = ["secrets", "variables", "absent"];
+const ORG_NAME = /^[A-Z_][A-Z0-9_]*$/;
+
+// What is wrong with a declared organisation's shape; with declared (the scenario's
+// repositories, by short name), a selected repository it does not declare too.
+export function orgProblems(world, declared = null) {
+  if (!isObject(world)) return ["an organisation is declared as a JSON object"];
+  const out = Object.keys(world).filter((k) => !ORG_KEYS.includes(k)).map((k) => `no key ${py(k)}: an organisation has ${ORG_KEYS.join(", ")}`);
+  const seen = new Set();
+  const nameOk = (where, name) => {
+    if (typeof name !== "string" || !ORG_NAME.test(name) || name.startsWith("GITHUB_")) out.push(`${where} ${py(name)} is no name GitHub takes as it says it: A-Z, 0-9 and _, not GITHUB_`);
+    else if (seen.has(name)) out.push(`${name} is named twice`);
+    else seen.add(name);
+  };
+  for (const kind of ["secrets", "variables"]) {
+    const held = world[kind] ?? {};
+    if (!isObject(held)) {
+      out.push(`${kind} is an object from each name to its visibility`);
+      continue;
+    }
+    const allowed = ["visibility", "repositories", ...(kind === "variables" ? ["value"] : [])];
+    for (const [name, how] of Object.entries(held)) {
+      nameOk(kind, name);
+      if (!isObject(how) || Object.keys(how).some((k) => !allowed.includes(k))) {
+        out.push(`${kind}.${name} has visibility, repositories${kind === "variables" ? " and value" : ""}`);
+        continue;
+      }
+      if (kind === "variables" && typeof how.value !== "string") out.push(`variables.${name}'s value is text`);
+      const { visibility, repositories: repos } = how;
+      if (visibility === "private") out.push(`${kind}.${name}: "private" is refused, as test repositories holding secrets are public on the free plan; it waits for a plan with org secrets on private repositories`);
+      else if (!["all", "selected"].includes(visibility)) out.push(`${kind}.${name}'s visibility is "all" or "selected"`);
+      if (visibility === "selected") {
+        if (!Array.isArray(repos) || !repos.every((r) => typeof r === "string" && r)) out.push(`${kind}.${name} is selected: its repositories are a list of names`);
+        else if (declared !== null) {
+          const missing = repos.filter((r) => !declared.includes(r));
+          if (missing.length) out.push(`${kind}.${name} names ${missing.join(", ")}, which the scenario declares no repository as`);
+        }
+      } else if (repos !== undefined) out.push(`${kind}.${name}'s repositories go with "selected" alone`);
+    }
+  }
+  const absent = world.absent ?? [];
+  if (!Array.isArray(absent)) out.push("absent is a list of names");
+  else for (const name of absent) nameOk("absent", name);
+  return out;
+}
+
+// Every name a declared organisation says: what it holds and what it does not yet.
+export function orgNames(world) {
+  return [...Object.keys(world.secrets ?? {}), ...Object.keys(world.variables ?? {}), ...(world.absent ?? [])];
+}
+
+// Converges and reads back the test org's own secrets and variables. real is each name as
+// the org holds it; repoId(r) the id of the scenario's repository r; read, a GET's JSON or
+// null by its path (org's when not given).
+export class OrgWorld {
+  constructor(org, owner, world, { real = null, repoId = null, read = null, sleep = null, tries = TRIES } = {}) {
+    Object.assign(this, { org, owner, world, tries, repoId });
+    this.real = real ?? ((name) => name);
+    this.read = read ?? (async (path) => {
+      const got = await org.get(path);
+      return got.ok && got.body.length ? named(got.json()) : null;
+    });
+    this.sleep = sleep ?? ((s) => org.sleep(s));
+  }
+
+  at(kind, name) {
+    return `/orgs/${enc(this.owner)}/actions/${kind}/${enc(this.real(name))}`;
+  }
+
+  async #seenBy(how) {
+    const body = { visibility: how.visibility };
+    if (how.visibility === "selected") body.selected_repository_ids = await Promise.all(how.repositories.map((r) => this.repoId(r)));
+    return body;
+  }
+
+  async converge() {
+    const { world, org } = this;
+    let key = null;
+    for (const [name, how] of Object.entries(world.secrets ?? {})) {
+      key ??= await org.api("GET", `/orgs/${enc(this.owner)}/actions/secrets/public-key`, undefined, "reading the org's public key");
+      const body = { encrypted_value: await seal(key.key, `a seeded secret's value (${name})`), key_id: key.key_id, ...(await this.#seenBy(how)) };
+      await org.api("PUT", this.at("secrets", name), body, `setting the org's secret ${name}`);
+    }
+    for (const [name, how] of Object.entries(world.variables ?? {})) {
+      await org.api("POST", `/orgs/${enc(this.owner)}/actions/variables`, { name: this.real(name), value: how.value, ...(await this.#seenBy(how)) }, `setting the org's variable ${name}`);
+    }
+  }
+
+  async verify() {
+    let differences = [];
+    for (let attempt = 0; attempt < this.tries; attempt++) {
+      differences = await this.differences();
+      if (!differences.length) return;
+      if (attempt < this.tries - 1) await this.sleep(1);
+    }
+    throw new NotAsDeclared(`the organisation ${this.owner} is not as the scenario declares it: ${differences.join("; ")}`);
+  }
+
+  async differences() {
+    const out = [];
+    for (const kind of ["secrets", "variables"]) {
+      for (const [name, how] of Object.entries(this.world[kind] ?? {})) {
+        const found = await this.read(this.at(kind, name));
+        if (found === null) {
+          out.push(`${kind}.${name} is not there`);
+          continue;
+        }
+        if (kind === "variables" && found.value !== how.value) out.push(`variables.${name} is ${py(found.value)}, not ${py(how.value)}`);
+        if (found.visibility !== how.visibility) out.push(`${kind}.${name} is visible to ${py(found.visibility)}, not ${py(how.visibility)}`);
+        else if (how.visibility === "selected") {
+          const listed = (await this.read(`${this.at(kind, name)}/repositories?per_page=100`)) ?? {};
+          const got = (listed.repositories ?? []).map((r) => r.name ?? "").sort();
+          const want = [...how.repositories].sort();
+          if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`${kind}.${name} is visible to ${py(got)}, not ${py(want)}`);
+        }
+      }
+    }
+    for (const name of this.world.absent ?? []) {
+      for (const kind of ["secrets", "variables"]) {
+        if ((await this.read(this.at(kind, name))) !== null) out.push(`${kind}.${name} is there, but the scenario says the org does not hold it`);
+      }
+    }
+    return out;
+  }
+}

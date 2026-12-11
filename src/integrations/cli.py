@@ -183,6 +183,11 @@ def test_org_sweep(org: str | None, older_than_hours: float, caller: Caller | No
         print(f"deleted {swept['org']}/{name}")
     print(f"{swept['org']}: deleted {len(swept['deleted'])} rec-* repositories older than {older_than_hours:g} h, "
           f"kept {len(swept['kept'])} newer")
+    if swept.get("deleted_org") or swept.get("kept_org"):
+        for item in swept["deleted_org"]:
+            print(f"deleted {swept['org']}'s {item}")
+        print(f"{swept['org']}: deleted {len(swept['deleted_org'])} REC_* org secrets and variables older than "
+              f"{older_than_hours:g} h, kept {len(swept['kept_org'])} newer")
     return 0
 
 

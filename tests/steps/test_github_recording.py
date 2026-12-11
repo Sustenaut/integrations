@@ -16,8 +16,8 @@ from integrations.transports import NAMES, Cassette, Recorder, names_from, use, 
 from pubtest.core import dig, same, show
 from pytest_bdd import given, parsers, scenarios, then, when
 
-# "is now", as a suite that loads integrations.testing.github gets it.
-from integrations.testing.github import repository_is_now  # noqa: F401
+# "is now" and "holds now", as a suite that loads integrations.testing.github gets them.
+from integrations.testing.github import organisation_holds_now, repository_is_now  # noqa: F401
 
 from .github_standin import StandInGitHub
 from .providers import records
@@ -449,6 +449,55 @@ def result_key_includes(ctx, key, text):
     assert isinstance(got, str) and text in got, f"the result's {key} is {got!r}"
 
 
+# --- the test org's own secrets and variables ----------------------------------------
+
+@given(parsers.parse('the stand-in test org holds the org {kind} "{name}", made {hours:d} hours ago'))
+def standin_holds_item(ctx, kind, name, hours):
+    made = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    standin(ctx).org_items[kind + "s"][name] = {"value": "x", "visibility": "all", "ids": [], "created_at": made}
+
+
+@given(parsers.parse('the stand-in test org holds {count:d} org {kind}s "{pattern}", made {hours:d} hours ago'))
+def standin_holds_items(ctx, count, kind, pattern, hours):
+    for n in range(1, count + 1):
+        standin_holds_item(ctx, kind, pattern.replace("N", str(n)), hours)
+
+
+@given(parsers.parse('the scenario\'s org names are made from the hash "{digits}"'))
+def org_hash(ctx, monkeypatch, digits):
+    import uuid
+    monkeypatch.setattr(github.uuid, "uuid4", lambda: uuid.UUID(digits.ljust(32, "0")))
+
+
+@when("I read the stand-in's org secrets and variables")
+def read_org_items(ctx):
+    org = standin(ctx)
+    by_id = {r["id"]: names_from().get(r["name"], r["name"]) for r in org.repos.values()}  # as the scenario names it
+
+    def read():
+        return {kind: {name: {"visibility": item["visibility"],
+                              **({"value": item["value"]} if kind == "variables" else {}),
+                              **({"repositories": [by_id[i] for i in item["ids"]]} if item["ids"] else {})}
+                       for name, item in sorted(held.items())}
+                for kind, held in org.org_items.items()}
+    ctx.attempt(read)
+
+
+@when(parsers.parse("I declare the GitHub organisation \"{owner}\" as '{world}'"))
+def declare_org_as(ctx, request, owner, world):
+    ctx.attempt(lambda: github.declare_org(ctx, owner, json.loads(world), request))
+
+
+@when(parsers.parse("I ask whether the GitHub organisation \"{owner}\" holds now '{world}'"))
+def ask_org_now(ctx, owner, world):
+    ctx.attempt(lambda: github.org_now(ctx, owner, json.loads(world)))
+
+
+@when(parsers.parse('I ask which name the test org holds "{name}" under'))
+def org_real_name(ctx, name):
+    ctx.attempt(lambda: next(k for k, v in names_from().items() if v == name and "/" not in k and k != name))
+
+
 # --- the janitor ------------------------------------------------------------------------
 
 @when(parsers.parse("I run the janitor on the stand-in test org, for repositories older than {hours:d} hours"))
@@ -462,7 +511,9 @@ def run_janitor(ctx, hours):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.test_org_sweep(None, hours, caller=caller)
         return {"code": code, "stdout": out.getvalue().splitlines(), "stderr": err.getvalue(),
-                "left": sorted(standin(ctx).repos)}
+                "left": sorted(standin(ctx).repos),
+                **({"left_org": sorted(n for held in standin(ctx).org_items.values() for n in held)}
+                   if any(standin(ctx).org_items.values()) else {})}
     ctx.attempt(janitor)
 
 

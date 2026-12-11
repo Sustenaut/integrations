@@ -44,6 +44,9 @@ INSTALLATION_ID = "GITHUB_TEST_RECORDER_INSTALLATION_ID"
 # What a GitHub App's client id looks like, as pubsec app-secrets checks it.
 CLIENT_ID_SHAPE = re.compile(r"Iv[A-Za-z0-9.]{4,}")
 PREFIX = "rec-"
+# A recording's own org secrets and variables: REC_<8 upper-case hex>_<the scenario's name>.
+ORG_PREFIX = "REC_"
+ORG_KINDS = ("secrets", "variables")
 DESCRIPTION = "A recording's repository: its run deletes it, and the janitor any left after a day"
 # A repository GitHub has just made may not have its first branch yet: asked again this
 # many times, a second apart.
@@ -291,6 +294,38 @@ class GitHubTestOrg:
         self._ok(response, f"deleting {self.org}/{name}")
         return True
 
+    def org_items(self, kind: str) -> list[dict]:
+        """Every org secret or variable (`kind`), as GitHub lists them, page by page."""
+        found: list[dict] = []
+        page = 1
+        while True:
+            batch = self._ok(self._call("GET", f"/orgs/{quote(self.org)}/actions/{kind}?per_page=100&page={page}"),
+                             f"listing {self.org}'s {kind}") or {}
+            items = batch.get(kind, [])
+            found += items
+            if len(items) < 100:
+                return found
+            page += 1
+
+    def delete_org_item(self, kind: str, name: str) -> bool:
+        """Delete the org secret or variable `name`; False when it was not there."""
+        response = self._call("DELETE", f"/orgs/{quote(self.org)}/actions/{kind}/{quote(name, safe='')}")
+        if response.status == 404:
+            return False
+        self._ok(response, f"deleting {self.org}'s {kind[:-1]} {name}")
+        return True
+
+    def delete_org_prefixed(self, prefix: str) -> list[str]:
+        """Delete every org secret and variable whose name starts with `prefix` (upper
+        case, as GitHub keeps them); the names deleted."""
+        deleted = []
+        for kind in ORG_KINDS:
+            for item in self.org_items(kind):
+                name = str(item.get("name", ""))
+                if name.upper().startswith(prefix.upper()) and self.delete_org_item(kind, name):
+                    deleted.append(name)
+        return deleted
+
     # --- the janitor -------------------------------------------------------------------
 
     def repositories(self) -> list[dict]:
@@ -306,8 +341,9 @@ class GitHubTestOrg:
             page += 1
 
     def sweep(self, older_than: timedelta = timedelta(days=1), now: datetime | None = None) -> dict:
-        """Delete every `rec-*` repository made more than `older_than` ago. Returns the
-        names deleted and the `rec-*` ones kept, as they were too new."""
+        """Delete every `rec-*` repository, and every `REC_*` org secret and variable, made
+        more than `older_than` ago. Returns the names deleted and those kept, as they were
+        too new."""
         now = now or datetime.now(timezone.utc)
         deleted, kept = [], []
         for repo in sorted(self.repositories(), key=lambda r: r["name"]):
@@ -318,7 +354,18 @@ class GitHubTestOrg:
                 kept.append(repo["name"])
             elif self.delete(repo["name"]):
                 deleted.append(repo["name"])
-        return {"org": self.org, "deleted": deleted, "kept": kept}
+        deleted_org, kept_org = [], []
+        for kind in ORG_KINDS:
+            for item in sorted(self.org_items(kind), key=lambda i: str(i.get("name", ""))):
+                name = str(item.get("name", ""))
+                if not name.upper().startswith(ORG_PREFIX):
+                    continue
+                made = datetime.fromisoformat(str(item.get("created_at", "")).replace("Z", "+00:00"))
+                if now - made <= older_than:
+                    kept_org.append(f"{kind[:-1]} {name}")
+                elif self.delete_org_item(kind, name):
+                    deleted_org.append(f"{kind[:-1]} {name}")
+        return {"org": self.org, "deleted": deleted, "kept": kept, "deleted_org": deleted_org, "kept_org": kept_org}
 
 
 class NameTaken(Refused):

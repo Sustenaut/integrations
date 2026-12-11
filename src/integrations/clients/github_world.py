@@ -489,3 +489,153 @@ def subset(want: Any, got: Any) -> bool:
     if isinstance(want, list):
         return isinstance(got, list) and all(any(subset(w, g) for g in got) for w in want)
     return want == got
+
+
+# --- the test org's own secrets and variables -----------------------------------------
+#
+# `Given the GitHub organisation "o" holds:` takes one JSON document, every key optional:
+#
+#     {"secrets":   {"NAME": {"visibility": "all|selected", "repositories": ["r"]}},
+#      "variables": {"NAME": {"value": "text", "visibility": "all|selected", "repositories": ["r"]}},
+#      "absent":    ["NAME"]}
+#
+# `repositories` goes with "selected" alone, and names repositories the scenario declares
+# (`o/r` as `r`). `absent` names what the org does not hold yet and the code under test may
+# make, so its name is the scenario's too. A name is upper case (GitHub's own answers are),
+# never GITHUB_*. "private" (private repositories alone) is refused: test repositories that
+# hold secrets are public on the free plan, so it would be a shape nothing exercises.
+
+ORG_KEYS = ("secrets", "variables", "absent")
+ORG_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+
+
+def org_problems(world: Any, declared: Any = None) -> list[str]:
+    """What is wrong with a declared organisation's shape; with `declared` (the scenario's
+    repositories, by short name), a selected repository it does not declare too."""
+    if not isinstance(world, dict):
+        return ["an organisation is declared as a JSON object"]
+    out = [f"no key {k!r}: an organisation has {', '.join(ORG_KEYS)}" for k in world if k not in ORG_KEYS]
+    seen: set[str] = set()
+
+    def name_ok(where: str, name: Any) -> None:
+        if not isinstance(name, str) or not ORG_NAME.fullmatch(name) or name.startswith("GITHUB_"):
+            out.append(f"{where} {name!r} is no name GitHub takes as it says it: A-Z, 0-9 and _, not GITHUB_")
+        elif name in seen:
+            out.append(f"{name} is named twice")
+        else:
+            seen.add(name)
+
+    for kind in ("secrets", "variables"):
+        held = world.get(kind, {})
+        if not isinstance(held, dict):
+            out.append(f"{kind} is an object from each name to its visibility")
+            continue
+        for name, how in held.items():
+            name_ok(kind, name)
+            if not isinstance(how, dict) or set(how) - {"visibility", "repositories", *(("value",) if kind == "variables" else ())}:
+                out.append(f"{kind}.{name} has visibility, repositories" + (" and value" if kind == "variables" else ""))
+                continue
+            if kind == "variables" and not isinstance(how.get("value"), str):
+                out.append(f"variables.{name}'s value is text")
+            visibility = how.get("visibility")
+            if visibility == "private":
+                out.append(f"{kind}.{name}: \"private\" is refused, as test repositories holding secrets are "
+                           "public on the free plan; it waits for a plan with org secrets on private repositories")
+            elif visibility not in ("all", "selected"):
+                out.append(f"{kind}.{name}'s visibility is \"all\" or \"selected\"")
+            repos = how.get("repositories")
+            if visibility == "selected":
+                if not isinstance(repos, list) or not all(isinstance(r, str) and r for r in repos):
+                    out.append(f"{kind}.{name} is selected: its repositories are a list of names")
+                elif declared is not None and (missing := [r for r in repos if r not in declared]):
+                    out.append(f"{kind}.{name} names {', '.join(missing)}, which the scenario declares no repository as")
+            elif repos is not None:
+                out.append(f"{kind}.{name}'s repositories go with \"selected\" alone")
+    absent = world.get("absent", [])
+    if not isinstance(absent, list):
+        out.append("absent is a list of names")
+    else:
+        for name in absent:
+            name_ok("absent", name)
+    return out
+
+
+def org_names(world: dict) -> list[str]:
+    """Every name a declared organisation says: what it holds and what it does not yet."""
+    return [*world.get("secrets", {}), *world.get("variables", {}), *world.get("absent", [])]
+
+
+class OrgWorld:
+    """Converges and reads back the test org's own secrets and variables. `real` is each
+    name as the org holds it (the scenario's own replaying); `repo_id(r)` the id of the
+    scenario's repository `r`; `read`, a GET's JSON or None by its path (`org`'s when not
+    given); `partial` compares only what `world` names (a Then's)."""
+
+    def __init__(self, org: Any, owner: str, world: dict, *, real: Any = None, repo_id: Any = None,
+                 read: Any = None, partial: bool = False, sleep: Any = None, tries: int = TRIES):
+        self.org, self.owner, self.world, self.partial = org, owner, world, partial
+        self.real = real or (lambda name: name)
+        self.repo_id = repo_id
+        self.read = read or (lambda path: _org_read(org, path))
+        self.sleep, self.tries = sleep or (lambda s: org.sleep(s)), tries
+
+    def _at(self, kind: str, name: str) -> str:
+        return f"/orgs/{quote(self.owner)}/actions/{kind}/{quote(self.real(name), safe='')}"
+
+    def converge(self) -> None:
+        world, org = self.world, self.org
+        key = None
+        for name, how in world.get("secrets", {}).items():
+            if key is None:
+                key = org.api("GET", f"/orgs/{quote(self.owner)}/actions/secrets/public-key", doing="reading the org's public key")
+            body = {"encrypted_value": seal(key["key"], f"a seeded secret's value ({name})"), "key_id": key["key_id"],
+                    **self._seen_by(how)}
+            org.api("PUT", self._at("secrets", name), body, f"setting the org's secret {name}")
+        for name, how in world.get("variables", {}).items():
+            org.api("POST", f"/orgs/{quote(self.owner)}/actions/variables",
+                    {"name": self.real(name), "value": how["value"], **self._seen_by(how)}, f"setting the org's variable {name}")
+
+    def _seen_by(self, how: dict) -> dict:
+        body = {"visibility": how["visibility"]}
+        if how["visibility"] == "selected":
+            body["selected_repository_ids"] = [self.repo_id(r) for r in how["repositories"]]
+        return body
+
+    def verify(self) -> None:
+        differences: list[str] = []
+        for attempt in range(self.tries):
+            differences = self.differences()
+            if not differences:
+                return
+            if attempt < self.tries - 1:
+                self.sleep(1)
+        raise NotAsDeclared(f"the organisation {self.owner} is not as the scenario declares it: " + "; ".join(differences))
+
+    def differences(self) -> list[str]:
+        out: list[str] = []
+        for kind in ("secrets", "variables"):
+            for name, how in self.world.get(kind, {}).items():
+                found = self.read(self._at(kind, name))
+                if found is None:
+                    out.append(f"{kind}.{name} is not there")
+                    continue
+                if kind == "variables" and found.get("value") != how["value"]:
+                    out.append(f"variables.{name} is {found.get('value')!r}, not {how['value']!r}")
+                if found.get("visibility") != how["visibility"]:
+                    out.append(f"{kind}.{name} is visible to {found.get('visibility')!r}, not {how['visibility']!r}")
+                elif how["visibility"] == "selected":
+                    listed = self.read(f"{self._at(kind, name)}/repositories?per_page=100") or {}
+                    got = sorted(r.get("name", "") for r in listed.get("repositories", []))
+                    want = sorted(how["repositories"])
+                    if got != want:
+                        out.append(f"{kind}.{name} is visible to {got}, not {want}")
+        for name in self.world.get("absent", []):
+            for kind in ("secrets", "variables"):
+                if self.read(self._at(kind, name)) is not None:
+                    out.append(f"{kind}.{name} is there, but the scenario says the org does not hold it")
+        return out
+
+
+def _org_read(org: Any, path: str) -> Any:
+    response = org.get(path)
+    return named(response.json()) if response.ok and response.body else None
