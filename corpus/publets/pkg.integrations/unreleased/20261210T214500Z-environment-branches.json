@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "A declared GitHub repository's environment takes \"branches\": \"protected\", or a list of branch name patterns, for the branches it deploys from; recording sets its deployment branch policy and reads it back (Python and Node)"
+}

@@ -277,9 +277,22 @@ class StandInGitHub:
             if method == "PUT":
                 if repo["visibility"] == "private":
                     return self._json(422, {"message": "Environments are not available on private repositories"})
-                repo["environments"].setdefault(env, {"variables": {}, "secrets": {}})
+                held = repo["environments"].setdefault(env, {"variables": {}, "secrets": {}})
+                if (body or {}).get("deployment_branch_policy"):
+                    held["policy"] = body["deployment_branch_policy"]
+                    held.setdefault("branches", [])
                 return ok({"name": env})
-            return ok({"name": env}) if env in repo["environments"] else none
+            held = repo["environments"].get(env)
+            return ok({"name": env, "deployment_branch_policy": held.get("policy")}) if held is not None else none
+        if re.fullmatch(r"/environments/[^/]+/deployment-branch-policies", rest):
+            held = repo["environments"].get(unquote(rest.split("/")[2]))
+            if held is None:
+                return none
+            if method == "POST":
+                held.setdefault("branches", []).append(body["name"])
+                return ok({"name": body["name"]}, 200)
+            return ok({"total_count": len(held.get("branches", [])),
+                       "branch_policies": [{"name": b} for b in held.get("branches", [])]})
         if m:
             env = unquote(m.group(1).split("/")[2]) if m.group(1) else None
             holds = repo["environments"].get(env) if env else repo

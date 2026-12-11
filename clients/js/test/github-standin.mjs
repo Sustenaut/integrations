@@ -193,10 +193,23 @@ export class StandInGitHub {
       const env = decodeURIComponent(m[1]);
       if (method === "PUT") {
         if (repo.visibility === "private") return json(422, { message: "Environments are not available on private repositories" });
-        repo.environments[env] ??= { variables: {}, secrets: {} };
+        const held = (repo.environments[env] ??= { variables: {}, secrets: {} });
+        if (body?.deployment_branch_policy) {
+          held.policy = body.deployment_branch_policy;
+          held.branches ??= [];
+        }
         return ok({ name: env });
       }
-      return env in repo.environments ? ok({ name: env }) : none();
+      return env in repo.environments ? ok({ name: env, deployment_branch_policy: repo.environments[env].policy ?? null }) : none();
+    }
+    if ((m = /^\/environments\/([^/]+)\/deployment-branch-policies$/.exec(rest))) {
+      const held = repo.environments[decodeURIComponent(m[1])];
+      if (!held) return none();
+      if (method === "POST") {
+        (held.branches ??= []).push(body.name);
+        return ok({ name: body.name });
+      }
+      return ok({ total_count: (held.branches ?? []).length, branch_policies: (held.branches ?? []).map((name) => ({ name })) });
     }
     if ((m = /^(\/environments\/[^/]+)?(?:\/actions)?\/(variables|secrets)(?:\/([^/]+))?$/.exec(rest))) {
       const holds = m[1] ? repo.environments[decodeURIComponent(m[1].split("/")[2])] : repo;
