@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.1 is released as v0.27.1 from commit e163314bd0067e8028310406df926b3fd54bcfa2.",
+      "content": "integrations 0.27.2 is released as v0.27.2 from commit 70ca38677388bb07c47026e6ec5f3310d50508fe.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.1",
+            "0.27.2",
             "",
             "",
-            "v0.27.1",
-            "e163314bd0067e8028310406df926b3fd54bcfa2"
+            "v0.27.2",
+            "70ca38677388bb07c47026e6ec5f3310d50508fe"
           ]
         ]
       },
-      "scope": "the published release v0.27.1 of integrations",
+      "scope": "the published release v0.27.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "e163314bd0067e8028310406df926b3fd54bcfa2"
+          "revision": "70ca38677388bb07c47026e6ec5f3310d50508fe"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.1 was released on 2026-12-10 from commit e163314bd0067e8028310406df926b3fd54bcfa2 with these changes.",
+      "content": "integrations 0.27.2 was released on 2026-12-11 from commit 70ca38677388bb07c47026e6ec5f3310d50508fe with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,23 @@
         "rows": [
           [
             "added",
-            "integrations make-public check|copy: look up a published record's links in the public tenants, and copy what a project's list publishes from its private tenant to its public one, in order and idempotently (publet's pub make-public)"
+            "A declared GitHub repository's environment takes \"branches\": \"protected\", or a list of branch name patterns, for the branches it deploys from; recording sets its deployment branch policy and reads it back (Python and Node)"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.1 of integrations",
+      "scope": "the published release v0.27.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "e163314bd0067e8028310406df926b3fd54bcfa2"
+          "revision": "70ca38677388bb07c47026e6ec5f3310d50508fe"
         }
       ]
     }
   },
-  "created": "2026-12-10T00:00:00Z",
+  "created": "2026-12-11T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
