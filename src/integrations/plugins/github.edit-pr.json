@@ -20,7 +20,7 @@
     },
     {
       "name": "status",
-      "class": "H",
+      "class": "S",
       "route": "routed"
     },
     {
@@ -35,7 +35,8 @@
     }
   ],
   "setup": [
-    "Install a GitHub App with contents and pull-request write on the target repository"
+    "Install a GitHub App with contents and pull-request write on the target repository",
+    "For status: the App also needs Commit statuses write on the repository"
   ],
   "detect": {
     "hosts": [

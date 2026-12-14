@@ -29,7 +29,7 @@ export const OPERATIONS = Object.freeze({
   "github.actions-oidc": {"identity":{"class":"E","route":"reported"}},
   "github.app-token": {"mint":{"class":"E","route":"reported"},"mint-in-app":{"class":"H","route":"routed"}},
   "github.board-read": {"read":{"class":"S","route":"routed"}},
-  "github.edit-pr": {"open-pr":{"class":"H","route":"routed"},"check":{"class":"S","route":"routed"},"read":{"class":"H","route":"routed"},"status":{"class":"H","route":"routed"},"service-total":{"class":"H","route":"none"},"client-total":{"class":"H","route":"none"}},
+  "github.edit-pr": {"open-pr":{"class":"H","route":"routed"},"check":{"class":"S","route":"routed"},"read":{"class":"H","route":"routed"},"status":{"class":"S","route":"routed"},"service-total":{"class":"H","route":"none"},"client-total":{"class":"H","route":"none"}},
   "github.ghcr": {"push":{"class":"E","route":"reported"},"pull":{"class":"E","route":"reported"}},
   "github.repo-ops": {"settings-read":{"class":"E","route":"reported","repeatable":true},"settings-write":{"class":"E","route":"reported"},"secret-set":{"class":"E","route":"reported"},"release-read":{"class":"E","route":"reported","repeatable":true},"repo-read":{"class":"E","route":"reported","repeatable":true},"check-push":{"class":"H","route":"routed"},"test-assert":{"class":"E","route":"reported","repeatable":true},"test-org":{"class":"E","route":"reported"},"test-org-sweep":{"class":"S","route":"reported"}},
   "google.bigquery": {"load":{"class":"S","route":"routed"},"query":{"class":"H","route":"routed"}},
