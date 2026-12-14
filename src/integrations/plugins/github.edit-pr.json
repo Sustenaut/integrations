@@ -19,6 +19,11 @@
       "route": "routed"
     },
     {
+      "name": "status",
+      "class": "H",
+      "route": "routed"
+    },
+    {
       "name": "service-total",
       "class": "H",
       "route": "none"
