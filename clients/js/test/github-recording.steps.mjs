@@ -6,7 +6,7 @@ import { dig } from "@sustenaut/pubtest";
 import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Caller, MemorySink } from "../caller.js";
-import { commit, declare, github, hold, now, push, repositories, token, useNetwork } from "../testing-github.js";
+import { commit, declare, declareOrg, github, hold, now, orgNow, push, repositories, token, useNetwork, useOrgHash } from "../testing-github.js";
 import { Cassette, NAMES, Recorder, namesFrom, use, useClock } from "../transports.js";
 import { StandInGitHub } from "./github-standin.mjs";
 
@@ -41,6 +41,52 @@ Given(declares[1], function (name, doc) {
 });
 Then(nowIs[1], function (name, doc) {
   return nowIs[2](this.pubtest, name, doc);
+});
+
+const [, , , , , orgHolds, orgHoldsNow] = github.steps;
+Given(orgHolds[1], function (owner, doc) {
+  return orgHolds[2](this.pubtest, owner, doc);
+});
+Then(orgHoldsNow[1], function (owner, doc) {
+  return orgHoldsNow[2](this.pubtest, owner, doc);
+});
+
+Given("the stand-in test org holds the org {word} {string}, made {int} hour(s) ago", function (kind, name, hours) {
+  this.standin.orgItems[`${kind}s`][name] = { value: "x", visibility: "all", ids: [], created_at: new Date(Date.now() - hours * 3600_000).toISOString().slice(0, 19) + "Z" };
+});
+
+Given("the scenario's org names are made from the hash {string}", function (digits) {
+  this.pubtest.cleanup(useOrgHash(() => digits));
+});
+
+When("I read the stand-in's org secrets and variables", async function () {
+  await this.attempt(() => {
+    const names = namesFrom();
+    const byId = Object.fromEntries(Object.values(this.standin.repos).map((r) => [r.id, names[r.name] ?? r.name]));
+    return Object.fromEntries(Object.entries(this.standin.orgItems).map(([kind, held]) => [kind, Object.fromEntries(Object.keys(held).sort().map((n) => {
+      const item = held[n];
+      return [n, { visibility: item.visibility, ...(kind === "variables" ? { value: item.value } : {}), ...(item.ids.length ? { repositories: item.ids.map((i) => byId[i]) } : {}) }];
+    }))]));
+  });
+});
+
+When("I declare the GitHub organisation {string} as {string}", async function (owner, world) {
+  await this.attempt(() => declareOrg(this.pubtest, owner, JSON.parse(world)));
+});
+
+When("I ask whether the GitHub organisation {string} holds now {string}", async function (owner, world) {
+  await this.attempt(() => orgNow(this.pubtest, owner, JSON.parse(world)));
+});
+
+When("I ask which name the test org holds {string} under", async function (name) {
+  await this.attempt(() => Object.entries(namesFrom()).find(([k, v]) => v === name && !k.includes("/") && k !== name)?.[0]);
+});
+
+When("pubtest cleans up the scenario's test customer and I read the stand-in's org secrets and variables", async function () {
+  await this.attempt(async () => {
+    await github.cleanup(this.pubtest.tape, this.pubtest.tape.names[github.name]);
+    return Object.fromEntries(Object.entries(this.standin.orgItems).map(([kind, held]) => [kind, Object.keys(held).sort()]));
+  });
 });
 
 Then("every call recorded is github.repo-ops' test-assert", function () {

@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "GitHub test steps declare the test org's own secrets and variables: `Given the GitHub organisation \"o\" holds:` and `Then ... holds now:`; recording makes them as REC_<hex>_<NAME>, reads them back and deletes them when the scenario ends; the janitor sweeps REC_* older than a day (Python and Node)"
+}

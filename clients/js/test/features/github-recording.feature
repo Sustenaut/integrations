@@ -561,6 +561,141 @@ Feature: Recording against the GitHub test org in Node: GitHub's test steps, as 
       | a pull of no files           | {"pulls": [{"head": "a", "base": "main", "state": "merged"}]} | the pull from a needs files: GitHub opens no pull request whose head branch has no commits of its own |
       | a pull of empty files        | {"pulls": [{"head": "a", "base": "main", "files": {}}]}       | the pull from a needs files                                 |
 
+  Scenario: Recording, a declared organisation's secrets and variables are made under the scenario's own upper-case prefix, and read back
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And the environment does not set "INTEGRATIONS_SEEDED"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the scenario's org names are made from the hash "ab12cd34"
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "a\n"}}
+      """
+    And the GitHub organisation "o" holds:
+      """
+      {"secrets": {"S": {"visibility": "selected", "repositories": ["r"]}},
+       "variables": {"V": {"value": "1", "visibility": "all"}},
+       "absent": ["NEW"]}
+      """
+    When I read the stand-in's org secrets and variables
+    Then the result is:
+      """
+      {"secrets": {"REC_AB12CD34_S": {"visibility": "selected", "repositories": ["r"]}},
+       "variables": {"REC_AB12CD34_V": {"visibility": "all", "value": "1"}}}
+      """
+    When I ask which name the test org holds "NEW" under
+    Then the result is "REC_AB12CD34_NEW"
+    When I read INTEGRATIONS_SEEDED
+    Then the result is:
+      """
+      ["REC_AB12CD34_S", "REC_AB12CD34_V", "REC_AB12CD34_NEW"]
+      """
+
+  Scenario: When pubtest cleans up the customer, the scenario's org secrets and variables are deleted, and nothing else
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the stand-in test org holds the org secret "DATA_APP_KEY", made 900 hours ago
+    And the stand-in test org holds the org secret "REC_99999999_S", made 1 hour ago
+    And the GitHub organisation "o" holds:
+      """
+      {"secrets": {"S": {"visibility": "all"}}, "variables": {"V": {"value": "1", "visibility": "all"}}}
+      """
+    When pubtest cleans up the scenario's test customer and I read the stand-in's org secrets and variables
+    Then the result is:
+      """
+      {"secrets": ["DATA_APP_KEY", "REC_99999999_S"], "variables": []}
+      """
+
+  Scenario: Recording, "holds now" reads the org back through the scenario's transport, and the replay reads the same
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the code under test records its calls
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "a\n"}}
+      """
+    And the GitHub organisation "o" holds:
+      """
+      {"variables": {"V": {"value": "1", "visibility": "selected", "repositories": ["r"]}}, "absent": ["S"]}
+      """
+    Then the GitHub organisation "o" holds now:
+      """
+      {"variables": {"V": {"value": "1", "visibility": "selected", "repositories": ["r"]}}, "absent": ["S"]}
+      """
+    And every call recorded is github.repo-ops' test-assert
+    When the scenario replays what it recorded
+    Then the GitHub organisation "o" holds now:
+      """
+      {"variables": {"V": {"value": "1", "visibility": "selected", "repositories": ["r"]}}, "absent": ["S"]}
+      """
+    And the stand-in test org was asked nothing since
+    And every call the cassette holds was made
+
+  Scenario: Recording, an org that does not hold what "holds now" says fails, naming the difference
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the code under test records its calls
+    And the GitHub organisation "o" holds:
+      """
+      {"variables": {"V": {"value": "1", "visibility": "all"}}}
+      """
+    When I ask whether the GitHub organisation "o" holds now '{"variables": {"V": {"value": "2", "visibility": "all"}}}'
+    Then it is refused, saying "variables.V is '1', not '2'"
+
+  Scenario: Replaying, a declared organisation makes nothing
+    Given the environment does not set "INTEGRATIONS_MODE"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    When I declare the GitHub organisation "o" as '{"secrets": {"S": {"visibility": "all"}}}'
+    Then it is not refused
+    When I ask how many calls the stand-in test org was asked
+    Then the result is "0"
+
+  Scenario: Recording, an organisation is the scenario's repositories' owner
+    Given the environment sets "INTEGRATIONS_MODE" to "record"
+    And the environment sets "PUBTEST_RUN" to "run1"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json"
+    And the environment sets "GITHUB_TEST_RECORDER_TOKEN" to "ghs_recorder"
+    And a stand-in GitHub test org
+    And the scenario runs under pubtest's harness
+    And the GitHub repository "o/r" is:
+      """
+      {"files": {"a.txt": "a\n"}}
+      """
+    When I declare the GitHub organisation "p" as '{"secrets": {"S": {"visibility": "all"}}}'
+    Then it is refused, saying "so one owner"
+
+  Scenario Outline: An organisation declared wrongly is refused, recording or not: <why>
+    Given the environment does not set "INTEGRATIONS_MODE"
+    When I declare the GitHub organisation "o" as '<world>'
+    Then it is refused, saying "<says>"
+
+    Examples:
+      | why                         | world                                                                          | says                                       |
+      | a key it has not            | {"rulesets": []}                                                               | no key 'rulesets'                          |
+      | private repositories only   | {"secrets": {"S": {"visibility": "private"}}}                                  | is refused, as test repositories holding secrets |
+      | a repository not declared   | {"secrets": {"S": {"visibility": "selected", "repositories": ["r"]}}}          | names r, which the scenario declares no repository as |
+      | repositories with all       | {"secrets": {"S": {"visibility": "all", "repositories": ["r"]}}}               | S's repositories go with                   |
+      | a lower-case name           | {"variables": {"v": {"value": "1", "visibility": "all"}}}                       | A-Z, 0-9 and _, not GITHUB_                |
+      | a GITHUB_ name              | {"absent": ["GITHUB_X"]}                                                       | A-Z, 0-9 and _, not GITHUB_                |
+      | a variable of no value      | {"variables": {"V": {"visibility": "all"}}}                                    | variables.V's value is text                |
+      | a name twice                | {"secrets": {"S": {"visibility": "all"}}, "absent": ["S"]}                     | S is named twice                           |
+
   Scenario: Recording, "is now" reads back through the scenario's transport, as test-assert calls, and the replay reads the same
     Given the environment sets "INTEGRATIONS_MODE" to "record"
     And the environment sets "PUBTEST_RUN" to "run1"
