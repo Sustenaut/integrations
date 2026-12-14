@@ -16,6 +16,18 @@ Feature: The wrapper every client call goes through, and the first clients
       | repo   | app | plugin         | operation | request_id | status | outcome | bytes_out | bytes_in | retries | mode     | route  |
       | a-repo | web | github.edit-pr | open-pr   | id-1       | 201    | ok      | 5         | 12       | 0       | required | routed |
 
+  Scenario: A commit status is its own operation, so a status writer is told from a pull request opener
+    Given a caller for "convergence-engine" in the app "upgrades"
+    And the "api.example" service answers "POST /x" with 201 and:
+      """
+      {"state": "success"}
+      """
+    When the caller calls "github.edit-pr" "status" with "POST https://api.example/x"
+    Then the result's "status" is "201"
+    And the calls recorded are:
+      | repo               | app      | plugin         | operation | request_id | status | outcome | bytes_out | bytes_in | retries | mode     | route  |
+      | convergence-engine | upgrades | github.edit-pr | status    | id-1       | 201    | ok      | 0         | 20       | 0       | required | routed |
+
   Scenario: A record holds no body, URL or token
     Given a caller for "a-repo" in the app "web"
     And the "api.example" service answers "POST /x" with 201 and:

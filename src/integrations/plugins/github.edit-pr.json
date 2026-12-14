@@ -19,6 +19,11 @@
       "route": "routed"
     },
     {
+      "name": "status",
+      "class": "S",
+      "route": "routed"
+    },
+    {
       "name": "service-total",
       "class": "H",
       "route": "none"
@@ -30,7 +35,8 @@
     }
   ],
   "setup": [
-    "Install a GitHub App with contents and pull-request write on the target repository"
+    "Install a GitHub App with contents and pull-request write on the target repository",
+    "For status: the App also needs Commit statuses write on the repository"
   ],
   "detect": {
     "hosts": [
