@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.2 is released as v0.27.2 from commit 70ca38677388bb07c47026e6ec5f3310d50508fe.",
+      "content": "integrations 0.27.3 is released as v0.27.3 from commit 1f6a77a233a9908fe90da321daa02057459a2f98.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.2",
+            "0.27.3",
             "",
             "",
-            "v0.27.2",
-            "70ca38677388bb07c47026e6ec5f3310d50508fe"
+            "v0.27.3",
+            "1f6a77a233a9908fe90da321daa02057459a2f98"
           ]
         ]
       },
-      "scope": "the published release v0.27.2 of integrations",
+      "scope": "the published release v0.27.3 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "70ca38677388bb07c47026e6ec5f3310d50508fe"
+          "revision": "1f6a77a233a9908fe90da321daa02057459a2f98"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.2 was released on 2026-12-11 from commit 70ca38677388bb07c47026e6ec5f3310d50508fe with these changes.",
+      "content": "integrations 0.27.3 was released on 2026-12-14 from commit 1f6a77a233a9908fe90da321daa02057459a2f98 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,23 @@
         "rows": [
           [
             "added",
-            "A declared GitHub repository's environment takes \"branches\": \"protected\", or a list of branch name patterns, for the branches it deploys from; recording sets its deployment branch policy and reads it back (Python and Node)"
+            "GitHub test steps declare the test org's own secrets and variables: `Given the GitHub organisation \"o\" holds:` and `Then ... holds now:`; recording makes them as REC_<hex>_<NAME>, reads them back and deletes them when the scenario ends; the janitor sweeps REC_* older than a day (Python and Node)"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.2 of integrations",
+      "scope": "the published release v0.27.3 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "70ca38677388bb07c47026e6ec5f3310d50508fe"
+          "revision": "1f6a77a233a9908fe90da321daa02057459a2f98"
         }
       ]
     }
   },
-  "created": "2026-12-11T00:00:00Z",
+  "created": "2026-12-14T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
