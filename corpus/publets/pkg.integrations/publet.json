@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.3 is released as v0.27.3 from commit 1f6a77a233a9908fe90da321daa02057459a2f98.",
+      "content": "integrations 0.27.4 is released as v0.27.4 from commit 281e69695ccc0ffbdd6d6adae00adcfd238578b3.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.3",
+            "0.27.4",
             "",
             "",
-            "v0.27.3",
-            "1f6a77a233a9908fe90da321daa02057459a2f98"
+            "v0.27.4",
+            "281e69695ccc0ffbdd6d6adae00adcfd238578b3"
           ]
         ]
       },
-      "scope": "the published release v0.27.3 of integrations",
+      "scope": "the published release v0.27.4 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "1f6a77a233a9908fe90da321daa02057459a2f98"
+          "revision": "281e69695ccc0ffbdd6d6adae00adcfd238578b3"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.3 was released on 2026-12-14 from commit 1f6a77a233a9908fe90da321daa02057459a2f98 with these changes.",
+      "content": "integrations 0.27.4 was released on 2026-12-14 from commit 281e69695ccc0ffbdd6d6adae00adcfd238578b3 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "added",
-            "GitHub test steps declare the test org's own secrets and variables: `Given the GitHub organisation \"o\" holds:` and `Then ... holds now:`; recording makes them as REC_<hex>_<NAME>, reads them back and deletes them when the scenario ends; the janitor sweeps REC_* older than a day (Python and Node)"
+            "github.edit-pr operation status (class S, routed): a commit status written through the Caller, as the convergence engine's nightly upgrade check posts upgrade-on-backup (Python registry and the JS caller's table)"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.3 of integrations",
+      "scope": "the published release v0.27.4 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "1f6a77a233a9908fe90da321daa02057459a2f98"
+          "revision": "281e69695ccc0ffbdd6d6adae00adcfd238578b3"
         }
       ]
     }
