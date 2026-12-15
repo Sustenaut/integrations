@@ -9,7 +9,7 @@ from pathlib import Path
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from integrations.calls import Caller
-from integrations.clients.google_kms import FakeReleaseSigner, ReleaseSigner, crc32c
+from integrations.clients.google_kms import FakeReleaseSigner, KeyNotFound, ReleaseSigner, crc32c
 from integrations.transports import Cassette
 
 from .providers import caller
@@ -93,10 +93,21 @@ def kms_has_no_key(ctx, key):
         {"error": {"code": 404, "message": f"{KEYS}/{key} not found.", "status": "NOT_FOUND"}}))
 
 
+@given(parsers.parse('KMS refuses "{key}" with {status:d} "{error}", saying "{message}"'))
+def kms_refuses_saying(ctx, key, status, error, message):
+    fake(ctx, "cloudkms.googleapis.com").answer(kms_path(key), status, json.dumps(
+        {"error": {"code": status, "message": message, "status": error}}))
+
+
 @given(parsers.parse('KMS refuses "{key}" with {status:d} "{error}"'))
 def kms_refuses(ctx, key, status, error):
-    fake(ctx, "cloudkms.googleapis.com").answer(kms_path(key), status, json.dumps(
-        {"error": {"code": status, "message": "no", "status": error}}))
+    kms_refuses_saying(ctx, key, status, error, "no")
+
+
+@then("the refusal is not a KeyNotFound")
+def not_key_not_found(ctx):
+    ctx.refusal_read = True
+    assert ctx.refused is not None and not isinstance(ctx.refused.error, KeyNotFound), ctx.refused
 
 
 def signer(ctx):

@@ -53,11 +53,20 @@ Feature: google.kms signs a release's mu with the approver's release key, and no
     Then the refusal is a "KeyNotFound"
     And it is refused, saying "infra/release-keys.json"
 
-  Scenario: KMS refusing is a refusal, with Google's status
+  Scenario: A key the signer may not use, as Google says of one nobody made, is KeyNotFound
+    Given KMS refuses "release-pubbase-schryer" with 403 "PERMISSION_DENIED", saying "Permission 'cloudkms.cryptoKeyVersions.useToSign' denied on resource 'projects/a-project/locations/europe-north1/keyRings/release-keys/cryptoKeys/release-pubbase-schryer/cryptoKeyVersions/1' (or it may not exist)."
+    When I sign the mu for "pubbase", approved by "schryer"
+    Then the refusal is a "KeyNotFound"
+    And the refusal's "status" is "403"
+    And it is refused, saying "infra/release-keys.json"
+
+  Scenario: KMS refusing is a refusal, with Google's status, and says where keys are granted
     Given KMS refuses "release-pubsign-schryer" with 403 "PERMISSION_DENIED"
     When I sign the mu for "pubsign", approved by "schryer"
     Then the refusal is a "KmsRefused"
+    And the refusal is not a KeyNotFound
     And the refusal's "error" is "PERMISSION_DENIED"
+    And it is refused, saying "infra/release-keys.json"
 
   Scenario Outline: An answer that fails a check is refused, and nothing in it is used
     Given KMS signs it with "release-pubsign-schryer", but <fault>

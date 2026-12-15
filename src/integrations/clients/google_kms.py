@@ -22,7 +22,9 @@ Identity provider's external_account for convergence-release-signer: a key
 file is refused, and so is any other account.
 
 KMS answering no is `KmsRefused`, `KeyNotFound` when there is no such key (a
-package or holder not yet in infra/release-keys.json); an answer that fails a
+package or holder not yet in infra/release-keys.json: a 404, or the 403 "or it
+may not exist" Google gives a caller granted only other keys); every refusal
+names infra/release-keys.json. An answer that fails a
 CRC32C check is `IntegrityError`; KMS failing or not answering is
 `Unavailable`.
 """
@@ -51,6 +53,8 @@ SIGNATURE_LENGTH = 4627
 PACKAGE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 # A GitHub login: letters, digits and single inner hyphens, at most 39.
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+# Google's words when the caller may not use a resource that may not be there.
+MAY_NOT_EXIST = re.compile(r"may not exist", re.IGNORECASE)
 # Cloud KMS's limit on a key's name.
 KEY_NAME_LENGTH = 63
 
@@ -69,7 +73,9 @@ class KmsRefused(Refused):
 
 class KeyNotFound(KmsRefused):
     """There is no such key, or key version: its package and holder are not in
-    shared-infra's infra/release-keys.json yet, or Terraform has not made it."""
+    shared-infra's infra/release-keys.json yet, or Terraform has not made it. KMS
+    says so with 404, or, as the signer is granted each key on its own, with 403
+    PERMISSION_DENIED "... (or it may not exist)"; `status` is which."""
 
 
 class IntegrityError(Refused):
@@ -158,11 +164,13 @@ class ReleaseSigner:
             repeatable=True))
         if not response.ok:
             status, message = _reason(response)
-            if response.status == 404:
-                raise KeyNotFound(f"no release key {name}: is {package} held by {login} in shared-infra's "
-                                  f"infra/release-keys.json, and applied? ({message or 'NOT_FOUND'})",
-                                  404, status or "NOT_FOUND")
-            raise KmsRefused(f"HTTP {response.status} {status} {message}".strip(), response.status, status)
+            hint = (f"is {package} held by {login} in shared-infra's infra/release-keys.json, and applied?")
+            # The signer is granted each key on its own, so for a key nobody made Google
+            # answers 403 PERMISSION_DENIED "... (or it may not exist)", not 404.
+            if response.status == 404 or (response.status == 403 and MAY_NOT_EXIST.search(message)):
+                raise KeyNotFound(f"no release key {name} that convergence-release-signer may use: {hint} "
+                                  f"({message or 'NOT_FOUND'})", response.status, status or "NOT_FOUND")
+            raise KmsRefused(f"HTTP {response.status} {status} {message}; {hint}".strip(), response.status, status)
         return _signature(response, name)
 
 
