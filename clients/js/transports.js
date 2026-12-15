@@ -12,6 +12,7 @@ export const RECORD = Object.freeze({
   "github.edit-pr": {"extends":"_github"},
   "github.repo-ops": {"extends":"_github","env":["GH_REPO","GH_HOST"],"secret":{"env":["GH_TOKEN","GITHUB_TOKEN"]}},
   "google.cloud": {"volatile":{"json":["$..createTime","$..updateTime","$..etag","$..uniqueId","$..validAfterTime"],"values":{"token":"\\bya29\\.[A-Za-z0-9._-]{8,}"}},"env":["CLOUDSDK_CORE_PROJECT"],"secret":{"env":["CLOUDSDK_AUTH_ACCESS_TOKEN"],"json":["$..private_key","$..privateKeyData"]}},
+  "google.kms": {"keep_headers":["Content-Type"],"volatile":{"json":["$..expireTime"],"values":{"token":"\\bya29\\.[A-Za-z0-9._-]{8,}"}},"secret":{"form":["subject_token"],"json":["$.access_token","$.accessToken"]}},
   "k8s.cluster": {"volatile":{"json":["$..creationTimestamp","$..uid","$..resourceVersion","$..generation"]},"secret":{"json":["$..data","$..stringData","$..token"]}},
   "local.tools": {"volatile":{"values":{"sha":"\\b[0-9a-f]{40}\\b"}},"secret":{"env":["GH_TOKEN","GITHUB_TOKEN","CARGO_REGISTRY_TOKEN","NODE_AUTH_TOKEN","NPM_TOKEN","UV_PUBLISH_TOKEN"]}},
 });
