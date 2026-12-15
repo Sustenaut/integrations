@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "google.kms: a new plugin with one operation, sign, and its client integrations.clients.google_kms. ReleaseSigner signs a release's mu with Cloud KMS asymmetricSign on release-<package>-<login> in the key ring release-keys, as convergence-release-signer through Workload Identity only. It checks the package and login against strict patterns before any call, sends mu as digest.externalMu with its CRC32C, checks KMS's CRC32Cs on the answer, and raises KeyNotFound, KmsRefused or IntegrityError. FakeReleaseSigner stands in for it in a program's tests"
-}
