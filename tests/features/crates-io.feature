@@ -34,6 +34,23 @@ Feature: The crates.io client: a crate's newest release
     When the newest release of the crate "serde" is asked for
     Then it is refused
 
+  Scenario Outline: crates.io failing or busy, after every try, is unavailable, not "no such crate"
+    Given the "crates.io" service answers "GET /api/v1/crates/serde" with <status>
+    When the newest release of the crate "serde" is asked for
+    Then it is refused, saying "crates-io.publish versions: HTTP <status>"
+    And the error is "Unavailable"
+
+    Examples:
+      | status |
+      | 503    |
+      | 429    |
+
+  Scenario: Any other answer that is not a crate is refused
+    Given the "crates.io" service answers "GET /api/v1/crates/serde" with 403
+    When the newest release of the crate "serde" is asked for
+    Then it is refused, saying "crates.io answered 403 for serde"
+    And the error is "Refused"
+
   Scenario: A name crates.io would not take is refused before asking
     When the newest release of the crate "../etc" is asked for
     Then it is refused, saying "is not a crate name"

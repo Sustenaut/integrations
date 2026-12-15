@@ -9,8 +9,9 @@ which crates.io asks every client for: no token.
 
 `latest` is the crate's newest stable release (`max_stable_version`), or its
 newest release when it has only pre-releases. A crate crates.io does not
-have is None. No answer after every try raises `Unavailable`, so a caller
-can tell "no such crate" from "could not ask".
+have is None. No answer, a 429 or a 5xx, after every try, raises
+`Unavailable`, so a caller can tell "no such crate" from "could not ask";
+any other answer that is not a crate raises `Refused`.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from ..calls import Caller, Check, Request
+from ..calls import Caller, Check, Refused, Request
 
 PLUGIN = "crates-io.publish"
 API = "https://crates.io/api/v1/crates"
@@ -40,7 +41,7 @@ class CratesIo:
         if response.status == 404:
             return None
         if not response.ok:
-            raise ValueError(f"crates.io answered {response.status} for {name}")
+            raise Refused(PLUGIN, "versions", f"crates.io answered {response.status} for {name}")
         crate = (response.json() or {}).get("crate") or {}
         return crate.get("max_stable_version") or crate.get("max_version") or None
 

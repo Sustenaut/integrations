@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from pytest_bdd import parsers, scenarios, when
+from pytest_bdd import parsers, scenarios, then, when
 
 from integrations.calls import Caller, Response
 from integrations.clients.crates_io import CratesIo, FakeCratesIo
@@ -46,3 +46,9 @@ def replayed(ctx, name):
 @when(parsers.parse('the fake is asked for the crate "{name}", knowing it at "{version}"'))
 def fake(ctx, name, version):
     ctx.attempt(lambda: FakeCratesIo({name: version}).latest(name))
+
+
+@then(parsers.parse('the error is "{kind}"'))
+def error_is(ctx, kind):
+    raised = ctx.outcome.refused.error if ctx.outcome.refused else None
+    assert type(raised).__name__ == kind, f"it raised {raised!r}"

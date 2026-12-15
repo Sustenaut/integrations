@@ -382,8 +382,9 @@ misspellings are its exit 65, which comes back as a refusal to read.
 `integrations.clients.crates_io` is `crates-io.publish`'s `versions` operation:
 `CratesIo(caller).latest(name)` is a crate's newest stable release on crates.io (its newest
 release when it has only pre-releases), read from the public API with a User-Agent and no
-token, or None when crates.io has no such crate. No answer raises `Unavailable`, so "no such
-crate" and "could not ask" stay apart. `FakeCratesIo` answers from a map of crate to version.
+token, or None when crates.io has no such crate. No answer, a 429 or a 5xx raises
+`Unavailable` after every try, so "no such crate" and "could not ask" stay apart; any other
+answer that is not a crate raises `Refused`. `FakeCratesIo` answers from a map of crate to version.
 
 `integrations.clients.exit` is `net.exit`': `Exits(caller).egress(node)` is the egress
 through the exit node a project has attached, so a checker's request leaves from that
