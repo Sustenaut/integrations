@@ -20,7 +20,7 @@ export const OPERATIONS = Object.freeze({
   "cloudflare.pages": {"deploy":{"class":"E","route":"reported"}},
   "cloudflare.r2": {"store":{"class":"H","route":"routed"}},
   "cloudflare.workers": {"deploy":{"class":"E","route":"reported"}},
-  "crates-io.publish": {"setup":{"class":"M","route":"none"},"publish":{"class":"E","route":"reported"}},
+  "crates-io.publish": {"setup":{"class":"M","route":"none"},"publish":{"class":"E","route":"reported"},"versions":{"class":"E","route":"routed","repeatable":true}},
   "crossref.lookup": {"lookup":{"class":"H","route":"routed"}},
   "desec.dns": {"reconcile":{"class":"E","route":"routed"}},
   "dns.lookup": {"lookup":{"class":"E","route":"reported","repeatable":true,"timeout":20}},

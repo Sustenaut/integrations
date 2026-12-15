@@ -233,6 +233,13 @@
         "src/integrations/clients/exit.py"
       ],
       "mode": "advisory"
+    },
+    {
+      "plugin": "crates-io.publish",
+      "paths": [
+        "src/integrations/clients/crates_io.py"
+      ],
+      "mode": "required"
     }
   ],
   "exclude": [
