@@ -1,0 +1,47 @@
+{
+  "id": "google.kms",
+  "provider": "Google",
+  "use": "Cloud KMS: a release's ML-DSA-87 signature, made from mu with the approver's release key",
+  "operations": [
+    {
+      "name": "sign",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
+    }
+  ],
+  "setup": [
+    "Name the package and its holder in shared-infra's infra/release-keys.json, which makes the key release-<package>-<login> in the key ring release-keys",
+    "Give the engine's release Jobs the credential of the Workload Identity provider \"release\", which acts as convergence-release-signer"
+  ],
+  "detect": {
+    "hosts": [
+      "cloudkms.googleapis.com"
+    ],
+    "patterns": [
+      "\\bintegrations\\.clients\\.google_kms\\b"
+    ]
+  },
+  "record": {
+    "keep_headers": [
+      "Content-Type"
+    ],
+    "volatile": {
+      "json": [
+        "$..expireTime"
+      ],
+      "values": {
+        "token": "\\bya29\\.[A-Za-z0-9._-]{8,}"
+      }
+    },
+    "secret": {
+      "form": [
+        "subject_token"
+      ],
+      "json": [
+        "$.access_token",
+        "$.accessToken"
+      ]
+    }
+  }
+}

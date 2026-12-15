@@ -11,6 +11,7 @@
     "Linear: issues and sync": ["linear.sync"],
     "Google: BigQuery": ["google.bigquery"],
     "Google: Cloud Monitoring": ["google.monitoring"],
+    "Google: Cloud KMS release signing": ["google.kms"],
     "Google: Calendar": ["google.calendar"],
     "Google: Firestore": ["google.firestore"],
     "Google: Cloud Run, IAP, Secret Manager, Artifact Registry, budget": ["google.cloud", "terraform.google"],

@@ -131,7 +131,15 @@
         "k8s/heartbeat-credential.yaml",
         "src/integrations/heartbeat.py",
         "src/integrations/ingest/google_token.py",
-        "clients/js/transports.js"
+        "clients/js/transports.js",
+        "src/integrations/clients/google_kms.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "google.kms",
+      "paths": [
+        "src/integrations/clients/google_kms.py"
       ],
       "mode": "required"
     },
