@@ -379,6 +379,12 @@ It reads only the status, and sends no token or cookie. `FakeLinks` answers from
 status. `codespell` is a local operation of `local.tools`: a replay runs it for real, and
 misspellings are its exit 65, which comes back as a refusal to read.
 
+`integrations.clients.crates_io` is `crates-io.publish`'s `versions` operation:
+`CratesIo(caller).latest(name)` is a crate's newest stable release on crates.io (its newest
+release when it has only pre-releases), read from the public API with a User-Agent and no
+token, or None when crates.io has no such crate. No answer raises `Unavailable`, so "no such
+crate" and "could not ask" stay apart. `FakeCratesIo` answers from a map of crate to version.
+
 `integrations.clients.exit` is `net.exit`': `Exits(caller).egress(node)` is the egress
 through the exit node a project has attached, so a checker's request leaves from that
 node's address and not the runner's (a host that refuses a datacenter's address answers

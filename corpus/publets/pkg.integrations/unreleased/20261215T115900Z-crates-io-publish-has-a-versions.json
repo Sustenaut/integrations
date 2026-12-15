@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "crates-io.publish has a `versions` operation, and `integrations.clients.crates_io`'s `CratesIo(caller).latest(name)` reads a crate's newest stable release from crates.io's public API through it (`FakeCratesIo` for tests), so a program checks crate versions through the Caller rather than its own HTTP."
+}

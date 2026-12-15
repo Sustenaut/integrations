@@ -12,6 +12,12 @@
       "name": "publish",
       "class": "E",
       "route": "reported"
+    },
+    {
+      "name": "versions",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
     }
   ],
   "setup": [
@@ -24,7 +30,9 @@
       "static.crates.io"
     ],
     "patterns": [
-      "\\bcargo publish\\b"
+      "\\bcargo publish\\b",
+      "\\bintegrations\\.clients\\.crates_io\\b",
+      "\\bclients\\.crates_io import\\b"
     ]
   }
 }
