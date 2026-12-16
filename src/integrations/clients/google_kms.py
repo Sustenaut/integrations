@@ -12,9 +12,12 @@ against the public key and the message.
 
     signer = ReleaseSigner(caller, credential)  # the "release" provider's external_account
     signature = signer.sign_mu("pubsign", "schryer", mu)
+    public = signer.public_key("pubsign", "schryer")
 
-One operation, asymmetricSign, and nothing else: no key is listed, made or
-changed here. The package and the login are checked against strict patterns
+Two operations, asymmetricSign and getPublicKey, and nothing else: no key is
+listed, made or changed here. `public_key` reads the key's ML-DSA-87 public key
+(FIPS 204 bytes, 2592) with its CRC32C, so the engine can check a request names
+the key it was enrolled with before it signs. The package and the login are checked against strict patterns
 before any call, so neither can reach another path. mu goes as
 `digest.externalMu` with its CRC32C, which KMS checks; the signature comes
 back with its own, which is checked here. The credential is the Workload
@@ -42,6 +45,7 @@ from ..calls import Caller, Refused, Request, Response
 from ..ingest.google_token import FederatedToken, project_of
 
 PLUGIN, OPERATION = "google.kms", "sign"
+PUBLIC_KEY = "public-key"
 API = "https://cloudkms.googleapis.com/v1"
 SCOPE = "https://www.googleapis.com/auth/cloudkms"
 ACCOUNT = "convergence-release-signer"
@@ -49,6 +53,8 @@ KEY_RING = "release-keys"
 LOCATION = "europe-north1"
 MU_LENGTH = 64
 SIGNATURE_LENGTH = 4627
+PUBLIC_KEY_LENGTH = 2592
+ALGORITHM = "PQ_SIGN_ML_DSA_87_EXTERNAL_MU"
 # A release.json package: lower-case words joined by single hyphens.
 PACKAGE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 # A GitHub login: letters, digits and single inner hyphens, at most 39.
@@ -66,8 +72,8 @@ class BadKey(ValueError):
 class KmsRefused(Refused):
     """KMS said no: `status` is its HTTP status, `error` its status name (PERMISSION_DENIED)."""
 
-    def __init__(self, detail: str, status: int | None = None, error: str = ""):
-        super().__init__(PLUGIN, OPERATION, detail)
+    def __init__(self, detail: str, status: int | None = None, error: str = "", operation: str = OPERATION):
+        super().__init__(PLUGIN, operation, detail)
         self.status, self.error = status, error
 
 
@@ -82,8 +88,8 @@ class IntegrityError(Refused):
     """KMS's answer failed a CRC32C check: what it signed, or what came back, is not
     what was meant. Nothing in it is used."""
 
-    def __init__(self, detail: str):
-        super().__init__(PLUGIN, OPERATION, detail)
+    def __init__(self, detail: str, operation: str = OPERATION):
+        super().__init__(PLUGIN, operation, detail)
 
 
 def crc32c(data: bytes) -> int:
@@ -163,15 +169,52 @@ class ReleaseSigner:
             {"Authorization": f"Bearer {self.token()}", "Content-Type": "application/json"}, body,
             repeatable=True))
         if not response.ok:
-            status, message = _reason(response)
-            hint = (f"is {package} held by {login} in shared-infra's infra/release-keys.json, and applied?")
-            # The signer is granted each key on its own, so for a key nobody made Google
-            # answers 403 PERMISSION_DENIED "... (or it may not exist)", not 404.
-            if response.status == 404 or (response.status == 403 and MAY_NOT_EXIST.search(message)):
-                raise KeyNotFound(f"no release key {name} that convergence-release-signer may use: {hint} "
-                                  f"({message or 'NOT_FOUND'})", response.status, status or "NOT_FOUND")
-            raise KmsRefused(f"HTTP {response.status} {status} {message}; {hint}".strip(), response.status, status)
+            _refuse(response, name, package, login, OPERATION)
         return _signature(response, name)
+
+    def public_key(self, package: str, login: str) -> bytes:
+        """The ML-DSA-87 public key of `login`'s key for `package`: the 2592 bytes FIPS 204
+        defines, read as NIST_PQC, its CRC32C checked, and refused unless KMS says it is
+        the external-mu ML-DSA-87 key version asked for."""
+        name = self.key_version(package, login)
+        response = self.caller.call(PLUGIN, PUBLIC_KEY, Request(
+            "GET", f"{API}/{name}/publicKey?publicKeyFormat=NIST_PQC",
+            {"Authorization": f"Bearer {self.token()}"}, b"", repeatable=True))
+        if not response.ok:
+            _refuse(response, name, package, login, PUBLIC_KEY)
+        return _public_key(response, name)
+
+
+def _refuse(response: Response, name: str, package: str, login: str, operation: str) -> None:
+    status, message = _reason(response)
+    hint = f"is {package} held by {login} in shared-infra's infra/release-keys.json, and applied?"
+    # The signer is granted each key on its own, so for a key nobody made Google
+    # answers 403 PERMISSION_DENIED "... (or it may not exist)", not 404.
+    if response.status == 404 or (response.status == 403 and MAY_NOT_EXIST.search(message)):
+        raise KeyNotFound(f"no release key {name} that convergence-release-signer may use: {hint} "
+                          f"({message or 'NOT_FOUND'})", response.status, status or "NOT_FOUND", operation)
+    raise KmsRefused(f"HTTP {response.status} {status} {message}; {hint}".strip(), response.status, status,
+                     operation)
+
+
+def _public_key(response: Response, name: str) -> bytes:
+    try:
+        answer = response.json() or {}
+        held = answer["publicKey"]
+        public = base64.b64decode(held["data"], validate=True)
+        crc = int(held["crc32cChecksum"])
+    except (ValueError, KeyError, TypeError) as e:
+        raise IntegrityError(f"KMS's public key cannot be read: {e}", PUBLIC_KEY) from None
+    if answer.get("name") != name:
+        raise IntegrityError(f"KMS answered for {answer.get('name')!r}, not {name}", PUBLIC_KEY)
+    if answer.get("algorithm") != ALGORITHM or answer.get("publicKeyFormat") != "NIST_PQC":
+        raise IntegrityError(f"KMS's key is {answer.get('algorithm')!r} as {answer.get('publicKeyFormat')!r}, "
+                             f"not {ALGORITHM} as NIST_PQC", PUBLIC_KEY)
+    if crc32c(public) != crc:
+        raise IntegrityError("KMS's public key does not match its CRC32C", PUBLIC_KEY)
+    if len(public) != PUBLIC_KEY_LENGTH:
+        raise IntegrityError(f"KMS's public key is {len(public)} bytes, not {PUBLIC_KEY_LENGTH}", PUBLIC_KEY)
+    return public
 
 
 def _signature(response: Response, name: str) -> bytes:
@@ -195,10 +238,12 @@ def _signature(response: Response, name: str) -> bytes:
 @dataclass
 class FakeReleaseSigner:
     """ReleaseSigner's methods, for a program's tests: `keys` maps a key's name
-    (release-<package>-<login>) to what signs mu with it; any other is KeyNotFound.
+    (release-<package>-<login>) to what signs mu with it, and `public` to its public
+key; any other is KeyNotFound.
     `signed` keeps each (key name, mu) asked for."""
 
     keys: dict[str, Callable[[bytes], bytes]] = field(default_factory=dict)
+    public: dict[str, bytes] = field(default_factory=dict)
     project: str = "a-project"
     location: str = LOCATION
     version: int = 1
@@ -216,3 +261,10 @@ class FakeReleaseSigner:
             raise KeyNotFound(f"no release key {self.key_version(package, login)} in the fake", 404, "NOT_FOUND")
         self.signed.append((name, bytes(mu)))
         return self.keys[name](bytes(mu))
+
+    def public_key(self, package: str, login: str) -> bytes:
+        name = key_name(package, login)
+        if name not in self.public:
+            raise KeyNotFound(f"no release key {self.key_version(package, login)} in the fake", 404, "NOT_FOUND",
+                              PUBLIC_KEY)
+        return self.public[name]

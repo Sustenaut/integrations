@@ -36,7 +36,7 @@ export const OPERATIONS = Object.freeze({
   "google.calendar": {"read":{"class":"H","route":"routed"}},
   "google.cloud": {"provision":{"class":"M","route":"none"},"deploy":{"class":"E","route":"reported"},"read":{"class":"E","route":"reported","repeatable":true},"write":{"class":"E","route":"reported"}},
   "google.firestore": {"read":{"class":"H","route":"routed"},"write":{"class":"H","route":"routed"}},
-  "google.kms": {"sign":{"class":"E","route":"routed","repeatable":true}},
+  "google.kms": {"sign":{"class":"E","route":"routed","repeatable":true},"public-key":{"class":"E","route":"routed","repeatable":true}},
   "google.monitoring": {"write":{"class":"S","route":"routed"}},
   "ilert.alert": {"alert":{"class":"E","route":"routed"}},
   "inwx.registrar": {"set-ds":{"class":"M","route":"none"}},

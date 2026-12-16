@@ -1,10 +1,16 @@
 {
   "id": "google.kms",
   "provider": "Google",
-  "use": "Cloud KMS: a release's ML-DSA-87 signature, made from mu with the approver's release key",
+  "use": "Cloud KMS: a release's ML-DSA-87 signature, made from mu with the approver's release key, and that key's public key",
   "operations": [
     {
       "name": "sign",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
+    },
+    {
+      "name": "public-key",
       "class": "E",
       "route": "routed",
       "repeatable": true

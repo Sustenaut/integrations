@@ -27,6 +27,8 @@ RELEASE = {"type": "external_account",
 KEYS = "/v1/projects/a-project/locations/europe-north1/keyRings/release-keys/cryptoKeys"
 # A stand-in signature of ML-DSA-87's length: KMS's is checked by pubsign, not here.
 SIGNATURE = bytes(i % 251 for i in range(4627))
+# A stand-in public key of ML-DSA-87's length.
+PUBLIC = bytes((i * 7) % 253 for i in range(2592))
 
 
 def fake(ctx, name):
@@ -142,7 +144,7 @@ def make_signer(ctx, credential):
 
 @given(parsers.parse('a fake release signer with the key "{key}"'))
 def fake_signer(ctx, key):
-    ctx.fake_signer = FakeReleaseSigner({key: lambda mu: b"signed:" + mu})
+    ctx.fake_signer = FakeReleaseSigner({key: lambda mu: b"signed:" + mu}, {key: b"public:" + key.encode()})
 
 
 @when(parsers.parse('the fake signs the mu for "{package}", approved by "{login}"'))
@@ -165,3 +167,66 @@ def sign_replaying(ctx, package, login, path):
         return shown(signed)
 
     ctx.attempt(replay)
+
+
+def public_path(key):
+    return f"GET {KEYS}/{key}/cryptoKeyVersions/1/publicKey?publicKeyFormat=NIST_PQC"
+
+
+def public_answer(key, *, public=PUBLIC, crc=None, name=None, algorithm="PQ_SIGN_ML_DSA_87_EXTERNAL_MU",
+                  held=True):
+    body = {"name": name or f"projects/a-project/locations/europe-north1/keyRings/release-keys/"
+                            f"cryptoKeys/{key}/cryptoKeyVersions/1",
+            "algorithm": algorithm, "publicKeyFormat": "NIST_PQC", "protectionLevel": "SOFTWARE", "pem": ""}
+    if held:
+        body["publicKey"] = {"data": base64.b64encode(public).decode(),
+                             "crc32cChecksum": str(crc32c(public) if crc is None else crc)}
+    return json.dumps(body)
+
+
+@given(parsers.parse('KMS holds the public key of "{key}"'))
+def kms_public(ctx, key):
+    fake(ctx, "cloudkms.googleapis.com").answer(public_path(key), 200, public_answer(key))
+
+
+PUBLIC_FAULTS = {
+    "the key changed on the way": lambda key: public_answer(key, public=b"\x01" + PUBLIC[1:], crc=crc32c(PUBLIC)),
+    "it answers for another key version": lambda key: public_answer(
+        key, name=f"projects/a-project/locations/europe-north1/keyRings/release-keys/cryptoKeys/{key}/cryptoKeyVersions/2"),
+    "the key is not an external-mu ML-DSA-87 key": lambda key: public_answer(key, algorithm="PQ_SIGN_ML_DSA_87"),
+    "the key is short": lambda key: public_answer(key, public=PUBLIC[:100]),
+    "the answer has no public key": lambda key: public_answer(key, held=False),
+}
+
+
+@given(parsers.parse('KMS holds the public key of "{key}", but {fault}'))
+def kms_public_badly(ctx, key, fault):
+    fake(ctx, "cloudkms.googleapis.com").answer(public_path(key), 200, PUBLIC_FAULTS[fault](key))
+
+
+@given(parsers.parse('KMS has no public key "{key}"'))
+def kms_no_public(ctx, key):
+    fake(ctx, "cloudkms.googleapis.com").answer(public_path(key), 404, json.dumps(
+        {"error": {"code": 404, "message": f"{KEYS}/{key} not found.", "status": "NOT_FOUND"}}))
+
+
+@given(parsers.parse('KMS refuses the public key of "{key}" with {status:d} "{error}"'))
+def kms_refuses_public(ctx, key, status, error):
+    fake(ctx, "cloudkms.googleapis.com").answer(public_path(key), status, json.dumps(
+        {"error": {"code": status, "message": "no", "status": error}}))
+
+
+def shown_public(public: bytes) -> str:
+    if public == PUBLIC:
+        return "the public key KMS holds"
+    return "the fake's public key" if public.startswith(b"public:") else f"another key: {public[:8].hex()}"
+
+
+@when(parsers.parse('I read the public key for "{package}", held by "{login}"'))
+def read_public(ctx, package, login):
+    ctx.attempt(lambda: shown_public(signer(ctx).public_key(package, login)))
+
+
+@when(parsers.parse('the fake reads the public key for "{package}", held by "{login}"'))
+def fake_reads_public(ctx, package, login):
+    ctx.attempt(lambda: shown_public(ctx.fake_signer.public_key(package, login)))

@@ -110,3 +110,42 @@ Feature: google.kms signs a release's mu with the approver's release key, and no
     When I sign the mu for "pubsign", approved by "schryer", replaying "tests/cassettes/google-kms/sign.json"
     Then the result is "the signature KMS made"
 
+
+  Scenario: The public key is read as NIST_PQC, its CRC32C checked
+    Given KMS holds the public key of "release-pubsign-schryer"
+    When I read the public key for "pubsign", held by "schryer"
+    Then the result is "the public key KMS holds"
+    And the "cloudkms.googleapis.com" service was asked "GET /v1/projects/a-project/locations/europe-north1/keyRings/release-keys/cryptoKeys/release-pubsign-schryer/cryptoKeyVersions/1/publicKey?publicKeyFormat=NIST_PQC" with the header "Authorization" set to "Bearer access-1"
+
+  Scenario Outline: A public key that fails a check is refused, and nothing in it is used
+    Given KMS holds the public key of "release-pubsign-schryer", but <fault>
+    When I read the public key for "pubsign", held by "schryer"
+    Then the refusal is a "IntegrityError"
+    And it is refused, saying "<says>"
+
+    Examples:
+      | fault                                  | says                                   |
+      | the key changed on the way             | does not match its CRC32C              |
+      | it answers for another key version     | KMS answered for                       |
+      | the key is not an external-mu ML-DSA-87 key | not PQ_SIGN_ML_DSA_87_EXTERNAL_MU |
+      | the key is short                       | not 2592                               |
+      | the answer has no public key           | cannot be read                         |
+
+  Scenario: The public key of a key nobody made is KeyNotFound
+    Given KMS has no public key "release-pubbase-schryer"
+    When I read the public key for "pubbase", held by "schryer"
+    Then the refusal is a "KeyNotFound"
+    And it is refused, saying "infra/release-keys.json"
+
+  Scenario: KMS refusing the public key read is a refusal, not KeyNotFound
+    Given KMS refuses the public key of "release-pubsign-schryer" with 400 "FAILED_PRECONDITION"
+    When I read the public key for "pubsign", held by "schryer"
+    Then the refusal is a "KmsRefused"
+    And the refusal is not a KeyNotFound
+
+  Scenario: The fake gives the public keys it is given
+    Given a fake release signer with the key "release-pubsign-schryer"
+    When the fake reads the public key for "pubsign", held by "schryer"
+    Then the result is "the fake's public key"
+    When the fake reads the public key for "pubbase", held by "schryer"
+    Then the refusal is a "KeyNotFound"
