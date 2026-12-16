@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "google.kms public-key: ReleaseSigner.public_key(package, login) reads a release key's ML-DSA-87 public key as NIST_PQC (2592 bytes), checks its CRC32C, its key version name and that KMS calls it PQ_SIGN_ML_DSA_87_EXTERNAL_MU, so the engine can compare it with the key object enrolled in a package's corpus before it signs; FakeReleaseSigner takes public keys too"
-}
