@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.5 is released as v0.27.5 from commit bfc1a7814cec3d79004f075fbfe5e687833567e3.",
+      "content": "integrations 0.27.6 is released as v0.27.6 from commit 40a2880b5799ec43988fa0e28522b6aace736b51.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.5",
+            "0.27.6",
             "",
             "",
-            "v0.27.5",
-            "bfc1a7814cec3d79004f075fbfe5e687833567e3"
+            "v0.27.6",
+            "40a2880b5799ec43988fa0e28522b6aace736b51"
           ]
         ]
       },
-      "scope": "the published release v0.27.5 of integrations",
+      "scope": "the published release v0.27.6 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "bfc1a7814cec3d79004f075fbfe5e687833567e3"
+          "revision": "40a2880b5799ec43988fa0e28522b6aace736b51"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.5 was released on 2026-12-15 from commit bfc1a7814cec3d79004f075fbfe5e687833567e3 with these changes.",
+      "content": "integrations 0.27.6 was released on 2026-12-16 from commit 40a2880b5799ec43988fa0e28522b6aace736b51 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,27 +58,23 @@
         "rows": [
           [
             "added",
-            "crates-io.publish has a `versions` operation, and `integrations.clients.crates_io`'s `CratesIo(caller).latest(name)` reads a crate's newest stable release from crates.io's public API through it (`FakeCratesIo` for tests), so a program checks crate versions through the Caller rather than its own HTTP."
-          ],
-          [
-            "added",
-            "google.kms: a new plugin with one operation, sign, and its client integrations.clients.google_kms. ReleaseSigner signs a release's mu with Cloud KMS asymmetricSign on release-<package>-<login> in the key ring release-keys, as convergence-release-signer through Workload Identity only. It checks the package and login against strict patterns before any call, sends mu as digest.externalMu with its CRC32C, checks KMS's CRC32Cs on the answer, and raises KeyNotFound, KmsRefused or IntegrityError. FakeReleaseSigner stands in for it in a program's tests"
+            "google.kms public-key: ReleaseSigner.public_key(package, login) reads a release key's ML-DSA-87 public key as NIST_PQC (2592 bytes), checks its CRC32C, its key version name and that KMS calls it PQ_SIGN_ML_DSA_87_EXTERNAL_MU, so the engine can compare it with the key object enrolled in a package's corpus before it signs; FakeReleaseSigner takes public keys too"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.5 of integrations",
+      "scope": "the published release v0.27.6 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "bfc1a7814cec3d79004f075fbfe5e687833567e3"
+          "revision": "40a2880b5799ec43988fa0e28522b6aace736b51"
         }
       ]
     }
   },
-  "created": "2026-12-15T00:00:00Z",
+  "created": "2026-12-16T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
