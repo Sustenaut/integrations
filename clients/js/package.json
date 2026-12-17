@@ -22,7 +22,6 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "js-yaml": "4.3.2",
-    "@sustenaut/integrations": "$@sustenaut/integrations",
-    "semver@>=7.0.0 <7.8.6": ">=7.8.6 <8.0.0"
+    "@sustenaut/integrations": "$@sustenaut/integrations"
   }
 }
