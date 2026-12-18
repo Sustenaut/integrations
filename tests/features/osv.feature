@@ -99,6 +99,60 @@ Feature: The OSV client: advisories for locked package versions
        {"introduced": "7.0.0", "last_affected": "7.8.5"}, {"introduced": "9.0.0"}]
       """
 
+  Scenario: An advisory its database withdrew says so, with OSV's time
+    Given the "api.osv.dev" service answers "POST /v1/querybatch" with 200 and:
+      """
+      {"results": [{"vulns": [{"id": "GHSA-aaaa-bbbb-cccc"}]}]}
+      """
+    And the "api.osv.dev" service answers "GET /v1/vulns/GHSA-aaaa-bbbb-cccc" with 200 and:
+      """
+      {"id": "GHSA-aaaa-bbbb-cccc", "withdrawn": "2026-12-12T08:00:00Z", "database_specific": {"github_reviewed": true},
+       "affected": [{"package": {"ecosystem": "npm", "name": "a"},
+                     "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "2.0.0"}]}]}]}
+      """
+    When OSV is asked about "npm" "a" "1.0.0"
+    Then the one advisory was withdrawn at "2026-12-12T08:00:00Z"
+
+  Scenario: An advisory still standing has no withdrawn time
+    Given the "api.osv.dev" service answers "POST /v1/querybatch" with 200 and:
+      """
+      {"results": [{"vulns": [{"id": "GHSA-3924-r96c-gp9w"}]}]}
+      """
+    When OSV is asked about "npm" "minimatch" "11.0.8"
+    Then the one advisory was not withdrawn
+
+  Scenario: Of the advisories a floor names, those withdrawn since are told, each read once
+    Given the "api.osv.dev" service answers "GET /v1/vulns/GHSA-aaaa-bbbb-cccc" with 200 and:
+      """
+      {"id": "GHSA-aaaa-bbbb-cccc", "withdrawn": "2026-12-12T08:00:00Z", "affected": []}
+      """
+    When OSV is asked which of "GHSA-3924-r96c-gp9w, GHSA-aaaa-bbbb-cccc, GHSA-aaaa-bbbb-cccc" were withdrawn
+    Then the withdrawn advisories are:
+      """
+      {"GHSA-aaaa-bbbb-cccc": "2026-12-12T08:00:00Z"}
+      """
+    And the "api.osv.dev" service was asked "GET /v1/vulns/GHSA-aaaa-bbbb-cccc" 1 times
+    And the calls recorded are:
+      | plugin    | operation | outcome |
+      | osv.audit | advisory  | ok      |
+      | osv.audit | advisory  | ok      |
+
+  Scenario: A withdrawn time that is not a time is refused
+    Given the "api.osv.dev" service answers "GET /v1/vulns/GHSA-aaaa-bbbb-cccc" with 200 and:
+      """
+      {"id": "GHSA-aaaa-bbbb-cccc", "withdrawn": 5, "affected": []}
+      """
+    When OSV is asked which of "GHSA-aaaa-bbbb-cccc" were withdrawn
+    Then it is refused, saying "has withdrawn 5"
+    And the error is "Refused"
+
+  Scenario: The fake tells what it was told was withdrawn
+    When the fake is asked which of "GHSA-aaaa-bbbb-cccc, GHSA-3924-r96c-gp9w" were withdrawn, knowing GHSA-aaaa-bbbb-cccc was
+    Then the withdrawn advisories are:
+      """
+      {"GHSA-aaaa-bbbb-cccc": "2026-12-12T08:00:00Z"}
+      """
+
   Scenario: An advisory naming two packages counts only for the one whose query it hit
     Given the "api.osv.dev" service answers "POST /v1/querybatch" with 200 and:
       """
