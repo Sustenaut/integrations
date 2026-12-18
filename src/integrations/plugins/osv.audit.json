@@ -1,12 +1,24 @@
 {
   "id": "osv.audit",
   "provider": "OSV",
-  "use": "Dependency audits",
+  "use": "Dependency audits and advisory lookups",
   "operations": [
     {
       "name": "audit",
       "class": "E",
       "route": "reported"
+    },
+    {
+      "name": "query",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
+    },
+    {
+      "name": "advisory",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
     }
   ],
   "setup": [],
@@ -16,6 +28,10 @@
     ],
     "actions": [
       "google/osv-scanner-action"
+    ],
+    "patterns": [
+      "\\bintegrations\\.clients\\.osv\\b",
+      "\\bclients\\.osv import\\b"
     ]
   }
 }
