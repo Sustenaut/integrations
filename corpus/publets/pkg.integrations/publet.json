@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.6 is released as v0.27.6 from commit 40a2880b5799ec43988fa0e28522b6aace736b51.",
+      "content": "integrations 0.27.7 is released as v0.27.7 from commit ae3fb9b290566d6076b0b8632d51318d75772fa2.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.6",
+            "0.27.7",
             "",
             "",
-            "v0.27.6",
-            "40a2880b5799ec43988fa0e28522b6aace736b51"
+            "v0.27.7",
+            "ae3fb9b290566d6076b0b8632d51318d75772fa2"
           ]
         ]
       },
-      "scope": "the published release v0.27.6 of integrations",
+      "scope": "the published release v0.27.7 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "40a2880b5799ec43988fa0e28522b6aace736b51"
+          "revision": "ae3fb9b290566d6076b0b8632d51318d75772fa2"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.6 was released on 2026-12-16 from commit 40a2880b5799ec43988fa0e28522b6aace736b51 with these changes.",
+      "content": "integrations 0.27.7 was released on 2026-12-18 from commit ae3fb9b290566d6076b0b8632d51318d75772fa2 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,23 @@
         "rows": [
           [
             "added",
-            "google.kms public-key: ReleaseSigner.public_key(package, login) reads a release key's ML-DSA-87 public key as NIST_PQC (2592 bytes), checks its CRC32C, its key version name and that KMS calls it PQ_SIGN_ML_DSA_87_EXTERNAL_MU, so the engine can compare it with the key object enrolled in a package's corpus before it signs; FakeReleaseSigner takes public keys too"
+            "github.edit-pr has a `dispatch` operation (class H, one try) for a workflow_dispatch, so the convergence engine can start fleet-wide workflows on time: a lost answer is looked up by the caller, never sent again, so no second run starts."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.6 of integrations",
+      "scope": "the published release v0.27.7 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "40a2880b5799ec43988fa0e28522b6aace736b51"
+          "revision": "ae3fb9b290566d6076b0b8632d51318d75772fa2"
         }
       ]
     }
   },
-  "created": "2026-12-16T00:00:00Z",
+  "created": "2026-12-18T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
