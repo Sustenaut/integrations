@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "github.edit-pr has a `dispatch` operation (class H, one try) for a workflow_dispatch, so the convergence engine can start fleet-wide workflows on time: a lost answer is looked up by the caller, never sent again, so no second run starts."
+}

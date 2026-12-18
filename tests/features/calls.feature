@@ -28,6 +28,15 @@ Feature: The wrapper every client call goes through, and the first clients
       | repo               | app      | plugin         | operation | request_id | status | outcome | bytes_out | bytes_in | retries | mode     | route  |
       | convergence-engine | upgrades | github.edit-pr | status    | id-1       | 201    | ok      | 0         | 20       | 0       | required | routed |
 
+  Scenario: A workflow dispatch is tried once, so a lost answer never starts a second run
+    Given a caller for "convergence-engine" in the app "fleet-runs"
+    And the "api.example" service answers "POST /x" with 502
+    When the caller calls "github.edit-pr" "dispatch" with "POST https://api.example/x"
+    Then it is refused, saying "github.edit-pr dispatch: HTTP 502"
+    And the calls recorded are:
+      | repo               | app        | plugin         | operation | request_id | status | outcome | bytes_out | bytes_in | retries | mode     | route  |
+      | convergence-engine | fleet-runs | github.edit-pr | dispatch  | id-1       | 502    | unavailable | 0         | 0        | 0       | required | routed |
+
   Scenario: A record holds no body, URL or token
     Given a caller for "a-repo" in the app "web"
     And the "api.example" service answers "POST /x" with 201 and:
