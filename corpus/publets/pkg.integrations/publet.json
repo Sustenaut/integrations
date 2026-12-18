@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.7 is released as v0.27.7 from commit ae3fb9b290566d6076b0b8632d51318d75772fa2.",
+      "content": "integrations 0.27.8 is released as v0.27.8 from commit 1e52f388a265434bce2e0a35d51aa777cdff3a4a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.7",
+            "0.27.8",
             "",
             "",
-            "v0.27.7",
-            "ae3fb9b290566d6076b0b8632d51318d75772fa2"
+            "v0.27.8",
+            "1e52f388a265434bce2e0a35d51aa777cdff3a4a"
           ]
         ]
       },
-      "scope": "the published release v0.27.7 of integrations",
+      "scope": "the published release v0.27.8 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "ae3fb9b290566d6076b0b8632d51318d75772fa2"
+          "revision": "1e52f388a265434bce2e0a35d51aa777cdff3a4a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.7 was released on 2026-12-18 from commit ae3fb9b290566d6076b0b8632d51318d75772fa2 with these changes.",
+      "content": "integrations 0.27.8 was released on 2026-12-18 from commit 1e52f388a265434bce2e0a35d51aa777cdff3a4a with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "added",
-            "github.edit-pr has a `dispatch` operation (class H, one try) for a workflow_dispatch, so the convergence engine can start fleet-wide workflows on time: a lost answer is looked up by the caller, never sent again, so no second run starts."
+            "`integrations.clients.osv`: `Osv(caller).advisories(packages)` reads the advisories OSV knows for locked npm, crates and PyPI versions (osv.audit's new `query` and `advisory` operations), with each advisory's affected ranges, aliases and source (`ghsa-reviewed`, `rustsec`, `pysec` or `other`), in the shape pubfleet's `floors --propose` takes"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.7 of integrations",
+      "scope": "the published release v0.27.8 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "ae3fb9b290566d6076b0b8632d51318d75772fa2"
+          "revision": "1e52f388a265434bce2e0a35d51aa777cdff3a4a"
         }
       ]
     }
