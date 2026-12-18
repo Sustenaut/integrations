@@ -116,14 +116,15 @@ class Osv:
             if ecosystem not in ECOSYSTEMS:
                 raise ValueError(f"{ecosystem!r} is not one of {', '.join(ECOSYSTEMS)}")
             queries.append({"package": {"ecosystem": ECOSYSTEMS[ecosystem], "name": name}, "version": version})
-        ids: list[str] = []
+        # Each advisory, with the packages whose own query OSV listed it for: an
+        # advisory naming two packages asked about counts only where it hit.
+        hits: dict[str, set[tuple[str, str]]] = {}
         for start in range(0, len(queries), BATCH):
-            for vid in self._ids(queries[start:start + BATCH]):
-                if vid not in ids:
-                    ids.append(vid)
-        asked = {(ECOSYSTEMS[e], n) for e, n, _ in packages}
+            for query, vid in self._ids(queries[start:start + BATCH]):
+                package = query["package"]
+                hits.setdefault(vid, set()).add((package["ecosystem"], package["name"]))
         found = []
-        for vid in ids:
+        for vid, asked in hits.items():
             record = self._record(vid)
             for affected in record.get("affected") or []:
                 package = affected.get("package") or {}
@@ -134,7 +135,8 @@ class Osv:
                                       tuple(record.get("aliases") or ())))
         return found
 
-    def _ids(self, queries: list[dict]) -> list[str]:
+    def _ids(self, queries: list[dict]) -> list[tuple[dict, str]]:
+        """Each (query, advisory id) OSV listed, over every page."""
         ids, pending = [], list(queries)
         for _ in range(PAGES):
             if not pending:
@@ -144,7 +146,8 @@ class Osv:
                 raise Refused(PLUGIN, "query", f"OSV answered {len(results)} results for {len(pending)} queries")
             again = []
             for query, result in zip(pending, results, strict=True):
-                ids.extend(v["id"] for v in (result or {}).get("vulns") or [] if ID.fullmatch(v.get("id", "")))
+                ids.extend((query, v["id"]) for v in (result or {}).get("vulns") or []
+                           if ID.fullmatch(v.get("id", "")))
                 if (result or {}).get("next_page_token"):
                     again.append({**query, "page_token": result["next_page_token"]})
             pending = again

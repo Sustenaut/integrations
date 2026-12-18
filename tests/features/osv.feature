@@ -6,6 +6,12 @@ Feature: The OSV client: advisories for locked package versions
   affected ranges, its aliases and its source, in the shape pubfleet's
   `floors --propose` takes. It sends a User-Agent and no token.
 
+  The fake service's answers are hand-written from OSV's documented API
+  (https://google.github.io/osv.dev/api/): api.osv.dev is not reachable from
+  where they were written. Before the nightly's advisories job relies on the
+  client, one real querybatch + vulns exchange (minimatch 11.0.8,
+  GHSA-3924-r96c-gp9w) is recorded from a laptop and checked against them.
+
   Background:
     Given the "api.osv.dev" service answers "GET /v1/vulns/GHSA-3924-r96c-gp9w" with 200 and:
       """
@@ -92,6 +98,22 @@ Feature: The OSV client: advisories for locked package versions
       [{"introduced": "0", "fixed": "5.7.3"}, {"introduced": "6.0.0", "fixed": "6.3.2"},
        {"introduced": "7.0.0", "last_affected": "7.8.5"}, {"introduced": "9.0.0"}]
       """
+
+  Scenario: An advisory naming two packages counts only for the one whose query it hit
+    Given the "api.osv.dev" service answers "POST /v1/querybatch" with 200 and:
+      """
+      {"results": [{"vulns": [{"id": "GHSA-aaaa-bbbb-cccc"}]}, {}]}
+      """
+    And the "api.osv.dev" service answers "GET /v1/vulns/GHSA-aaaa-bbbb-cccc" with 200 and:
+      """
+      {"id": "GHSA-aaaa-bbbb-cccc", "database_specific": {"github_reviewed": true},
+       "affected": [{"package": {"ecosystem": "npm", "name": "a"},
+                     "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "2.0.0"}]}]},
+                    {"package": {"ecosystem": "npm", "name": "b"},
+                     "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "2.0.0"}]}]}]}
+      """
+    When OSV is asked about both "npm" "a" "1.0.0" and "npm" "b" "3.0.0"
+    Then the one advisory's package is "a"
 
   Scenario: An advisory two packages share is read once
     Given the "api.osv.dev" service answers "POST /v1/querybatch" with 200 and:

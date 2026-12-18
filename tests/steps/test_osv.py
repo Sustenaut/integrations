@@ -56,6 +56,11 @@ def source_is(ctx, source):
     assert _one(ctx).source == source, f"its source is {_one(ctx).source}"
 
 
+@then(parsers.parse('the one advisory\'s package is "{package}"'))
+def package_is(ctx, package):
+    assert _one(ctx).package == package, f"its package is {_one(ctx).package}"
+
+
 @then("the one advisory's ranges are:")
 def ranges_are(ctx, docstring):
     got = [dict(r) for r in _one(ctx).affected]

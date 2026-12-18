@@ -394,7 +394,9 @@ affected ranges, aliases and `source`: `ghsa-reviewed`, `rustsec`, `pysec` or `o
 `Advisory.entry()` is an entry of pubfleet's `floors --propose` input; which sources may
 propose a floor is the caller's rule. A User-Agent and no token. No answer, a 429 or a 5xx
 raises `Unavailable` after every try; any other answer OSV does not document raises
-`Refused`. `FakeOsv` answers from a list of advisories and the versions they affect.
+`Refused`. `FakeOsv` answers from a list of advisories and the versions they affect. Its
+scenarios' answers are hand-written from OSV's documented API until a real exchange is
+recorded from a laptop (api.osv.dev is not reachable from cloud sessions).
 
 `integrations.clients.exit` is `net.exit`': `Exits(caller).egress(node)` is the egress
 through the exit node a project has attached, so a checker's request leaves from that
