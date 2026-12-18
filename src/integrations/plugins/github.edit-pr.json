@@ -24,6 +24,11 @@
       "route": "routed"
     },
     {
+      "name": "dispatch",
+      "class": "H",
+      "route": "routed"
+    },
+    {
       "name": "service-total",
       "class": "H",
       "route": "none"
@@ -36,7 +41,8 @@
   ],
   "setup": [
     "Install a GitHub App with contents and pull-request write on the target repository",
-    "For status: the App also needs Commit statuses write on the repository"
+    "For status: the App also needs Commit statuses write on the repository",
+    "For dispatch: the App also needs Actions write on the repository whose workflow it starts (one try: a lost answer is looked up, never sent again)"
   ],
   "detect": {
     "hosts": [
