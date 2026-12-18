@@ -29,6 +29,33 @@ def fake(ctx, ecosystem, name, version, vid):
     ctx.attempt(lambda: FakeOsv([known], {(ecosystem, name): {version}}).advisories([(ecosystem, name, version)]))
 
 
+@when(parsers.parse('OSV is asked which of "{ids}" were withdrawn'))
+def asked_withdrawn(ctx, ids):
+    ctx.attempt(lambda: Osv(caller(ctx)).withdrawn([i.strip() for i in ids.split(",")]))
+
+
+@when(parsers.parse('the fake is asked which of "{ids}" were withdrawn, knowing {vid} was'))
+def fake_withdrawn(ctx, ids, vid):
+    fake = FakeOsv(gone={vid: "2026-12-12T08:00:00Z"})
+    ctx.attempt(lambda: fake.withdrawn([i.strip() for i in ids.split(",")]))
+
+
+@then("the withdrawn advisories are:")
+def withdrawn_are(ctx, docstring):
+    assert ctx.refused is None, f"refused: {ctx.refused}"
+    assert ctx.result == json.loads(docstring), f"got {json.dumps(ctx.result)}"
+
+
+@then(parsers.parse('the one advisory was withdrawn at "{when}"'))
+def withdrawn_at(ctx, when):
+    assert _one(ctx).withdrawn == when, f"withdrawn {_one(ctx).withdrawn!r}"
+
+
+@then("the one advisory was not withdrawn")
+def not_withdrawn(ctx):
+    assert _one(ctx).withdrawn == "", f"withdrawn {_one(ctx).withdrawn!r}"
+
+
 def _found(ctx) -> list[Advisory]:
     assert ctx.refused is None, f"refused: {ctx.refused}"
     return ctx.result

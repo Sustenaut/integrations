@@ -7,7 +7,8 @@ token.
 
     osv = Osv(caller)
     found = osv.advisories([("npm", "minimatch", "11.0.8"), ("pypi", "urllib3", "2.5.0")])
-    [a.entry() for a in found]   # pubfleet `floors --propose` input entries
+    [a.entry() for a in found if not a.withdrawn]   # pubfleet `floors --propose` input entries
+    osv.withdrawn(["GHSA-3924-r96c-gp9w"])          # {id: when} for those OSV withdrew
 
 A package is (ecosystem, name, version) with the fleet's ecosystem names:
 `npm`, `crates`, `pypi`. `advisories` asks OSV's `querybatch` which
@@ -22,7 +23,11 @@ with the package's affected ranges (`introduced` with `fixed` or
 - `other`: anything else (an unreviewed GHSA, a distribution's record ...).
 
 Only the first three may propose a floor (David, 2026-12-15); the client
-reports every source and leaves that rule to its caller. No answer, a 429
+reports every source and leaves that rule to its caller. An advisory its
+database withdrew keeps OSV's `withdrawn` time on `Advisory.withdrawn`; it
+must propose nothing, and `withdrawn(ids)` says which of the advisories a
+floor names were withdrawn since. `Advisory.fixed` is true for a range that
+ends at `last_affected` too; only a `fixed` event names a version to raise to. No answer, a 429
 or a 5xx, after every try, raises `Unavailable`; any other answer that is
 not what OSV documents raises `Refused`.
 """
@@ -57,6 +62,8 @@ class Advisory:
     affected: tuple[dict, ...]
     source: str
     aliases: tuple[str, ...] = ()
+    # OSV's `withdrawn` time, when the advisory's database withdrew it.
+    withdrawn: str = ""
 
     @property
     def fixed(self) -> bool:
@@ -81,6 +88,15 @@ def source(record: dict) -> str:
     if vid.startswith("GHSA-") and (record.get("database_specific") or {}).get("github_reviewed") is True:
         return "ghsa-reviewed"
     return "other"
+
+
+def withdrawn_at(record: dict) -> str:
+    when = record.get("withdrawn")
+    if when is None:
+        return ""
+    if not isinstance(when, str) or not when:
+        raise Refused(PLUGIN, "advisory", f"OSV's record for {record.get('id')} has withdrawn {when!r}")
+    return when
 
 
 def ranges(affected: dict) -> list[dict]:
@@ -132,8 +148,19 @@ class Osv:
                 if key not in asked:
                     continue
                 found.append(Advisory(vid, FLEET[key[0]], key[1], tuple(ranges(affected)), source(record),
-                                      tuple(record.get("aliases") or ())))
+                                      tuple(record.get("aliases") or ()), withdrawn_at(record)))
         return found
+
+    def withdrawn(self, ids: list[str]) -> dict[str, str]:
+        """Of these advisory ids, those OSV's records say were withdrawn,
+        with when; each is read once through `advisory`."""
+        out = {}
+        for vid in dict.fromkeys(ids):
+            if not ID.fullmatch(vid):
+                raise ValueError(f"{vid!r} is not an OSV id")
+            if when := withdrawn_at(self._record(vid)):
+                out[vid] = when
+        return out
 
     def _ids(self, queries: list[dict]) -> list[tuple[dict, str]]:
         """Each (query, advisory id) OSV listed, over every page."""
@@ -190,11 +217,16 @@ class FakeOsv:
     known: list[Advisory] = field(default_factory=list)
     affected_versions: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     asked: list[tuple[str, str, str]] = field(default_factory=list)
+    # Advisory id -> OSV's withdrawn time, for `withdrawn`.
+    gone: dict[str, str] = field(default_factory=dict)
 
     def advisories(self, packages: list[tuple[str, str, str]]) -> list[Advisory]:
         self.asked.extend(packages)
         hit = {(e, n) for e, n, v in packages if v in self.affected_versions.get((e, n), set())}
         return [a for a in self.known if (a.ecosystem, a.package) in hit]
+
+    def withdrawn(self, ids: list[str]) -> dict[str, str]:
+        return {i: self.gone[i] for i in dict.fromkeys(ids) if i in self.gone}
 
     def check(self) -> Check:
         return Check(PLUGIN, True)
