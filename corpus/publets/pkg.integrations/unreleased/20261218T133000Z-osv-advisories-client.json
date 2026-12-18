@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`integrations.clients.osv`: `Osv(caller).advisories(packages)` reads the advisories OSV knows for locked npm, crates and PyPI versions (osv.audit's new `query` and `advisory` operations), with each advisory's affected ranges, aliases and source (`ghsa-reviewed`, `rustsec`, `pysec` or `other`), in the shape pubfleet's `floors --propose` takes"
+}

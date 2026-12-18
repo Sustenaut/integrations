@@ -386,6 +386,16 @@ token, or None when crates.io has no such crate. No answer, a 429 or a 5xx raise
 `Unavailable` after every try, so "no such crate" and "could not ask" stay apart; any other
 answer that is not a crate raises `Refused`. `FakeCratesIo` answers from a map of crate to version.
 
+`integrations.clients.osv` is `osv.audit`'s `query` and `advisory` operations:
+`Osv(caller).advisories([(ecosystem, name, version), ...])` asks OSV's public `querybatch`
+which advisories affect each locked version (ecosystems `npm`, `crates`, `pypi`), reads each
+advisory once, and returns one `Advisory` per advisory and package asked about, with its
+affected ranges, aliases and `source`: `ghsa-reviewed`, `rustsec`, `pysec` or `other`.
+`Advisory.entry()` is an entry of pubfleet's `floors --propose` input; which sources may
+propose a floor is the caller's rule. A User-Agent and no token. No answer, a 429 or a 5xx
+raises `Unavailable` after every try; any other answer OSV does not document raises
+`Refused`. `FakeOsv` answers from a list of advisories and the versions they affect.
+
 `integrations.clients.exit` is `net.exit`': `Exits(caller).egress(node)` is the egress
 through the exit node a project has attached, so a checker's request leaves from that
 node's address and not the runner's (a host that refuses a datacenter's address answers

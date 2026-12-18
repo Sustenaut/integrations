@@ -245,7 +245,15 @@
     {
       "plugin": "crates-io.publish",
       "paths": [
-        "src/integrations/clients/crates_io.py"
+        "src/integrations/clients/crates_io.py",
+        "src/integrations/clients/osv.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "osv.audit",
+      "paths": [
+        "src/integrations/clients/osv.py"
       ],
       "mode": "required"
     }

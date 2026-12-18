@@ -50,7 +50,7 @@ export const OPERATIONS = Object.freeze({
   "netdata.monitor": {"alert":{"class":"E","route":"reported"}},
   "npm.publish": {"setup":{"class":"M","route":"none"},"publish":{"class":"E","route":"reported"}},
   "openssf.scorecard": {"read":{"class":"S","route":"routed"}},
-  "osv.audit": {"audit":{"class":"E","route":"reported"}},
+  "osv.audit": {"audit":{"class":"E","route":"reported"},"query":{"class":"E","route":"routed","repeatable":true},"advisory":{"class":"E","route":"routed","repeatable":true}},
   "pypi.publish": {"setup":{"class":"M","route":"none"},"publish":{"class":"E","route":"reported"}},
   "slack.channel-heal": {"list":{"class":"S","route":"routed"},"change":{"class":"S","route":"routed"},"check":{"class":"S","route":"routed"}},
   "slack.post": {"post":{"class":"E","route":"routed"},"check":{"class":"S","route":"routed"}},
