@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.8 is released as v0.27.8 from commit 1e52f388a265434bce2e0a35d51aa777cdff3a4a.",
+      "content": "integrations 0.27.9 is released as v0.27.9 from commit ca0bb87ec081cc51ab14d52df0eb75287b173a10.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.8",
+            "0.27.9",
             "",
             "",
-            "v0.27.8",
-            "1e52f388a265434bce2e0a35d51aa777cdff3a4a"
+            "v0.27.9",
+            "ca0bb87ec081cc51ab14d52df0eb75287b173a10"
           ]
         ]
       },
-      "scope": "the published release v0.27.8 of integrations",
+      "scope": "the published release v0.27.9 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "1e52f388a265434bce2e0a35d51aa777cdff3a4a"
+          "revision": "ca0bb87ec081cc51ab14d52df0eb75287b173a10"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.8 was released on 2026-12-18 from commit 1e52f388a265434bce2e0a35d51aa777cdff3a4a with these changes.",
+      "content": "integrations 0.27.9 was released on 2026-12-19 from commit ca0bb87ec081cc51ab14d52df0eb75287b173a10 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,27 @@
         "rows": [
           [
             "added",
-            "`integrations.clients.osv`: `Osv(caller).advisories(packages)` reads the advisories OSV knows for locked npm, crates and PyPI versions (osv.audit's new `query` and `advisory` operations), with each advisory's affected ranges, aliases and source (`ghsa-reviewed`, `rustsec`, `pysec` or `other`), in the shape pubfleet's `floors --propose` takes"
+            "`integrations.clients.osv`: an advisory its database withdrew carries OSV's `withdrawn` time on `Advisory.withdrawn`, and `Osv(caller).withdrawn(ids)` says which of the given advisories were withdrawn, so a withdrawn advisory proposes no floor and one a floor names can be taken out"
+          ],
+          [
+            "fixed",
+            "`integrations.clients.osv`: an advisory that lists one package in several `affected` entries (GitHub's records give each vulnerable range its own) is one `Advisory` with every range, not one per entry, so a floor proposed from it is the highest fix, not the first entry's"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.8 of integrations",
+      "scope": "the published release v0.27.9 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "1e52f388a265434bce2e0a35d51aa777cdff3a4a"
+          "revision": "ca0bb87ec081cc51ab14d52df0eb75287b173a10"
         }
       ]
     }
   },
-  "created": "2026-12-18T00:00:00Z",
+  "created": "2026-12-19T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
