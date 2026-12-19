@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`integrations.clients.osv`: an advisory its database withdrew carries OSV's `withdrawn` time on `Advisory.withdrawn`, and `Osv(caller).withdrawn(ids)` says which of the given advisories were withdrawn, so a withdrawn advisory proposes no floor and one a floor names can be taken out"
-}
