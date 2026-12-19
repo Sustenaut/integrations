@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`cargo public-api` is a local.tools cargo-local operation, so pubdep can read a Rust crate's public surface through Programs and run it for real in replay."
-}

@@ -3,8 +3,8 @@
   "corpus": {
     "domain": "pub:sha2-256:25d3iiaxyczcpiri6rjgup73zutbbzmpozqodclupbasc6rgqvsq",
     "generation": {
-      "cid": "pub:sha2-256:ogycgd3akiuey22ojttfeoxoaymksuu67c3mrydilb75ypdcvsbq",
-      "index": 46
+      "cid": "pub:sha2-256:xtz4x2ltkklq2tmef475kwxpyozzw4csbw27s6tx4e7w5vnsk44a",
+      "index": 47
     },
     "imports": {},
     "key": "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca",
@@ -18,8 +18,8 @@
     ]
   },
   "publets": [
-    {"slug": "pkg.integrations", "kind": "doc", "tag": "PKG-INTEGR-11-2026", "source": "publets/pkg.integrations", "cid": "pub:sha2-384:khzhwyccaffh35sggwaafnqup66jmd2t6jhfi4dioop674i2yf62z6yjcnhxcpn4horefs5psjwmu", "genesis": "pub:sha2-256:o7ufmvzbtuz7m62jg3c2vpbfc2hg2z5jdahnhvoqj7jau7v6gwqq", "deps": ["pkg.integrations#identity", "pkg.integrations#release"]},
-    {"slug": "pkg.integrations#identity", "kind": "claim", "source": "publets/pkg.integrations", "cid": "pub:sha2-384:7qu4twbszyxpcg5pjhoyusjd53cne3pfal553l5n6r4ln64fxh5rqqztrrdigvvzddf2yail3affm", "genesis": "pub:sha2-256:ok72dncwrxzpzowea4v6nrqzwgbylmrugprt7apx3sngsq4wopsa", "deps": []},
-    {"slug": "pkg.integrations#release", "kind": "claim", "source": "publets/pkg.integrations", "cid": "pub:sha2-384:6zpp3r4jqaa3rgagk2zzkxr3oq2aszctg65xczcmm6tqgwt7bh2nthpwqdxkxdalsepnvqxp4foem", "genesis": "pub:sha2-256:nujmis3wdimlghoomj753vos5shl37vzatxoy2jgigkf5lor3ama", "deps": ["pkg.integrations#identity"]}
+    {"slug": "pkg.integrations", "kind": "doc", "tag": "PKG-INTEGR-11-2026", "source": "publets/pkg.integrations", "cid": "pub:sha2-384:vaufvz6du5fdynivkry5ztzgg4b37v7ddpyheuu7vjyygirwh5bmkvqk4ldxqsaxu7mfc2wl7pizg", "genesis": "pub:sha2-256:o7ufmvzbtuz7m62jg3c2vpbfc2hg2z5jdahnhvoqj7jau7v6gwqq", "deps": ["pkg.integrations#identity", "pkg.integrations#release"]},
+    {"slug": "pkg.integrations#identity", "kind": "claim", "source": "publets/pkg.integrations", "cid": "pub:sha2-384:ifvyskkd5fpn6rbf6sgmfnbyhtak27dvohakz5ukqkbxkugqdfvqo7c4wbahosmaiw5ujavxsdyjk", "genesis": "pub:sha2-256:ok72dncwrxzpzowea4v6nrqzwgbylmrugprt7apx3sngsq4wopsa", "deps": []},
+    {"slug": "pkg.integrations#release", "kind": "claim", "source": "publets/pkg.integrations", "cid": "pub:sha2-384:n3b3a3lf65px47tjxamjl2txuy4nqtzuqjv6fvwvdns4jpcjfxka2qi553mrvxeoyl3h5dmqyoeto", "genesis": "pub:sha2-256:nujmis3wdimlghoomj753vos5shl37vzatxoy2jgigkf5lor3ama", "deps": ["pkg.integrations#identity"]}
   ]
 }

@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.10 is released as v0.27.10 from commit aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a.",
+      "content": "integrations 0.27.11 is released as v0.27.11 from commit 2dc162e8d627ec1affefd67ab8699a12b4da438a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.10",
+            "0.27.11",
             "",
             "",
-            "v0.27.10",
-            "aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a"
+            "v0.27.11",
+            "2dc162e8d627ec1affefd67ab8699a12b4da438a"
           ]
         ]
       },
-      "scope": "the published release v0.27.10 of integrations",
+      "scope": "the published release v0.27.11 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a"
+          "revision": "2dc162e8d627ec1affefd67ab8699a12b4da438a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.10 was released on 2026-12-19 from commit aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a with these changes.",
+      "content": "integrations 0.27.11 was released on 2026-12-19 from commit 2dc162e8d627ec1affefd67ab8699a12b4da438a with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "added",
-            "Ingest loads the convergence engine's fleet runs (looks and starts) from the fleet-runs tenant into a dataset's fleet_runs table, named in INGEST_BUFFERS."
+            "`cargo public-api` is a local.tools cargo-local operation, so pubdep can read a Rust crate's public surface through Programs and run it for real in replay."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.10 of integrations",
+      "scope": "the published release v0.27.11 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a"
+          "revision": "2dc162e8d627ec1affefd67ab8699a12b4da438a"
         }
       ]
     }
