@@ -218,6 +218,21 @@ Feature: Programs, run through the Caller as any other call
       | plugin      | operation   | outcome |
       | local.tools | cargo-local | ok      |
 
+  Scenario: cargo public-api is a local operation, run for real in replay
+    Given a program "cargo" that runs:
+      """
+      echo "$1 $RUSTC_BOOTSTRAP $CARGO_NET_OFFLINE"
+      """
+    And a cassette "c.json" of no calls
+    And the environment sets "INTEGRATIONS_MODE" to "replay"
+    And the environment sets "INTEGRATIONS_CASSETTE" to "c.json" in the scratch directory
+    And the environment sets "RUSTC_BOOTSTRAP" to "1"
+    When a caller runs "local.tools" "cargo-local" as "cargo public-api -sss --all-features"
+    Then the result's "stdout" is "public-api 1 true"
+    And the program's call records are:
+      | plugin      | operation   | outcome |
+      | local.tools | cargo-local | ok      |
+
   Scenario: codespell is a local operation: run for real in replay, its finding a refusal to read
     Given a program "codespell" that runs:
       """
