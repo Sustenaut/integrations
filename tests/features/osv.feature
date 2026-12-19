@@ -8,9 +8,12 @@ Feature: The OSV client: advisories for locked package versions
 
   The fake service's answers are hand-written from OSV's documented API
   (https://google.github.io/osv.dev/api/): api.osv.dev is not reachable from
-  where they were written. Before the nightly's advisories job relies on the
-  client, one real querybatch + vulns exchange (minimatch 11.0.8,
-  GHSA-3924-r96c-gp9w) is recorded from a laptop and checked against them.
+  where they were written. A real exchange from a laptop on 2026-12-19 (curl:
+  querybatch for minimatch 11.0.8 and 11.0.10 and semver 7.8.5, then each
+  advisory) matched the minimatch answers below field for field, and showed
+  GitHub's records listing a package once per range; that scenario transcribes
+  it. `pubtest record` makes them real recordings (integrations' record mode
+  runs only under pubtest).
 
   Background:
     Given the "api.osv.dev" service answers "GET /v1/vulns/GHSA-3924-r96c-gp9w" with 200 and:
@@ -151,6 +154,35 @@ Feature: The OSV client: advisories for locked package versions
     Then the withdrawn advisories are:
       """
       {"GHSA-aaaa-bbbb-cccc": "2026-12-12T08:00:00Z"}
+      """
+
+  Scenario: One package listed in several affected entries is one advisory with every range
+    # As OSV answered for GHSA-rfgr-cjwv-66j6 on 2026-12-19 (curl from a laptop; the
+    # fields that matter, transcribed): GitHub's record gives each range its own entry.
+    Given the "api.osv.dev" service answers "POST /v1/querybatch" with 200 and:
+      """
+      {"results": [{"vulns": [{"id": "GHSA-rfgr-cjwv-66j6", "modified": "2026-12-15T21:30:07.545424Z"}]}]}
+      """
+    And the "api.osv.dev" service answers "GET /v1/vulns/GHSA-rfgr-cjwv-66j6" with 200 and:
+      """
+      {"id": "GHSA-rfgr-cjwv-66j6", "aliases": ["CVE-2026-137201"],
+       "database_specific": {"cwe_ids": ["CWE-400", "CWE-770"], "severity": "MODERATE", "github_reviewed": true,
+                             "github_reviewed_at": "2026-12-15T21:16:58Z", "nvd_published_at": "2026-12-15T18:17:52Z"},
+       "affected": [
+         {"package": {"name": "semver", "ecosystem": "npm", "purl": "pkg:npm/semver"},
+          "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "5.7.3"}]}]},
+         {"package": {"name": "semver", "ecosystem": "npm", "purl": "pkg:npm/semver"},
+          "ranges": [{"type": "SEMVER", "events": [{"introduced": "6.0.0"}, {"fixed": "6.3.2"}]}]},
+         {"package": {"name": "semver", "ecosystem": "npm", "purl": "pkg:npm/semver"},
+          "ranges": [{"type": "SEMVER", "events": [{"introduced": "7.0.0"}, {"fixed": "7.8.6"}]}]}]}
+      """
+    When OSV is asked about "npm" "semver" "7.8.5"
+    Then the advisories are:
+      """
+      [{"id": "GHSA-rfgr-cjwv-66j6", "ecosystem": "npm", "package": "semver",
+        "affected": [{"introduced": "0", "fixed": "5.7.3"}, {"introduced": "6.0.0", "fixed": "6.3.2"},
+                     {"introduced": "7.0.0", "fixed": "7.8.6"}],
+        "source": "ghsa-reviewed", "aliases": ["CVE-2026-137201"]}]
       """
 
   Scenario: An advisory naming two packages counts only for the one whose query it hit

@@ -14,7 +14,7 @@ A package is (ecosystem, name, version) with the fleet's ecosystem names:
 `npm`, `crates`, `pypi`. `advisories` asks OSV's `querybatch` which
 advisories affect each version, then reads each advisory once. It returns
 one `Advisory` per advisory and package it affects among those asked about,
-with the package's affected ranges (`introduced` with `fixed` or
+with the package's affected ranges from every `affected` entry that names it (`introduced` with `fixed` or
 `last_affected`; an open range has `introduced` alone) and its `source`:
 
 - `ghsa-reviewed`: a GitHub advisory GitHub has reviewed;
@@ -142,12 +142,16 @@ class Osv:
         found = []
         for vid, asked in hits.items():
             record = self._record(vid)
+            # OSV may list one package in several `affected` entries (GitHub's records give
+            # each vulnerable range its own): their ranges are one advisory's.
+            by_package: dict[tuple[str, str], list[dict]] = {}
             for affected in record.get("affected") or []:
                 package = affected.get("package") or {}
                 key = (package.get("ecosystem"), package.get("name"))
-                if key not in asked:
-                    continue
-                found.append(Advisory(vid, FLEET[key[0]], key[1], tuple(ranges(affected)), source(record),
+                if key in asked:
+                    by_package.setdefault(key, []).extend(ranges(affected))
+            for key, spans in by_package.items():
+                found.append(Advisory(vid, FLEET[key[0]], key[1], tuple(spans), source(record),
                                       tuple(record.get("aliases") or ()), withdrawn_at(record)))
         return found
 
