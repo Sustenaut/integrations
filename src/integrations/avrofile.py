@@ -164,6 +164,42 @@ def decode_need_states(data: bytes) -> list[dict]:
     return list(fastavro.reader(io.BytesIO(data), NEED_STATE_SCHEMA))
 
 
+# The convergence engine's fleet runs, as it writes them to the fleet-runs tenant: a `look`
+# row per declared run every 30 minutes (the time it will start next, and the fleet-runs.json
+# commit it read), and a `start` row each
+# time one of its starts changes state (dispatched, not-started, skipped, lost, then GitHub's
+# own states), with why; the columns of convergence.fleet_runs, for observability's
+# fleet_run_silent and fleet_run_unstarted rules. slot is empty for a change or a person.
+FLEET_RUN_SCHEMA = fastavro.parse_schema({
+    "type": "record", "name": "fleet_run", "fields": [
+        {"name": "observed_at", "type": _TIME},
+        {"name": "kind", "type": "string"},
+        {"name": "run", "type": "string"},
+        {"name": "workflow", "type": "string"},
+        {"name": "state_repository", "type": "string"},
+        {"name": "state_commit", "type": "string"},
+        {"name": "slot", "type": ["null", _TIME]},
+        {"name": "late_after_minutes", "type": "long"},
+        {"name": "start_kind", "type": "string"},
+        {"name": "state", "type": "string"},
+        {"name": "why", "type": "string"},
+        {"name": "github_run", "type": "long"},
+        {"name": "by", "type": "string"},
+    ]})
+
+
+def encode_fleet_runs(rows: list[dict]) -> bytes:
+    """Fleet runs as one file to load; the same rows always give the same bytes."""
+    out = io.BytesIO()
+    marker = hashlib.sha256(repr(sorted(map(repr, rows))).encode()).digest()[:16]
+    fastavro.writer(out, FLEET_RUN_SCHEMA, rows, codec="deflate", sync_marker=marker)
+    return out.getvalue()
+
+
+def decode_fleet_runs(data: bytes) -> list[dict]:
+    return list(fastavro.reader(io.BytesIO(data), FLEET_RUN_SCHEMA))
+
+
 # The platform's checks of each repository against pubrules, as release-controlplane's nightly
 # writes them to the pubrules-checks tenant: one row per repository per check per night,
 # passes as well as failures, the columns of platform.pubrules_checks, for observability's

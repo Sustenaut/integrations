@@ -13,10 +13,9 @@ import re
 import threading
 from datetime import datetime, timezone
 
-from integrations.avrofile import (decode_doc_link_checks, decode_need_states,
-                                   decode_pubrules_checks, decode_signals, encode, encode_ci_jobs,
-                                   encode_cluster_usage, encode_doc_link_checks, encode_need_states,
-                                   encode_pubrules_checks, encode_signals)
+from integrations.avrofile import (decode_doc_link_checks, decode_fleet_runs, decode_need_states, decode_pubrules_checks,
+                                   decode_signals, encode, encode_ci_jobs, encode_cluster_usage, encode_doc_link_checks,
+                                   encode_fleet_runs, encode_need_states, encode_pubrules_checks, encode_signals)
 from integrations.calls import Caller, MemorySink
 from integrations.ingest.bigquery import JOBS_PER_TABLE_PER_DAY, STATUS_TABLE, BigQueryLoader, JobBudget
 from integrations.ingest.inbox import KINDS, Inbox, Scanner, Waiting
@@ -63,6 +62,14 @@ def doc_link_check(doc: str, **fields) -> dict:
             "pubdoc": "0.8.0", "run_url": "", **fields}
 
 
+def fleet_run(run: str, **fields) -> dict:
+    return {"observed_at": CHECKED, "kind": "start", "run": run,
+            "workflow": "example-org/release/.github/workflows/nightly.yml", "state_repository": "example-org/state",
+            "state_commit": "abc123",
+            "slot": CHECKED, "late_after_minutes": 360, "start_kind": "time", "state": "dispatched", "why": "",
+            "github_run": 0, "by": "schedule", **fields}
+
+
 def ci_job() -> bytes:
     from integrations.ci_usage.jobs import row  # noqa: PLC0415
     job = {"id": 1, "run_id": 2, "name": "test", "created_at": "2027-01-15T02:30:00Z",
@@ -87,6 +94,9 @@ CONTENTS = {
     "doc link check a failed and doc link check b unchecked": lambda: encode_doc_link_checks(
         [doc_link_check("p/a", status="failed", findings="a.md:1: https://x.example: HTTP 404"),
          doc_link_check("p/b", status="unchecked", notes="exit unavailable: offline")]),
+    "a look of nightly and a start of security not started": lambda: encode_fleet_runs(
+        [fleet_run("nightly", kind="look", start_kind="", state=""),
+         fleet_run("security", state="not-started", why="github.app-token mint-in-app: HTTP 422")]),
     "a node using 400 millicores": lambda: encode_cluster_usage(
         [{"observed_at": CHECKED, "kind": "node", "node": "n", "cpu_millicores": 400}]),
 }
@@ -100,6 +110,8 @@ ROWS = {
                         lambda: [pubrules_check(1), pubrules_check(2, check="sync", status="fail")]),
     "doc link checks": (encode_doc_link_checks, decode_doc_link_checks,
                         lambda: [doc_link_check("p/a"), doc_link_check("p/b", status="unchecked", advisory=False)]),
+    "fleet runs": (encode_fleet_runs, decode_fleet_runs,
+                   lambda: [fleet_run("nightly"), fleet_run("nightly", start_kind="person", slot=None, by="a@x")]),
 }
 
 VARIABLES = {"INGEST_SIGNALS": signals, "INGEST_NEED_STATES": need_states,
@@ -140,6 +152,7 @@ def seen(ctx) -> dict:
         "need states": sorted([r["need"], r["state"]] for r in bigquery.rows_of["need_states"]),
         "pubrules checks": sorted([r["repository"], r["status"]] for r in bigquery.rows_of["pubrules_checks"]),
         "doc link checks": sorted([r["doc"], r["status"]] for r in bigquery.rows_of["doc_link_checks"]),
+        "fleet runs": sorted([r["run"], r["kind"], r["state"]] for r in bigquery.rows_of["fleet_runs"]),
         "CI job waits": [r["wait_seconds"] for r in bigquery.rows_of["ci_jobs"]],
         "cluster millicores": [r["cpu_millicores"] for r in bigquery.rows_of["cluster_usage"]],
         "files": sorted(buffer.files),

@@ -458,6 +458,7 @@ Feature: The scanner: files in storage reach BigQuery once and leave, whatever s
       | need states     |
       | pubrules checks |
       | doc link checks |
+      | fleet runs      |
 
   Scenario Outline: Ingest signals names the tenant and dataset
     When INGEST_SIGNALS is <text>
@@ -540,6 +541,14 @@ Feature: The scanner: files in storage reach BigQuery once and leave, whatever s
     When the scanner passes
     Then the result's "tables" is "["doc_link_checks"]"
     And the result's "doc link checks" is "[["p/a", "failed"], ["p/b", "unchecked"]]"
+
+  Scenario: Fleet runs load into their own table from their own tenant, which INGEST_BUFFERS names
+    Given a scanner of the buffers INGEST_PUBRULES_CHECKS and INGEST_BUFFERS name:
+      | INGEST_BUFFERS | [{"tenant": "fleet-runs", "dataset": "convergence", "table": "fleet_runs"}] |
+    And storage holds "inbox/fleet-runs/2027-01-15/024200-engine-1.avro", with a look of nightly and a start of security not started
+    When the scanner passes
+    Then the result's "tables" is "["fleet_runs"]"
+    And the result's "fleet runs" is "[["nightly", "look", ""], ["security", "start", "not-started"]]"
 
   Scenario: Ingest pubrules checks names its tenant and dataset beside the others
     When the ingest buffers are read from:
