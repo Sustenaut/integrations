@@ -45,10 +45,10 @@ from datetime import datetime
 from typing import Callable
 
 from .. import __version__
-from ..avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_doc_link_checks, decode_need_states,
-                        decode_pubrules_checks, decode_signals, encode, encode_ci_jobs, encode_cluster_usage,
-                        encode_doc_link_checks, encode_need_states, encode_pubrules_checks, encode_signals,
-                        encode_status, file_status, timestamp)
+from ..avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_doc_link_checks, decode_fleet_runs,
+                        decode_need_states, decode_pubrules_checks, decode_signals, encode, encode_ci_jobs,
+                        encode_cluster_usage, encode_doc_link_checks, encode_fleet_runs, encode_need_states,
+                        encode_pubrules_checks, encode_signals, encode_status, file_status, timestamp)
 from ..calls import Request, Response, Transport
 from .bigquery import STATUS_TABLE, TABLE, BigQueryLoader, JobBudget, LoadResult, Outcome, job_id
 
@@ -106,9 +106,12 @@ CLUSTER_USAGE = Kind("inbox/cluster-usage/", "cluster_usage", decode_cluster_usa
 # Each doc's links, night by night: content repositories' nightly link checks, a tenant of their own.
 DOC_LINK_CHECKS = Kind("inbox/doc-link-checks/", "doc_link_checks", decode_doc_link_checks, encode_doc_link_checks,
                        reports=False, what="doc link checks")
+# The convergence engine's fleet runs: each run's looks and starts, a tenant of their own.
+FLEET_RUNS = Kind("inbox/fleet-runs/", "fleet_runs", decode_fleet_runs, encode_fleet_runs, reports=False,
+                  what="fleet runs")
 # The Kinds INGEST_BUFFERS may name, by their tables.
 KINDS = {kind.table: kind for kind in (SIGNALS, NEED_STATES, PUBRULES_CHECKS, CI_JOBS, CLUSTER_USAGE,
-                                       DOC_LINK_CHECKS)}
+                                       DOC_LINK_CHECKS, FLEET_RUNS)}
 
 
 def dataset_of(key: str) -> str:

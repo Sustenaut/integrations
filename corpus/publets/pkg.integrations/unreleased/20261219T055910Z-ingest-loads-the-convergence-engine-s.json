@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "Ingest loads the convergence engine's fleet runs (looks and starts) from the fleet-runs tenant into a dataset's fleet_runs table, named in INGEST_BUFFERS."
+}

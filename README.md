@@ -942,6 +942,13 @@ FACTS --repository OWNER/NAME --run-url URL`, from the facts `pubdoc review --js
 one file a run, with the job's own GitHub OIDC token (`--out FILE` writes the file there
 instead).
 
+`{"tenant": "fleet-runs", "dataset": "convergence", "table": "fleet_runs"}` in
+`INGEST_BUFFERS` loads the convergence engine's fleet runs from `inbox/fleet-runs/` into
+`convergence.fleet_runs`, for observability's `fleet_run_silent` and `fleet_run_unstarted`
+rules: a `look` row per declared run every 30 minutes (its next time and the fleet-runs.json
+commit it read) and a `start` row each time a start changes state, with why. `slot` is empty
+for a start by a change or a person; `by` is `schedule` or the person's email.
+
 `INGEST_NOTIFY_KEY` (the Secret `ingest-notify`, from Bitwarden's `INGEST_NOTIFY_KEY`)
 turns on storage's notices, below; without it they are refused. `INGEST_SWEEP_SECONDS`,
 `INGEST_REPORT_SECONDS` and `INGEST_BATCH_GAP_SECONDS`, numbers of seconds, set how often

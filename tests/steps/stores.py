@@ -8,7 +8,7 @@ import json
 import re
 from urllib.parse import parse_qs, urlparse
 
-from integrations.avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_doc_link_checks,
+from integrations.avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_doc_link_checks, decode_fleet_runs,
                                    decode_need_states, decode_pubrules_checks, decode_signals)
 from integrations.calls import Response
 from integrations.ingest.bigquery import STATUS_TABLE
@@ -84,10 +84,10 @@ class PickyBigQuery:
         self.status_jobs: list[str] = []
         self.status_rows: list[dict] = []
         self.rows_of = {"signals": [], "need_states": [], "ci_jobs": [], "cluster_usage": [], "pubrules_checks": [],
-                        "doc_link_checks": []}
+                        "doc_link_checks": [], "fleet_runs": []}
         self.decoders = {"signals": decode_signals, "need_states": decode_need_states, "ci_jobs": decode_ci_jobs,
                          "cluster_usage": decode_cluster_usage, "pubrules_checks": decode_pubrules_checks,
-                         "doc_link_checks": decode_doc_link_checks}
+                         "doc_link_checks": decode_doc_link_checks, "fleet_runs": decode_fleet_runs}
         self.datasets: list[str] = []
         self.tables: list[str] = []
 
