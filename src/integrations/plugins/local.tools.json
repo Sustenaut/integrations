@@ -168,7 +168,7 @@
         {
           "argv": [
             "metadata ** (--locked|--frozen|--offline|--no-deps) *",
-            "(--version|bench|build|check|clean|clippy|doc|fmt|locate-project|package|pkgid|run|semver-checks|test|tree|verify-project) *"
+            "(--version|bench|build|check|clean|clippy|doc|fmt|locate-project|package|pkgid|public-api|run|semver-checks|test|tree|verify-project) *"
           ],
           "operation": "cargo-local",
           "input": [
