@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "`integrations.clients.osv`: an advisory that lists one package in several `affected` entries (GitHub's records give each vulnerable range its own) is one `Advisory` with every range, not one per entry, so a floor proposed from it is the highest fix, not the first entry's"
+}
