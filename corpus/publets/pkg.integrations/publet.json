@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.9 is released as v0.27.9 from commit ca0bb87ec081cc51ab14d52df0eb75287b173a10.",
+      "content": "integrations 0.27.10 is released as v0.27.10 from commit aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.9",
+            "0.27.10",
             "",
             "",
-            "v0.27.9",
-            "ca0bb87ec081cc51ab14d52df0eb75287b173a10"
+            "v0.27.10",
+            "aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a"
           ]
         ]
       },
-      "scope": "the published release v0.27.9 of integrations",
+      "scope": "the published release v0.27.10 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "ca0bb87ec081cc51ab14d52df0eb75287b173a10"
+          "revision": "aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.9 was released on 2026-12-19 from commit ca0bb87ec081cc51ab14d52df0eb75287b173a10 with these changes.",
+      "content": "integrations 0.27.10 was released on 2026-12-19 from commit aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a with these changes.",
       "data": {
         "columns": [
           {
@@ -58,22 +58,18 @@
         "rows": [
           [
             "added",
-            "`integrations.clients.osv`: an advisory its database withdrew carries OSV's `withdrawn` time on `Advisory.withdrawn`, and `Osv(caller).withdrawn(ids)` says which of the given advisories were withdrawn, so a withdrawn advisory proposes no floor and one a floor names can be taken out"
-          ],
-          [
-            "fixed",
-            "`integrations.clients.osv`: an advisory that lists one package in several `affected` entries (GitHub's records give each vulnerable range its own) is one `Advisory` with every range, not one per entry, so a floor proposed from it is the highest fix, not the first entry's"
+            "Ingest loads the convergence engine's fleet runs (looks and starts) from the fleet-runs tenant into a dataset's fleet_runs table, named in INGEST_BUFFERS."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.9 of integrations",
+      "scope": "the published release v0.27.10 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "ca0bb87ec081cc51ab14d52df0eb75287b173a10"
+          "revision": "aa382bb5137c4a31d2ab1f93fe9be3d9ec4fa54a"
         }
       ]
     }
