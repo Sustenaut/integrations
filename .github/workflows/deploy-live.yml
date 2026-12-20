@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   deploy:
-    # The merge of pubdeploy#124: moves to the release that carries it before this merges.
+    # Moves to the pubdeploy release with #127 before this merges: 0.20.1 reads no commit pin here.
     uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy-release.yml@f6d68f8af914159d6e9e0187dad4c54c1f6f4453 # v0.21.0
     with:
       version: ${{ inputs.version }}
@@ -50,8 +50,7 @@ jobs:
         curl -fs https://integrations.sustenaut.eu/livez
         curl -fs https://integrations.sustenaut.eu/docs/ | grep -q 'Integrations service'
       render: |
-        pre=; [[ "$PWD" == */k8s-staging ]] && pre=STAGING_
-        var() { jq -r --arg name "$pre$1" '.[$name] // ""' <<<"$VARS"; }
+        var() { jq -r --arg name "$1" '.[$name] // ""' <<<"$VARS"; }
         kustomize edit add configmap settings \
           --from-literal="INTEGRATIONS_EDIT_PR_REPOS=$(var INTEGRATIONS_EDIT_PR_REPOS)" \
           --from-literal="INTEGRATIONS_ORIGINS=$(var INTEGRATIONS_ORIGINS)" \
