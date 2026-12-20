@@ -1,0 +1,26 @@
+# Applied by the deploy walk (k8s.manifests) over the admin channel, as network-policy.yaml
+# is for live: staging's ingest pod takes connections from its own service's pods, and from
+# the cluster's Traefik. Kubernetes' probes come from the node.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingest-only-from-the-service
+  namespace: integrations-staging
+spec:
+  podSelector:
+    matchLabels:
+      app: integrations-ingest
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: integrations
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: 8080

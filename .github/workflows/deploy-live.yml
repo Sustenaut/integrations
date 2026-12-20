@@ -1,0 +1,70 @@
+# Deploys a released pubint to the live unit, integrations (k8s/), on the shared k3s
+# server: the wheel PyPI serves for that version, by its sha256, built with the overlays
+# of the release's tag, with pubdeploy's k8s-deploy-release.yml. Every merge to main
+# deploys the staging unit instead (deploy.yml), so live changes only through a release.
+#
+# The convergence engine dispatches it once a release is done (its tag exists and PyPI
+# serves it); a person rolls back by dispatching an older version. Each deploy is a
+# GitHub deployment in the environment live, task deploy:integrations; the latest
+# successful one is the version live runs. A failed smoke check marks it failed and
+# dispatches this workflow once more with the version before.
+#
+# Its settings are the repository variables deploy.yml's header names, without the
+# STAGING_ prefix. It deploys only once DEPLOY_INTEGRATIONS is "on".
+name: deploy-live
+
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: The released pubint version to deploy, type: string, required: true }
+      rollback: { description: Deploy the version before on a failed smoke check, type: boolean, default: true }
+
+permissions:
+  actions: write
+  contents: read
+  deployments: write
+  packages: write
+
+jobs:
+  deploy:
+    # The merge of pubdeploy#124: moves to the release that carries it before this merges.
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy-release.yml@f6d68f8af914159d6e9e0187dad4c54c1f6f4453 # v0.21.0
+    with:
+      version: ${{ inputs.version }}
+      rollback: ${{ inputs.rollback }}
+      package: pubint
+      image: ghcr.io/sustenaut/sustenaut-integrations
+      deploys: k8s integrations DEPLOY_INTEGRATIONS
+      # It starts, serves its docs and refuses a proposal without a token; the ingest pod's imports load.
+      check: |
+        docker run -d --name app -p 8080:8080 "$IMAGE"
+        for _ in $(seq 30); do curl -fs localhost:8080/healthz && break; sleep 1; done
+        curl -fs localhost:8080/livez
+        curl -fs localhost:8080/docs/ | grep -q 'Integrations service'
+        test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/v1/github/edit-pr/proposals)" != 200
+        docker rm -f app
+        docker run --rm "$IMAGE" python -c 'import fastavro, cryptography, integrations.ingest.main'
+      # Live answers on its own address once the deploy has rolled out.
+      smoke: |
+        for _ in $(seq 30); do curl -fs https://integrations.sustenaut.eu/healthz && break; sleep 2; done
+        curl -fs https://integrations.sustenaut.eu/livez
+        curl -fs https://integrations.sustenaut.eu/docs/ | grep -q 'Integrations service'
+      render: |
+        pre=; [[ "$PWD" == */k8s-staging ]] && pre=STAGING_
+        var() { jq -r --arg name "$pre$1" '.[$name] // ""' <<<"$VARS"; }
+        kustomize edit add configmap settings \
+          --from-literal="INTEGRATIONS_EDIT_PR_REPOS=$(var INTEGRATIONS_EDIT_PR_REPOS)" \
+          --from-literal="INTEGRATIONS_ORIGINS=$(var INTEGRATIONS_ORIGINS)" \
+          --from-literal="INGEST_DATASETS=$(var INGEST_DATASETS)" \
+          --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)" \
+          --from-literal="CALL_LOG_DEADLINE_SECONDS=$(var CALL_LOG_DEADLINE_SECONDS)"
+        kustomize edit add configmap ingest-settings --from-literal="INGEST_DATASETS=$(var INGEST_DATASETS)" \
+          --from-literal="INGEST_SIGNALS=$(var INGEST_SIGNALS)" \
+          --from-literal="INGEST_NEED_STATES=$(var INGEST_NEED_STATES)" \
+          --from-literal="INGEST_PUBRULES_CHECKS=$(var INGEST_PUBRULES_CHECKS)" \
+          --from-literal="INGEST_BUFFERS=$(var INGEST_BUFFERS)" \
+          --from-literal="INGEST_SWEEP_SECONDS=$(var INGEST_SWEEP_SECONDS)" \
+          --from-literal="INGEST_REPORT_SECONDS=$(var INGEST_REPORT_SECONDS)" \
+          --from-literal="INGEST_BATCH_GAP_SECONDS=$(var INGEST_BATCH_GAP_SECONDS)" \
+          --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)"
+    secrets: inherit

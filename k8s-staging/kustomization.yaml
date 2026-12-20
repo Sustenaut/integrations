@@ -1,0 +1,33 @@
+# The staging copy of the integrations service, namespace integrations-staging, at
+# integrations-staging.sustenaut.eu: every commit that passes CI on main deploys here
+# (deploy.yml), while the live unit in k8s/ runs only released versions (deploy-live.yml).
+# Same manifests as k8s/, with what staging must not share with live changed below:
+# - its own address;
+# - the ci-jobs CronJobs suspended: two pollers would write every Actions job twice into
+#   platform.ci_jobs, and staging holds no ci-jobs-app Secret until a switch;
+# - its ingest acts as integrations-ingest-staging, which may load only the staging dataset.
+# Its settings come from the STAGING_ variables only (deploy.yml's render), so it names no
+# production tenant or dataset: STAGING_INGEST_DATASETS is {"integrations": "calls_integrations_staging"}.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: integrations-staging
+resources:
+  - ../k8s
+patches:
+  - target: { kind: Ingress, name: integrations }
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: integrations-staging.sustenaut.eu
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: integrations-staging.sustenaut.eu
+  - target: { kind: CronJob }
+    patch: |
+      - op: add
+        path: /spec/suspend
+        value: true
+  - path: google-credential.yaml
+images:
+  - name: ghcr.io/sustenaut/sustenaut-integrations
+    newTag: unset

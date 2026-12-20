@@ -15,7 +15,7 @@ on:
         description: The deploy unit whose needs the convergence engine checks or fulfils
         type: choice
         required: true
-        options: ["integrations"]
+        options: ["integrations", "integrations-staging"]
 
 permissions:
   contents: read

@@ -92,7 +92,9 @@
         "k8s/app.yaml",
         "k8s/ingest.yaml",
         "k8s/kustomization.yaml",
-        "k8s/ci-jobs.yaml"
+        "k8s/ci-jobs.yaml",
+        ".github/workflows/deploy-live.yml",
+        "k8s-staging/kustomization.yaml"
       ],
       "mode": "required"
     },
@@ -132,7 +134,8 @@
         "src/integrations/heartbeat.py",
         "src/integrations/ingest/google_token.py",
         "clients/js/transports.js",
-        "src/integrations/clients/google_kms.py"
+        "src/integrations/clients/google_kms.py",
+        "k8s-staging/google-credential.yaml"
       ],
       "mode": "required"
     },

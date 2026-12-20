@@ -1,5 +1,5 @@
 # Builds the service's image once CI passes on a merge to main, and sends it to the
-# shared k3s server over SSH and the tailnet, with pubrules's k8s-deploy.yml (pubrules's
+# staging unit, integrations-staging (k8s-staging/), on the shared k3s server over SSH and the tailnet, with pubrules's k8s-deploy.yml (pubrules's
 # README, "Deploying a service to k3s"), where the deploy key can only run
 # sustenaut-deploy.
 #
@@ -14,6 +14,11 @@
 # `pubfleet variables --apply` and runs this workflow. Without SUSTENAUT_SERVER the image
 # is built and pushed, and nothing is deployed. It deploys only once DEPLOY_INTEGRATIONS
 # is "on", which the deploy walk sets once every need before it is ready.
+#
+# The live unit, integrations (k8s/), runs released versions only: deploy-live.yml
+# deploys a pubint release, as the convergence engine dispatches it once the release is
+# on PyPI. Staging reads only the STAGING_ variables (STAGING_INGEST_DATASETS and so on),
+# so it never names a production tenant or dataset; unset, a setting is empty.
 name: deploy
 
 on:
@@ -32,7 +37,7 @@ jobs:
     uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@8a88a3688fd4f9f11d6e3cf318679a7326c3eeab # v0.19.0
     with:
       image: ghcr.io/sustenaut/sustenaut-integrations
-      deploys: k8s integrations DEPLOY_INTEGRATIONS
+      deploys: k8s-staging integrations-staging DEPLOY_INTEGRATIONS_STAGING
       # It starts, serves its docs and refuses a proposal without a token; the ingest pod's imports load.
       check: |
         docker run -d --name app -p 8080:8080 "$IMAGE"
@@ -43,7 +48,8 @@ jobs:
         docker rm -f app
         docker run --rm "$IMAGE" python -c 'import fastavro, cryptography, integrations.ingest.main'
       render: |
-        var() { jq -r --arg name "$1" '.[$name] // ""' <<<"$VARS"; }
+        pre=; [[ "$PWD" == */k8s-staging ]] && pre=STAGING_
+        var() { jq -r --arg name "$pre$1" '.[$name] // ""' <<<"$VARS"; }
         kustomize edit add configmap settings \
           --from-literal="INTEGRATIONS_EDIT_PR_REPOS=$(var INTEGRATIONS_EDIT_PR_REPOS)" \
           --from-literal="INTEGRATIONS_ORIGINS=$(var INTEGRATIONS_ORIGINS)" \
