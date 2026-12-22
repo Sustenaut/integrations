@@ -201,6 +201,33 @@
       },
       {
         "type": "bitwarden.secret",
+        "name": "github-test-recorder-app-id",
+        "secret": {
+          "name": "ci-jobs-app",
+          "key": "app-id"
+        },
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "bitwarden.secret",
+        "name": "github-test-recorder-app-key",
+        "secret": {
+          "name": "ci-jobs-app",
+          "key": "app-key"
+        },
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "bitwarden.secret",
+        "name": "github-test-recorder-installation-id",
+        "secret": {
+          "name": "ci-jobs-app",
+          "key": "installation-id"
+        },
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "bitwarden.secret",
         "name": "ingest-notify-key",
         "secret": {
           "name": "ingest-notify",
