@@ -40,6 +40,8 @@
       "INGEST_REPORT_SECONDS": "120",
       "INGEST_BATCH_GAP_SECONDS": "120",
       "CALL_LOG_METRIC_SECONDS": null,
+      "STAGING_INTEGRATIONS_ORIGINS": null,
+      "STAGING_INTEGRATIONS_EDIT_PR_REPOS": null,
       "CALL_LOG_DEADLINE_SECONDS": null
     },
     "deploy": "deploy.yml"
