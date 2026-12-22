@@ -4,7 +4,8 @@
 # Same manifests as k8s/, with what staging must not share with live changed below:
 # - its own address;
 # - the ci-jobs CronJobs suspended: two pollers would write every Actions job twice into
-#   platform.ci_jobs, and staging holds no ci-jobs-app Secret until a switch;
+#   platform.ci_jobs, and staging's ci-jobs-app holds the test org's recorder App until a
+#   switch copies live's in;
 # - its ingest acts as integrations-ingest-staging, which may load only the staging dataset.
 # Its settings come from the STAGING_ variables only (deploy.yml's render), so it names no
 # production tenant or dataset: STAGING_INGEST_DATASETS is {"integrations": "calls_integrations_staging"}.
