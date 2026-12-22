@@ -30,7 +30,10 @@
       "INTEGRATIONS_ORIGINS",
       "INTEGRATIONS_EDIT_PR_REPOS",
       "CALL_LOG_METRIC_SECONDS",
-      "CALL_LOG_DEADLINE_SECONDS"
+      "CALL_LOG_DEADLINE_SECONDS",
+      "STAGING_INGEST_DATASETS",
+      "STAGING_INTEGRATIONS_ORIGINS",
+      "STAGING_INTEGRATIONS_EDIT_PR_REPOS"
     ],
     "defaults": {
       "INGEST_SWEEP_SECONDS": "120",
@@ -78,19 +81,29 @@
     "providers": [
       {
         "distribution": "pubdeploy",
-        "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.19.0/pubdeploy-0.19.0-py3-none-any.whl",
-        "sha256": "880d5267a744840f41bf519b1792b4d7b5ea80423217329ea496bb02114cecac"
+        "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.20.2/pubdeploy-0.20.2-py3-none-any.whl",
+        "sha256": "fb01c6b519a15fd5d6b4c3c2847487fcb4fcc8dfc366c07fe0cf13c329a8eb85"
       },
       {
         "distribution": "pubsec",
-        "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.9.0/pubsec-0.9.0-py3-none-any.whl",
-        "sha256": "f5ce87d0a9a57f27b700e67ab8584d964be10e21fecedaede5cd2a2cb0883951"
+        "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.9.1/pubsec-0.9.1-py3-none-any.whl",
+        "sha256": "c299a472994c285224ad76cbd9a9e0ab6ded48e9e95a6b982d0c4059354b08c7"
       }
     ],
     "namespace": "integrations",
     "host": "integrations.sustenaut.eu",
     "workflow": "deploy.yml",
     "gate": "DEPLOY_INTEGRATIONS",
+    "from": "release",
+    "units": {
+      "integrations-staging": {
+        "namespace": "integrations-staging",
+        "overlay": "k8s-staging",
+        "gate": "DEPLOY_INTEGRATIONS_STAGING",
+        "host": "integrations-staging.sustenaut.eu",
+        "from": "main"
+      }
+    },
     "needs": [
       {
         "type": "gcp.workload-identity",
@@ -98,7 +111,8 @@
         "project": "sustenaut",
         "serviceaccount": "ingest",
         "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
-        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "integrations"
       },
       {
         "type": "gcp.workload-identity",
@@ -107,7 +121,8 @@
         "project": "sustenaut",
         "serviceaccount": "ci-jobs",
         "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
-        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "integrations"
       },
       {
         "type": "gcp.workload-identity",
@@ -116,7 +131,8 @@
         "project": "sustenaut",
         "serviceaccount": "ingest",
         "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
-        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "integrations"
       },
       {
         "type": "gcp.workload-identity",
@@ -124,11 +140,13 @@
         "project": "sustenaut",
         "serviceaccount": "app",
         "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
-        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf"
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "integrations"
       },
       {
         "type": "k8s.manifests",
-        "path": "k8s/admin/network-policy.yaml"
+        "path": "k8s/admin/network-policy.yaml",
+        "unit": "integrations"
       },
       {
         "type": "upstream",
@@ -151,7 +169,8 @@
           "k8s:integrations/ingest"
         ],
         "private": true,
-        "inbox": true
+        "inbox": true,
+        "unit": "integrations"
       },
       {
         "type": "bitwarden.secret",
@@ -159,7 +178,8 @@
         "secret": {
           "name": "ci-jobs-app",
           "key": "app-id"
-        }
+        },
+        "unit": "integrations"
       },
       {
         "type": "bitwarden.secret",
@@ -167,7 +187,8 @@
         "secret": {
           "name": "ci-jobs-app",
           "key": "app-key"
-        }
+        },
+        "unit": "integrations"
       },
       {
         "type": "bitwarden.secret",
@@ -175,7 +196,35 @@
         "secret": {
           "name": "ci-jobs-app",
           "key": "installation-id"
-        }
+        },
+        "unit": "integrations"
+      },
+      {
+        "type": "bitwarden.secret",
+        "name": "github-test-recorder-app-id",
+        "secret": {
+          "name": "ci-jobs-app",
+          "key": "app-id"
+        },
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "bitwarden.secret",
+        "name": "github-test-recorder-app-key",
+        "secret": {
+          "name": "ci-jobs-app",
+          "key": "app-key"
+        },
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "bitwarden.secret",
+        "name": "github-test-recorder-installation-id",
+        "secret": {
+          "name": "ci-jobs-app",
+          "key": "installation-id"
+        },
+        "unit": "integrations-staging"
       },
       {
         "type": "bitwarden.secret",
@@ -183,7 +232,8 @@
         "secret": {
           "name": "ingest-notify",
           "key": "key"
-        }
+        },
+        "unit": "integrations"
       },
       {
         "type": "storage.tenant",
@@ -195,13 +245,15 @@
         ],
         "write": [
           "k8s:integrations/ci-jobs",
-          "k8s:integrations/ingest"
+          "k8s:integrations/ingest",
+          "k8s:integrations-staging/ci-jobs"
         ],
         "delete": [
           "k8s:integrations/ingest"
         ],
         "private": true,
-        "inbox": true
+        "inbox": true,
+        "unit": "integrations"
       },
       {
         "type": "storage.tenant",
@@ -209,13 +261,16 @@
         "storage": "Sustenaut/storage",
         "url": "https://storage.sustenaut.eu",
         "read": [
-          "k8s:integrations/ci-jobs"
+          "k8s:integrations/ci-jobs",
+          "k8s:integrations-staging/ci-jobs"
         ],
         "write": [
-          "k8s:integrations/ci-jobs"
+          "k8s:integrations/ci-jobs",
+          "k8s:integrations-staging/ci-jobs"
         ],
         "private": true,
-        "heads": true
+        "heads": true,
+        "unit": "integrations"
       },
       {
         "type": "k8s.job-once",
@@ -231,7 +286,52 @@
           "k8s.secret:ci-jobs-app",
           "storage.tenant:ci-usage",
           "storage.tenant:ci-jobs"
-        ]
+        ],
+        "unit": "integrations"
+      },
+      {
+        "type": "gcp.workload-identity",
+        "name": "ingest-staging",
+        "account": "integrations-ingest-staging",
+        "project": "sustenaut",
+        "serviceaccount": "ingest",
+        "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "gcp.workload-identity",
+        "name": "ingest-staging-switch",
+        "account": "integrations-ingest",
+        "project": "sustenaut",
+        "serviceaccount": "ingest",
+        "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "k8s.manifests",
+        "path": "k8s/admin/network-policy-staging.yaml",
+        "unit": "integrations-staging"
+      },
+      {
+        "type": "storage.tenant",
+        "name": "calls-integrations-staging",
+        "storage": "Sustenaut/storage",
+        "url": "https://storage.sustenaut.eu",
+        "read": [
+          "k8s:integrations-staging/ingest"
+        ],
+        "write": [
+          "k8s:integrations-staging/app",
+          "k8s:integrations-staging/ingest"
+        ],
+        "delete": [
+          "k8s:integrations-staging/ingest"
+        ],
+        "private": true,
+        "inbox": true,
+        "unit": "integrations-staging"
       }
     ]
   },

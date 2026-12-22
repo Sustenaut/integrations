@@ -21,7 +21,7 @@ jobs:
   # each event, each pubrules' own reusable workflow at the same commit,
   # and `passed` (ci / passed), the check a ruleset requires.
   ci:
-    uses: Sustenaut/pubrules/.github/workflows/python-ci.yml@be2a1a8b83fc7f7f29255635042b28592a36cc3c # v0.65.1
+    uses: Sustenaut/pubrules/.github/workflows/python-ci.yml@d68c10dad7c08c5549b117c2a805bea9ccbf4d90 # v0.67.0
     with:
       plan: |
         {
@@ -54,9 +54,22 @@ jobs:
             "docs/**",
             "CHANGELOG.md",
             "corpus/publets/*/unreleased/*.json"
-          ]
+          ],
+          "release": {
+            "records": [
+              "corpus/**"
+            ],
+            "versions": [
+              "pyproject.toml",
+              "Cargo.toml",
+              "**/Cargo.toml",
+              "Cargo.lock",
+              "package.json",
+              "package-lock.json"
+            ]
+          }
         }
-      layout: "-Dsonar.sources=src -Dsonar.tests=tests"
+      layout: "-Dsonar.sources=src -Dsonar.tests=tests -Dsonar.issue.ignore.multicriteria=lockfile -Dsonar.issue.ignore.multicriteria.lockfile.ruleKey=text:S8565 -Dsonar.issue.ignore.multicriteria.lockfile.resourceKey=pyproject.toml"
     secrets: { SONAR_TOKEN: '${{ secrets.SONAR_TOKEN }}' }
     permissions:
       actions: read
