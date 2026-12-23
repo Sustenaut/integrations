@@ -12,5 +12,11 @@
     "pyproject.toml"
   ],
   "install": "pip install pubint=={version}, or npm install github:Sustenaut/integrations#{tag}",
-  "key": "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca"
+  "key": "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca",
+  "keys": {
+    "schryer": [
+      "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca",
+      "pub:sha2-384:ublfqtdlbq4omsf4vgfbs4quvgkcjlgdkhjeug7djaujthiq4csjhuteqzbqxcfrma2tgc3vpmxb4"
+    ]
+  }
 }
