@@ -634,8 +634,8 @@ pubdeploy @ https://github.com/Sustenaut/pubdeploy/releases/download/v0.20.2/pub
     --hash=sha256:fb01c6b519a15fd5d6b4c3c2847487fcb4fcc8dfc366c07fe0cf13c329a8eb85
 pubint==0.27.11 \
     --hash=sha256:9c2b2c92c6387651e898bce8ab393da939554fbeb064001303643a5c1e3cd530
-pubrules==0.67.0 \
-    --hash=sha256:418a516129832b6869b958b5bbc8331d41e53ae102b0084d64103d16ce384d9f
+pubrules==0.69.0 \
+    --hash=sha256:3636b29c96d66798b86170dfda8eb740ddd4238ce17b893f0cfcf69807f58fda
 pubsec @ https://github.com/Sustenaut/pubsec/releases/download/v0.9.1/pubsec-0.9.1-py3-none-any.whl \
     --hash=sha256:c299a472994c285224ad76cbd9a9e0ab6ded48e9e95a6b982d0c4059354b08c7
 pubtestrules==0.6.0 \
@@ -787,9 +787,9 @@ pydantic_core==2.50.5 \
     --hash=sha256:f8fd7e9c44bb4c9214d41c3bef79cba5a513b29c3bcbfdaaf0440ca6f5fb65ea \
     --hash=sha256:fa66340c6d3e08a276803812e7665312dfc75dd24eedfa8e09f18a0f8e3e0e8f \
     --hash=sha256:feb8c87dbc4684777ddafbf37c922d9e2748272ba61e362ebf85db73ebda6234
-Pygments==2.21.0 \
-    --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
-    --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
+Pygments==2.21.1 \
+    --hash=sha256:25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6 \
+    --hash=sha256:53c6f74de0141a082ac434e208b3f467b4698804b75b40e5e1570f331b04243d
 PyNaCl==1.6.2 \
     --hash=sha256:018494d6d696ae03c7e656e5e74cdfd8ea1326962cc401bcf018f1ed8436811c \
     --hash=sha256:04316d1fc625d860b6c162fff704eb8426b1a8bcd3abacea11142cbd99a6b574 \
