@@ -9,7 +9,9 @@
   },
   "code": [
     "src/",
-    "pyproject.toml"
+    "pyproject.toml",
+    "Dockerfile",
+    "k8s/"
   ],
   "install": "pip install pubint=={version}, or npm install github:Sustenaut/integrations#{tag}",
   "key": "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca",
