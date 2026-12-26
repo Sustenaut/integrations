@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.27.11 is released as v0.27.11 from commit 2dc162e8d627ec1affefd67ab8699a12b4da438a.",
+      "content": "integrations 0.28.0 is released as v0.28.0 from commit 4c38642ece870b3a1c52b42fde4677d2897cd266.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.27.11",
+            "0.28.0",
             "",
             "",
-            "v0.27.11",
-            "2dc162e8d627ec1affefd67ab8699a12b4da438a"
+            "v0.28.0",
+            "4c38642ece870b3a1c52b42fde4677d2897cd266"
           ]
         ]
       },
-      "scope": "the published release v0.27.11 of integrations",
+      "scope": "the published release v0.28.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "2dc162e8d627ec1affefd67ab8699a12b4da438a"
+          "revision": "4c38642ece870b3a1c52b42fde4677d2897cd266"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.27.11 was released on 2026-12-19 from commit 2dc162e8d627ec1affefd67ab8699a12b4da438a with these changes.",
+      "content": "integrations 0.28.0 was released on 2026-12-26 from commit 4c38642ece870b3a1c52b42fde4677d2897cd266 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,94 @@
         ],
         "rows": [
           [
-            "added",
-            "`cargo public-api` is a local.tools cargo-local operation, so pubdep can read a Rust crate's public surface through Programs and run it for real in replay."
+            "changed",
+            "Live is built from the release: the image installs the released pubint wheel by its recorded hash, and the Dockerfile and `k8s/` overlays are part of the release, so `deploy-live.yml` deploys a tagged version with that tag's overlays while main deploys to staging."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.27.11 of integrations",
+      "scope": "the published release v0.28.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "2dc162e8d627ec1affefd67ab8699a12b4da438a"
+          "revision": "4c38642ece870b3a1c52b42fde4677d2897cd266"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "integrations 0.28.0 passed these security checks before release on 2026-12-26.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/51982503937"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "c825e30f84bade8ac5c3893ee2ef3bd004a45e8b123e05a672ceac1fee55f457"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "4c38642ece870b3a1c52b42fde4677d2897cd266"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "4c38642ece870b3a1c52b42fde4677d2897cd266"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.28.0 of integrations",
+      "sources": [
+        {
+          "ref": "integrations",
+          "revision": "4c38642ece870b3a1c52b42fde4677d2897cd266"
         }
       ]
     }
   },
-  "created": "2026-12-19T00:00:00Z",
+  "created": "2026-12-26T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -89,6 +159,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }

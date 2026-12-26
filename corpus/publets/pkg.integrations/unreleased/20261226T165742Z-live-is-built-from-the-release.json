@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "Live is built from the release: the image installs the released pubint wheel by its recorded hash, and the Dockerfile and `k8s/` overlays are part of the release, so `deploy-live.yml` deploys a tagged version with that tag's overlays while main deploys to staging."
-}
