@@ -40,16 +40,18 @@ import hashlib
 import json
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable
+from typing import Any, Callable, Iterator
 
 from .. import __version__
 from ..avrofile import (decode, decode_ci_jobs, decode_cluster_usage, decode_doc_link_checks, decode_fleet_runs,
                         decode_need_states, decode_pubrules_checks, decode_signals, encode, encode_ci_jobs,
                         encode_cluster_usage, encode_doc_link_checks, encode_fleet_runs, encode_need_states,
                         encode_pubrules_checks, encode_signals, encode_status, file_status, timestamp)
-from ..calls import Request, Response, Transport
+from ..calls import Caller
+from ..clients.storage import NotFound, Storage, StorageError, StorageUnavailable
 from .bigquery import STATUS_TABLE, TABLE, BigQueryLoader, JobBudget, LoadResult, Outcome, job_id
 
 INTERVAL_SECONDS = 120
@@ -67,7 +69,6 @@ LIST_LIMIT = 1000
 MAX_BATCH_FILES = 500
 # Merged in memory, in a pod with 384 MiB, and these files are compressed.
 MAX_BATCH_BYTES = 32_000_000
-TIMEOUT = 60
 
 
 def tenant_of(dataset: str) -> str:
@@ -131,40 +132,51 @@ class Waiting:
 
 
 class Inbox:
-    """`tenants` names the tenant of a buffer (by its key) not named like its dataset."""
+    """Each project's buffer, through storage's client. `tenants` names the tenant of a
+    buffer (by its key) not named like its dataset."""
 
-    def __init__(self, transport: Transport, token: Callable[[], str], base_url: str,
+    def __init__(self, caller: Caller, token: Callable[[], str], base_url: str,
                  tenants: dict[str, str] | None = None):
-        self.transport, self.token, self.base = transport, token, base_url.rstrip("/")
+        self.storage = Storage(caller, "", base_url=base_url, token=token)
         self.tenants = tenants or {}
 
-    def _send(self, dataset: str, method: str, path: str, body: bytes | None = None) -> Response:
-        tenant = self.tenants.get(dataset) or tenant_of(dataset_of(dataset))
-        return self.transport.send(Request(method, f"{self.base}/{tenant}/{path}",
-                                           {"Authorization": f"Bearer {self.token()}"}, body), TIMEOUT)
-
-    @staticmethod
-    def _check(answer: Response, doing: str) -> Response:
-        if not answer.ok:
-            raise StorageDown(answer.error or f"{doing}: HTTP {answer.status}")
-        return answer
+    def _storage(self, dataset: str) -> Storage:
+        return self.storage.for_tenant(self.tenants.get(dataset) or tenant_of(dataset_of(dataset)))
 
     def list(self, dataset: str, prefix: str) -> tuple[list[Waiting], bool]:
         """The oldest page, and whether there is more after it."""
-        answer = self._check(self._send(dataset, "GET", f"list?prefix={prefix}&limit={LIST_LIMIT}"), "list").json()
+        with _answering("list"):
+            found, more = self._storage(dataset).list_buffer_page(prefix, limit=LIST_LIMIT)
         files = [Waiting(f["name"], f["size"], datetime.fromisoformat(f["uploaded"].replace("Z", "+00:00")).timestamp())
-                 for f in answer["files"]]
-        return files, answer["cursor"] is not None
+                 for f in found]
+        return files, more
 
-    def read(self, dataset: str, name: str) -> bytes | None:
-        answer = self._send(dataset, "GET", name)
-        return None if answer.status == 404 else self._check(answer, "read").body
+    def read(self, dataset: str, name: str) -> Any:
+        """A file's bytes, or a batch record as its JSON; None when it is gone."""
+        with _answering("read"):
+            try:
+                return self._storage(dataset).get_buffer(name)
+            except NotFound:
+                return None
 
     def put(self, dataset: str, name: str, data: bytes) -> None:
-        self._check(self._send(dataset, "PUT", name, data), "write")
+        with _answering("write"):
+            self._storage(dataset).put_buffer(name, data)
 
     def delete(self, dataset: str, name: str) -> None:
-        self._check(self._send(dataset, "DELETE", name), "delete")
+        with _answering("delete"):
+            self._storage(dataset).delete_buffer(name)
+
+
+@contextmanager
+def _answering(doing: str) -> Iterator[None]:
+    """Storage's refusals and failures, as StorageDown: what was being done stays to do."""
+    try:
+        yield
+    except StorageUnavailable as e:
+        raise StorageDown(e.detail if e.status is None else f"{doing}: HTTP {e.status}") from e
+    except StorageError as e:
+        raise StorageDown(f"{doing}: HTTP {e.status}") from e
 
 
 def _batch_job(files: list[str], attempt: int) -> str:
@@ -352,11 +364,11 @@ class Scanner:
         return files
 
     def _resume(self, dataset: str, record: str, status: dict, problems: list[str], done: set[str]) -> bool:
-        data = self.inbox.read(dataset, record)
-        if data is None:
+        held = self.inbox.read(dataset, record)
+        if held is None:
             return True
         gone: set[str] = set()
-        finished = self._run(dataset, record, json.loads(data), gone, status, problems)
+        finished = self._run(dataset, record, held, gone, status, problems)
         done.update(gone)
         return finished
 

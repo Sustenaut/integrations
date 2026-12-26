@@ -131,6 +131,11 @@ class Storage:
         """Every file under `prefix` (inbox/, batches/, rejected/ and folders under them), from every page."""
         return self._pages(prefix, limit, "buffer", options)
 
+    def list_buffer_page(self, prefix: str, *, limit: int | None = None, **options: Any) -> tuple[list[dict], bool]:
+        """The first page of list_buffer's files, and whether there are more."""
+        page = self._call("list", "buffer", query={"prefix": prefix, "limit": limit}, **options)[0]
+        return page["files"], bool(page.get("cursor"))
+
     def _buffer(self, verb: str, place: str, options: dict, data: bytes | None = None) -> tuple[Any, Response]:
         folder, _, rest = place.partition("/")
         if folder not in BUFFER_ROUTES or not rest:

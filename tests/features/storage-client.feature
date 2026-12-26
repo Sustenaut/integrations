@@ -39,6 +39,21 @@ Feature: The storage client (integrations.clients.storage), on the vectors in te
     When I read the storage route "list"
     Then the result's "query" is "["prefix", "limit", "cursor"]"
 
+  Scenario Outline: A buffer's first page says whether there is more
+    Given a storage client for the tenant "deals" with the token "t"
+    And the "storage.example" service answers "GET /deals/list?prefix=inbox%2F&limit=2" with 200 and:
+      """
+      {"files": [{"name": "inbox/a.avro"}], "cursor": <cursor>}
+      """
+    When I list the first page of the buffer "inbox/", 2 files
+    Then the result's "more" is "<more>"
+    And the "storage.example" service was asked "GET /deals/list?prefix=inbox%2F&limit=2" 1 times
+
+    Examples:
+      | cursor | more  |
+      | "next" | true  |
+      | null   | false |
+
   Scenario: An upload is one multipart body with the fields given
     Given a storage client for the tenant "deals" with the token "t"
     And the "storage.example" service answers "POST /deals/files" with 200 and:

@@ -179,6 +179,14 @@ def get_buffer(ctx, monkeypatch, place):
     ctx.attempt(lambda: ctx.storage.get_buffer(place))
 
 
+@when(parsers.parse('I list the first page of the buffer "{prefix}", {limit:d} files'))
+def first_page(ctx, prefix, limit):
+    def listed():
+        files, more = ctx.storage.list_buffer_page(prefix, limit=limit)
+        return {"files": files, "more": more}
+    ctx.attempt(listed)
+
+
 @when(parsers.re(r'I make the storage error (?P<kind>\w+) of "(?P<operation>[^"]+)" with HTTP (?P<status>\d+) '
                  r'and the reason "(?P<reason>[^"]*)"'))
 def make_error(ctx, kind, operation, status, reason):

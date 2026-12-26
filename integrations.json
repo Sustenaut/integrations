@@ -214,6 +214,7 @@
       "plugin": "storage.api",
       "paths": [
         "src/integrations/clients/storage.py",
+        "src/integrations/ingest/inbox.py",
         "src/integrations/storage_sink.py",
         "src/integrations/ci_usage/jobs.py",
         "src/integrations/ci_usage/main.py",

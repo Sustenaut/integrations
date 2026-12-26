@@ -119,6 +119,11 @@ VARIABLES = {"INGEST_SIGNALS": signals, "INGEST_NEED_STATES": need_states,
 
 
 
+def storage_caller(transport):
+    """The pod's Caller for its buffers, which doesn't wait between tries."""
+    return Caller("integrations", "ingest", sink=MemorySink(), transport=transport, sleep=lambda _: None)
+
+
 def world(ctx, buffers_to_scan, tenants=None, kinds=None):
     ctx.buffer, ctx.bigquery, ctx.statuses = FakeBuffer(), PickyBigQuery(), []
     ctx.buffers = buffers_to_scan
@@ -126,7 +131,7 @@ def world(ctx, buffers_to_scan, tenants=None, kinds=None):
     caller = Caller("integrations", "ingest", sink=MemorySink(), transport=ctx.bigquery, sleep=lambda _: None)
     ctx.now = [1_800_000_000.0]  # a moment after the files' upload time, which "seconds pass" moves on
     clock = lambda: ctx.now[0]  # noqa: E731
-    ctx.scanner = Scanner(Inbox(ctx.buffer, lambda: "pod-token", BASE, tenants),
+    ctx.scanner = Scanner(Inbox(storage_caller(ctx.buffer), lambda: "pod-token", BASE, tenants),
                           BigQueryLoader(caller, lambda: "gcp-token", "proj", sleep=lambda _: None, polls=2),
                           JobBudget(clock), ctx.statuses.append, clock, kinds=kinds or {})
 
@@ -434,7 +439,7 @@ def choose_from(ctx, datatable):
 
 @when(parsers.parse('the inbox writes "{name}" for "{dataset}"'))
 def inbox_writes(ctx, name, dataset):
-    ctx.attempt(lambda: Inbox(providers(ctx), lambda: "pod-token", BASE).put(dataset, name, AVRO))
+    ctx.attempt(lambda: Inbox(storage_caller(providers(ctx)), lambda: "pod-token", BASE).put(dataset, name, AVRO))
 
 
 def kinds_by_table(found):
