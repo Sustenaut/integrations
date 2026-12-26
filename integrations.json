@@ -81,6 +81,7 @@
     {
       "plugin": "github.edit-pr",
       "paths": [
+        "clients/js/test/github-recording.steps.mjs",
         "src/integrations/clients/github_edit_pr.py"
       ],
       "mode": "required"
@@ -109,6 +110,7 @@
         "clients/js/test/harness.steps.mjs",
         "clients/js/transports.js",
         "src/integrations/clients/gh.py",
+        "src/integrations/testing/github.py",
         "src/integrations/transports.py",
         "clients/js/src/transports.js",
         "clients/js/test/programs.steps.mjs",
