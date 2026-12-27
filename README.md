@@ -394,11 +394,12 @@ answer that is not a crate raises `Refused`. `FakeCratesIo` answers from a map o
 `integrations.clients.registries` is the `release` and `archive` operations of `npm.publish`,
 `pypi.publish` and `crates-io.publish`: `Registries(caller).release("npm", name, version)` is what
 the registry says of one release (its files with their addresses, hashes and sizes, and the
-registry's own JSON), or None when there is no such release, and `.archive("npm", url)` is a
-file's bytes, only from that registry's own host. The bytes come back unchecked:
-`matches(data, hashes)` holds them to a lock's hashes or the registry's, sha256 or stronger. A
-User-Agent and no token; `Unavailable` and `Refused` as for `CratesIo`. `FakeRegistries` answers
-from a list of releases and a map of address to bytes.
+registry's own JSON), or None when there is no such release; an answer about another release is
+`Refused`. `.archive("npm", url, hashes, limit)` is a file's bytes, only from that registry's own
+host with no redirect followed, only when they have one of the hashes (a lock's, sha256 or
+stronger; of several kinds the strongest decides) and no more of them than `limit`. A User-Agent
+and no token; `Unavailable` and `Refused` as for `CratesIo`. `FakeRegistries` answers from a list
+of releases and a map of address to bytes, by the same rules.
 
 `integrations.clients.osv` is `osv.audit`'s `query` and `advisory` operations:
 `Osv(caller).advisories([(ecosystem, name, version), ...])` asks OSV's public `querybatch`

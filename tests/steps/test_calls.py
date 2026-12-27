@@ -8,8 +8,12 @@ import json
 import time
 import tomllib
 import urllib.error
+import urllib.request
 from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
+from urllib.parse import unquote
 
 import jsonschema
 import pytest
@@ -291,6 +295,47 @@ def answered(response: Response) -> dict:
 @when(parsers.parse('the network transport sends "{asked}" with a timeout of {timeout:d} seconds'))
 def network_sends(ctx, asked, timeout):
     ctx.attempt(lambda: answered(Network().send(request(ctx, asked), timeout)))
+
+
+@when(parsers.parse('the network transport sends to "{url}"'))
+def network_sends_to(ctx, url):
+    ctx.attempt(lambda: answered(Network().send(Request("GET", unquote(url)), 1)))
+
+
+def _serve(ctx, monkeypatch, answers):
+    """A server of raw answers by path, reached as https://127.0.0.1, though it speaks http."""
+    class Raw(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.wfile.write(answers[self.path])
+            self.close_connection = True
+
+        def log_message(self, *args):
+            """Says nothing."""
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Raw)
+    Thread(target=server.serve_forever, daemon=True).start()
+    ctx.cleanup(server.server_close)
+    ctx.cleanup(server.shutdown)
+    ctx.served = f"https://127.0.0.1:{server.server_port}/"
+    asked = urllib.request.Request
+    monkeypatch.setattr("urllib.request.Request", lambda url, *args, **kwargs: asked(url.replace("https:", "http:"), *args, **kwargs))
+
+
+@given(parsers.parse("a server that promises {promised:d} bytes and sends {sent:d}"))
+def server_sends(ctx, monkeypatch, promised, sent):
+    _serve(ctx, monkeypatch, {"/": b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (promised, b"x" * sent)})
+
+
+@given("a server that redirects to one that answers")
+def server_redirects(ctx, monkeypatch):
+    _serve(ctx, monkeypatch, {"/": b"HTTP/1.1 302 Found\r\nLocation: /there\r\nContent-Length: 0\r\n\r\n",
+                              "/there": b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"})
+
+
+@when(parsers.re(r"its answer is read with (?:(?P<none>no limit)|a limit of (?P<limit>\d+)|redirects (?P<followed>followed|not followed))$"))
+def server_read(ctx, none, limit, followed):
+    asked = Request("GET", ctx.served, limit=int(limit) if limit else None, redirects=followed != "not followed")
+    ctx.attempt(lambda: answered(Network().send(asked, 5)))
 
 
 @then(parsers.parse('the network was sent "{method}" with the body "{body}" and a timeout of {timeout:d} seconds'))

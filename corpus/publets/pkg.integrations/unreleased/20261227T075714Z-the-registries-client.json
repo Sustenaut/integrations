@@ -1,4 +1,4 @@
 {
   "category": "added",
-  "change": "`integrations.clients.registries`: one release of a package as npm, PyPI or crates.io describes it, with its files' addresses, hashes and sizes, and a file's bytes, through the new `release` and `archive` operations of `npm.publish`, `pypi.publish` and `crates-io.publish`. `matches` holds bytes to a lock's hashes."
+  "change": "`integrations.clients.registries`: one release of a package as npm, PyPI or crates.io describes it, with its files' addresses, hashes and sizes, and a file's bytes, through the new `release` and `archive` operations of `npm.publish`, `pypi.publish` and `crates-io.publish`. An archive is only returned when it has one of the hashes given."
 }
