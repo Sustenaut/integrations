@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "An answer that is cut off is no answer: it is tried again and recorded, and ends as `Unavailable`. It raised `http.client.IncompleteRead`. An address with a space or a control character is refused before anything is sent. A `Request` can say the most bytes its answer may have (`limit`) and that a redirect isn't followed (`redirects=False`)."
+}

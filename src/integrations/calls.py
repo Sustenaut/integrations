@@ -19,6 +19,7 @@ class's timeout times its tries, waits included.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -70,6 +71,10 @@ class Request:
     # An HTTP proxy the request goes through (net.exit's egress), else none but the
     # environment's own.
     proxy: str | None = None
+    # The most bytes an answer's body may have. A larger one is not read: its error says so.
+    limit: int | None = None
+    # Whether a redirect is followed, wherever it leads. If not, it is the answer.
+    redirects: bool = True
 
 
 @dataclass(frozen=True)
@@ -86,7 +91,7 @@ class Response:
 
     @property
     def ok(self) -> bool:
-        return self.status is not None and 200 <= self.status < 300
+        return self.status is not None and 200 <= self.status < 300 and self.error is None
 
     def json(self) -> Any:
         return json.loads(self.body) if self.body.strip() else None
@@ -215,28 +220,52 @@ class Programs:
         return ProgramResult(done.returncode, done.stdout, done.stderr)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        """No request to where it leads: the redirect comes back as the refusal it then is."""
+
+
+# What no address holds as it is: http.client refuses some of these, and urllib drops others unsaid.
+_NO_ADDRESS = re.compile(r"[\x00-\x20\x7f]")
+
+
 class Network(Programs):
     """The live transport: the network, and (`Programs`) the programs on this machine."""
 
     def send(self, request: Request, timeout: float) -> Response:
         if not request.url.startswith("https://"):
             return Response(None, error="not https")
+        if _NO_ADDRESS.search(request.url):
+            return Response(None, error="not an address: it has a space or a control character")
         # Cloudflare refuses urllib's own User-Agent with a 403 before the request
         # reaches whoever it was for.
         outgoing = urllib.request.Request(request.url, data=request.body, method=request.method,
                                           headers={"User-Agent": f"integrations/{__version__}", **request.headers})
         # A request with a proxy (net.exit's egress) goes through that proxy alone.
-        open_ = urllib.request.build_opener(urllib.request.ProxyHandler({"https": request.proxy})).open \
-            if request.proxy else urllib.request.urlopen
+        handlers: list[Any] = [urllib.request.ProxyHandler({"https": request.proxy})] if request.proxy else []
+        handlers += [] if request.redirects else [_NoRedirect]
+        open_ = urllib.request.build_opener(*handlers).open if handlers else urllib.request.urlopen
         try:
             with open_(outgoing, timeout=timeout) as answer:  # noqa: S310 - https only
-                return Response(answer.status, answer.read(), etag=answer.headers.get("ETag"),
-                                headers=_headers(answer.headers))
+                body, error = _body(answer, request.limit)
+                return Response(answer.status, body, error, etag=answer.headers.get("ETag"), headers=_headers(answer.headers))
         except urllib.error.HTTPError as e:
             return Response(e.code, e.read(), retry_after=e.headers.get("Retry-After") if e.headers else None,
                             headers=_headers(e.headers))
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             return Response(None, error=f"no answer: {getattr(e, 'reason', e)}")
+
+
+def _body(answer: Any, limit: int | None) -> tuple[bytes, str | None]:
+    """An answer's body, or none and why. Raises IncompleteRead for one that was cut off."""
+    if limit is None:
+        return answer.read(), None
+    body = answer.read(limit + 1)
+    if len(body) > limit:
+        return b"", f"larger than {limit} bytes"
+    if getattr(answer, "length", None):  # http.client says nothing of this when given a size
+        raise http.client.IncompleteRead(body, answer.length)
+    return body, None
 
 
 def _headers(headers: Any) -> dict[str, str]:

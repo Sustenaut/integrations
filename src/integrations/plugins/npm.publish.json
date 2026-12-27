@@ -12,6 +12,18 @@
       "name": "publish",
       "class": "E",
       "route": "reported"
+    },
+    {
+      "name": "release",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
+    },
+    {
+      "name": "archive",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
     }
   ],
   "setup": [

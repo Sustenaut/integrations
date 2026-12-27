@@ -259,6 +259,46 @@ Feature: The wrapper every client call goes through, and the first clients
     Then the result's "error" is "not https"
     And the result's "status" is "null"
 
+  Scenario Outline: The network transport sends to no address with <what>
+    When the network transport sends to "https://api.example/x<sign>"
+    Then the result's "error" is "not an address: it has a space or a control character"
+
+    Examples:
+      | what            | sign |
+      | a space         | %20y |
+      | a line break    | %0a  |
+
+  Scenario Outline: An answer that is cut off is no answer, <how>
+    Given a server that promises 1000 bytes and sends 10
+    When its answer is read with <how>
+    Then the result's "status" is "null"
+    And the result's "error" is "no answer: IncompleteRead(10 bytes read, 990 more expected)"
+
+    Examples:
+      | how             |
+      | no limit        |
+      | a limit of 5000 |
+
+  Scenario Outline: An answer of 10 bytes, read with a limit of <limit>
+    Given a server that promises 10 bytes and sends 10
+    When its answer is read with a limit of <limit>
+    Then the result's "error" is "<error>"
+
+    Examples:
+      | limit | error                |
+      | 10    | null                 |
+      | 9     | larger than 9 bytes  |
+
+  Scenario Outline: A redirect is <what>
+    Given a server that redirects to one that answers
+    When its answer is read with redirects <followed>
+    Then the result's "status" is "<status>"
+
+    Examples:
+      | what                        | followed     | status |
+      | followed                    | followed     | 200    |
+      | the answer when not followed | not followed | 302    |
+
   Scenario: The network transport reads an answer
     Given the network answers 200 with the ETag ""tag"" and the body "body"
     And the call's body is "out"

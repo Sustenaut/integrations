@@ -249,10 +249,25 @@
       "mode": "advisory"
     },
     {
+      "plugin": "npm.publish",
+      "paths": [
+        "src/integrations/clients/registries.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "pypi.publish",
+      "paths": [
+        "src/integrations/clients/registries.py"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "crates-io.publish",
       "paths": [
         "src/integrations/clients/crates_io.py",
-        "src/integrations/clients/osv.py"
+        "src/integrations/clients/osv.py",
+        "src/integrations/clients/registries.py"
       ],
       "mode": "required"
     },
