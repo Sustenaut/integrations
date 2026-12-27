@@ -250,7 +250,7 @@ class Network(Programs):
                 body, error = _body(answer, request.limit)
                 return Response(answer.status, body, error, etag=answer.headers.get("ETag"), headers=_headers(answer.headers))
         except urllib.error.HTTPError as e:
-            return Response(e.code, e.read(), retry_after=e.headers.get("Retry-After") if e.headers else None,
+            return Response(e.code, _refusal(e), retry_after=e.headers.get("Retry-After") if e.headers else None,
                             headers=_headers(e.headers))
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             return Response(None, error=f"no answer: {getattr(e, 'reason', e)}")
@@ -266,6 +266,16 @@ def _body(answer: Any, limit: int | None) -> tuple[bytes, str | None]:
     if getattr(answer, "length", None):  # http.client says nothing of this when given a size
         raise http.client.IncompleteRead(body, answer.length)
     return body, None
+
+
+def _refusal(e: urllib.error.HTTPError) -> bytes:
+    """An error answer's body, or what came of it: its status is an answer even when the body is cut off."""
+    try:
+        return e.read()
+    except http.client.IncompleteRead as cut:
+        return cut.partial
+    except OSError:
+        return b""
 
 
 def _headers(headers: Any) -> dict[str, str]:

@@ -26,6 +26,7 @@
     "SonarCloud: scans and grades": ["sonarcloud.scan", "sonarcloud.read"],
     "OpenSSF Scorecard": ["openssf.scorecard"],
     "OSV: audits": ["osv.audit"],
+    "OSS Rebuild: what a package was built from": ["google.oss-rebuild"],
     "crates.io, PyPI, npm: publishing": ["crates-io.publish", "pypi.publish", "npm.publish"],
     "jsDelivr: purge": ["jsdelivr.purge"],
     "Cal.com: booking": ["calcom.booking"],

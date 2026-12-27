@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import json
+from datetime import datetime
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from integrations.calls import Caller, Refused, Response
@@ -75,3 +81,51 @@ def fake_only(ctx):
     for url, hashes, limit in (("https://registry.npmjs.org/other.tgz", good, None), (URL, [_hash("other")], None), (URL, good, 3)):
         with pytest.raises(Refused):
             ctx.fake.archive("npm", url, hashes, limit)
+
+
+# Provenance
+
+
+def _in_toto(text, predicate=None, kind="sha512"):
+    digest = {kind: hashlib.new(kind, text.encode()).hexdigest()}
+    return base64.b64encode(json.dumps({"subject": [{"name": "left", "digest": digest}], "predicate": predicate}).encode()).decode()
+
+
+def _certificate(said):
+    """A certificate with what Fulcio writes in one: each a DER UTF8String."""
+    key, name = ec.generate_private_key(ec.SECP256R1()), x509.Name([])
+    made = x509.CertificateBuilder(name, name, key.public_key(), 1, datetime(2026, 1, 1), datetime(2026, 1, 2))
+    for oid, text in said.items():
+        made = made.add_extension(x509.UnrecognizedExtension(x509.ObjectIdentifier(oid), bytes([12, len(text)]) + text.encode()), critical=False)
+    return base64.b64encode(made.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.DER)).decode()
+
+
+@given(parsers.parse('"{ecosystem}" keeps provenance of "{text}" in the form "{form}", from "{repository}" at "{commit}"'))
+def keeps_provenance(ctx, ecosystem, text, form, repository, commit):
+    source = {"uri": f"git+{repository}@refs/heads/main"}
+    predicates = {"SLSA 1": {"buildDefinition": {"resolvedDependencies": [{**source, "digest": {"gitCommit": commit}}]}},
+                  "SLSA 0.2": {"materials": [{**source, "digest": {"sha1": commit}}]}, "another": {}}
+    if ecosystem == "pypi":
+        fulcio = "1.3.6.1.4.1.57264.1."
+        answer = {"attestation_bundles": [{"attestations": [{
+            "envelope": {"statement": _in_toto(text, kind="sha256")},
+            "verification_material": {"certificate": _certificate({f"{fulcio}12": repository, f"{fulcio}13": commit})}}]}]}
+    else:
+        answer = {"attestations": [
+            {"predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1", "bundle": {}},
+            {"predicateType": "https://slsa.dev/provenance/v1", "bundle": {"dsseEnvelope": {"payload": _in_toto(text, predicates[form])}}}]}
+    ctx.kept = json.dumps(answer).encode()
+
+
+@when(parsers.parse('the provenance of "{text}" is asked for on "{ecosystem}"'))
+def provenance(ctx, text, ecosystem):
+    file, kept = File("left-1.3.0-py3-none-any.whl", URL), getattr(ctx, "kept", None)
+    where = {"npm": "https://registry.npmjs.org/-/npm/v1/attestations/left@1.3.0",
+             "pypi": f"https://pypi.org/integrity/left/1.3.0/{file.name}/provenance"}
+
+    class Registry:
+        def send(self, request, timeout):
+            assert request.url == where[ecosystem]
+            return Response(200, kept) if kept else Response(404)
+    ctx.attempt(lambda: Registries(Caller("a-repo", transport=Registry())).provenance(
+        Release(ecosystem, "left", "1.3.0", (file,)), file, text.encode()))

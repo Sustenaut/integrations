@@ -1,0 +1,24 @@
+{
+  "id": "google.oss-rebuild",
+  "provider": "OSS Rebuild",
+  "use": "Whether a package's release was built from its source again with the same result",
+  "operations": [
+    {
+      "name": "statement",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
+    }
+  ],
+  "setup": [],
+  "detect": {
+    "hosts": [
+      "storage.googleapis.com"
+    ],
+    "patterns": [
+      "google-rebuild-attestations",
+      "\\bintegrations\\.clients\\.oss_rebuild\\b",
+      "\\bclients\\.oss_rebuild import\\b"
+    ]
+  }
+}

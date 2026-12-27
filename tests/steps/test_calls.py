@@ -326,6 +326,12 @@ def server_sends(ctx, monkeypatch, promised, sent):
     _serve(ctx, monkeypatch, {"/": b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (promised, b"x" * sent)})
 
 
+@given(parsers.parse("a server that answers {status:d}, promises {promised:d} bytes and sends {sent:d}"))
+def server_refuses(ctx, monkeypatch, status, promised, sent):
+    _serve(ctx, monkeypatch, {"/": b"HTTP/1.1 %d No\r\nLocation: /there\r\nContent-Length: %d\r\n\r\n%s"
+                                   % (status, promised, b"x" * sent)})
+
+
 @given("a server that redirects to one that answers")
 def server_redirects(ctx, monkeypatch):
     _serve(ctx, monkeypatch, {"/": b"HTTP/1.1 302 Found\r\nLocation: /there\r\nContent-Length: 0\r\n\r\n",

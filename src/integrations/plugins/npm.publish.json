@@ -24,6 +24,12 @@
       "class": "E",
       "route": "routed",
       "repeatable": true
+    },
+    {
+      "name": "provenance",
+      "class": "E",
+      "route": "routed",
+      "repeatable": true
     }
   ],
   "setup": [

@@ -401,6 +401,23 @@ stronger; of several kinds the strongest decides) and no more of them than `limi
 and no token; `Unavailable` and `Refused` as for `CratesIo`. `FakeRegistries` answers from a list
 of releases and a map of address to bytes, by the same rules.
 
+`Registries.provenance(release, file, data)` is where a file's publisher says it was built from,
+as npm and PyPI keep it: a repository and a commit, or None. It must name these bytes. Its
+signature is not checked, so hold the files to that commit before believing it.
+
+`integrations.clients.oss_rebuild` is `google.oss-rebuild`: `OssRebuild(caller).of("npm", name,
+version, file, data)` is what Google's OSS Rebuild built the same archive from again (a repository,
+a commit, and `covers(path)`, false for what the build's definition set aside), or None when it has
+no statement of it. One that isn't signed with its published key, or isn't about these bytes, is
+`Refused`. Both need `pubint[evidence]`. `FakeOssRebuild` answers from a map.
+
+`integrations.clients.public_git` reads public repositories with git, no sign-in and nothing
+checked out: `PublicGit(caller, folder).open(address(text))` has `refs`, `on(commit)` (the branches
+and tags whose history has it: GitHub also answers for a fork's commits), `files(commit)` (paths
+and blob ids) and `read(commit, path)`. Only https addresses on github.com, gitlab.com and
+codeberg.org are taken, a redirect included, and git gets none of this machine's configuration or
+credentials. `FakePublicGit` answers from commits given as files.
+
 `integrations.clients.osv` is `osv.audit`'s `query` and `advisory` operations:
 `Osv(caller).advisories([(ecosystem, name, version), ...])` asks OSV's public `querybatch`
 which advisories affect each locked version (ecosystems `npm`, `crates`, `pypi`), reads each

@@ -158,6 +158,13 @@
       "mode": "required"
     },
     {
+      "plugin": "google.oss-rebuild",
+      "paths": [
+        "src/integrations/clients/oss_rebuild.py"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "k8s.cluster",
       "paths": [
         "clients/js/transports.js",
@@ -185,6 +192,7 @@
         "clients/js/transports.js",
         "clients/js/caller.js",
         "clients/js/testing-github.js",
+        "src/integrations/clients/public_git.py",
         "src/integrations/testing/github.py",
         "clients/js/test/programs.steps.mjs"
       ],
