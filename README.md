@@ -391,6 +391,15 @@ token, or None when crates.io has no such crate. No answer, a 429 or a 5xx raise
 `Unavailable` after every try, so "no such crate" and "could not ask" stay apart; any other
 answer that is not a crate raises `Refused`. `FakeCratesIo` answers from a map of crate to version.
 
+`integrations.clients.registries` is the `release` and `archive` operations of `npm.publish`,
+`pypi.publish` and `crates-io.publish`: `Registries(caller).release("npm", name, version)` is what
+the registry says of one release (its files with their addresses, hashes and sizes, and the
+registry's own JSON), or None when there is no such release, and `.archive("npm", url)` is a
+file's bytes, only from that registry's own host. The bytes come back unchecked:
+`matches(data, hashes)` holds them to a lock's hashes or the registry's, sha256 or stronger. A
+User-Agent and no token; `Unavailable` and `Refused` as for `CratesIo`. `FakeRegistries` answers
+from a list of releases and a map of address to bytes.
+
 `integrations.clients.osv` is `osv.audit`'s `query` and `advisory` operations:
 `Osv(caller).advisories([(ecosystem, name, version), ...])` asks OSV's public `querybatch`
 which advisories affect each locked version (ecosystems `npm`, `crates`, `pypi`), reads each
