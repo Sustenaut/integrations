@@ -17,7 +17,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 scenarios("public_git.feature")
 
 WHERE = "https://github.com/left/pad"
-ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
+ENV = {**{name: value for name, value in os.environ.items() if not name.startswith("GIT_")}, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
        "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.com"}
 
 
@@ -70,6 +70,29 @@ def history(ctx, git, url, datatable, tmp_path):
             _git(where, "tag", "-a", "-m", name, ref.removeprefix("refs/tags/"), ctx.commits[name])
         elif ref:
             _git(where, "update-ref", ref, ctx.commits[name])
+
+
+@given(parsers.re("another repository, and (?P<what>.+)"))
+def surrounded(ctx, monkeypatch, tmp_path, what):
+    ctx.other = tmp_path / "other"
+    ctx.other.mkdir()
+    _git(ctx.other, "init", "-q", "-b", "main", ".")
+    _git(ctx.other, "commit", "-q", "--allow-empty", "-m", "mine")
+    ctx.before = _state(ctx.other)
+    for name, value in {
+        "the caller is a hook that git runs in it": {"GIT_DIR": f"{ctx.other}/.git", "GIT_WORK_TREE": str(ctx.other), "GIT_INDEX_FILE": f"{ctx.other}/.git/index"},
+        "the caller's git was given a setting that sends it elsewhere": {"GIT_CONFIG_PARAMETERS": f"'url.file://{ctx.other}#.insteadOf=file://'"},
+    }[what].items():
+        monkeypatch.setenv(name, value)
+
+
+def _state(where):
+    return _git(where, "for-each-ref"), (where / ".git/config").read_text()
+
+
+@then("the other repository is as it was")
+def untouched(ctx, monkeypatch):
+    assert _state(ctx.other) == ctx.before
 
 
 @given(parsers.parse('the repository "{url}" answers from "{to}"'))
@@ -131,6 +154,11 @@ def bare(ctx):
 @then("every git run allowed only https")
 def only_https(ctx):
     assert {one.env["GIT_ALLOW_PROTOCOL"] for one in ctx.here.runs} == {"https"}
+
+
+@then("every git run had the client's folder as its home")
+def own_home(ctx, git):
+    assert {(one.env["HOME"], one.env["XDG_CONFIG_HOME"]) for one in ctx.here.runs} == {(str(git.folder), None)}
 
 
 @then(parsers.parse('it is at "{url}"'))

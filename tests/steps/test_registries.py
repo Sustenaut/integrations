@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import sys
 from datetime import datetime
 
 import pytest
@@ -115,6 +116,11 @@ def keeps_provenance(ctx, ecosystem, text, form, repository, commit):
             {"predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1", "bundle": {}},
             {"predicateType": "https://slsa.dev/provenance/v1", "bundle": {"dsseEnvelope": {"payload": _in_toto(text, predicates[form])}}}]}
     ctx.kept = json.dumps(answer).encode()
+
+
+@given("cryptography isn't installed")
+def no_cryptography(monkeypatch):
+    monkeypatch.setitem(sys.modules, "cryptography", None)
 
 
 @when(parsers.parse('the provenance of "{text}" is asked for on "{ecosystem}"'))

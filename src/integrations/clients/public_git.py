@@ -6,7 +6,7 @@ local.tools' git operations.
 
     git = PublicGit(caller, empty_folder)
     repository = git.open("https://github.com/npm/node-semver")
-    repository.address                          # where it is now, if it moved
+    repository.address                          # where it was asked for, or where the host sent git on to
     repository.refs                             # {"refs/tags/v7.8.6": commit, ...}
     repository.on(commit)                       # the branches and tags whose history has it
     repository.files(commit)                    # {"package.json": blob id, ...}
@@ -14,8 +14,13 @@ local.tools' git operations.
 
 An address may come from a stranger. So only a plain https one of a repository on
 github.com, gitlab.com or codeberg.org is taken, and the one it redirects to is held to
-the same. git runs without this machine's configuration, credentials, prompts or hooks,
-speaks only https, and never fetches a submodule or writes a file of the repository.
+the same. A host may also answer at a repository's old address without a word of the new one.
+
+git works in the given folder alone, which is also its home. It gets none of this machine's
+configuration, credentials (`~/.netrc` too), prompts or hooks, and of the caller's `GIT_*`
+variables only the ones that name the certificates it trusts: in a git hook the others say
+which repository to work on. It speaks only https, and never fetches a submodule or writes
+a file of the repository.
 
 `on` is what makes a commit the project's own: GitHub also answers for a fork's commits,
 and a pull request's, at the original's address. `Refused` is git's no: not there, or not
@@ -37,8 +42,10 @@ HOSTS = ("github.com", "gitlab.com", "codeberg.org")
 _ADDRESS = re.compile(r"https://(?:%s)(?:/(?!\.\.?(?:/|$))[A-Za-z0-9_.-]+){2,}" % "|".join(map(re.escape, HOSTS)))
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _MOVED = re.compile(r"^warning: redirecting to (\S+)$", re.M)
-ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0", "GIT_TERMINAL_PROMPT": "0",
-       "GIT_ASKPASS": "", "SSH_ASKPASS": "", "GIT_ALLOW_PROTOCOL": "https", "GIT_NO_LAZY_FETCH": "1", "LC_ALL": "C"}
+KEPT = ("GIT_SSL_CAINFO", "GIT_SSL_CAPATH")
+ENV: dict[str, str | None] = {
+       "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0", "GIT_TERMINAL_PROMPT": "0",
+       "GIT_ASKPASS": "", "XDG_CONFIG_HOME": None, "SSH_ASKPASS": "", "GIT_ALLOW_PROTOCOL": "https", "GIT_NO_LAZY_FETCH": "1", "LC_ALL": "C"}
 
 
 def address(said: str) -> str:
@@ -65,7 +72,7 @@ class PublicGit:
     """Git in a folder of its own, which must be empty and is the caller's to delete."""
 
     def __init__(self, caller: Caller, folder: Path):
-        self.caller, self.folder = caller, folder
+        self.caller, self.folder = caller, folder.resolve()
 
     def open(self, where: str) -> Repository:
         if not _ADDRESS.fullmatch(where):
@@ -74,9 +81,10 @@ class PublicGit:
 
     def run(self, operation: str, folder: Path, *args: str) -> ProgramResult:
         """One run of git; its refusal raises `Refused`."""
-        argv = ["git", "-C", str(folder), "-c", "credential.helper=", "-c", f"core.hooksPath={os.devnull}",
+        argv = ["git", f"--git-dir={folder}", "-c", "credential.helper=", "-c", f"core.hooksPath={os.devnull}",
                 "-c", "protocol.version=2", "-c", "gc.auto=0", "-c", "fetch.recurseSubmodules=false", *args]
-        result = self.caller.run(PLUGIN, operation, argv, env=ENV)
+        result = self.caller.run(PLUGIN, operation, argv, env={
+            **{name: None for name in os.environ if name.startswith("GIT_") and name not in KEPT}, **ENV, "HOME": str(self.folder)})
         if not result.ok:
             said = result.error_text().strip().splitlines()
             raise Refused(PLUGIN, operation, said[-1] if said else f"git exited {result.exit}")
@@ -86,7 +94,7 @@ class PublicGit:
         path = self.folder / name
         if not path.exists():
             path.mkdir(parents=True)
-            self.run("git-local", path, "init", "--quiet", "--bare", "--template=", ".")
+            self.run("git-local", path, "init", "--quiet", "--bare", "--template=")
         return path
 
 

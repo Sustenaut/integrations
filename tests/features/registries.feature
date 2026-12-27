@@ -158,6 +158,12 @@ Feature: The registries client: one release of a package, and its files
       | a branch, no commit   | npm       | its bytes | SLSA 1          | main                                     |
       | none of what we know  | npm       | its bytes | another         | main                                     |
 
+  Scenario: Without cryptography PyPI's can't be read
+    Given "pypi" keeps provenance of "its bytes" in the form "the certificate", from "https://github.com/left/pad" at "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    And cryptography isn't installed
+    When the provenance of "its bytes" is asked for on "pypi"
+    Then it is refused, saying "install pubint[evidence]"
+
   Scenario Outline: A file with no provenance has none, on <ecosystem>
     When the provenance of "its bytes" is asked for on "<ecosystem>"
     Then the result is empty

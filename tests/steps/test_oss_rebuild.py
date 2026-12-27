@@ -31,13 +31,13 @@ def _statement(subject, kind, asked, used):
             "predicate": {"buildDefinition": {"buildType": BUILDS + kind, "externalParameters": asked, "resolvedDependencies": used}}}
 
 
-@given(parsers.parse('OSS Rebuild has a signed statement of "{file}" of npm\'s "{name}" {version}'), target_fixture="said")
-def signed_statement(file, name, version):
+@given(parsers.parse('OSS Rebuild has a signed statement of "{file}" of {ecosystem}\'s "{name}" {version}'), target_fixture="said")
+def signed_statement(ecosystem, file, name, version):
     rebuilt = {"name": f"rebuild/{file}", "digest": _digest(b"rebuilt")}
-    return {"key": ec.generate_private_key(ec.SECP256R1()), "spoil": lambda lines: lines, "statements": [
+    return {"asked": (ecosystem, name, version, file), "key": ec.generate_private_key(ec.SECP256R1()), "spoil": lambda lines: lines, "statements": [
         _statement({"name": file, "digest": _digest(ARCHIVE)}, "ArtifactEquivalence@v0.1", {"candidate": f"rebuild/{file}", "target": "x"},
                    [rebuilt, {"name": "x", "digest": _digest(ARCHIVE)}]),
-        _statement(rebuilt, "Rebuild@v0.1", {"artifact": file, "ecosystem": "npm", "package": name, "version": version},
+        _statement(rebuilt, "Rebuild@v0.1", {"artifact": file, "ecosystem": ecosystem, "package": name, "version": version},
                    [{"name": "git+https://github.com/left/left", "digest": {"sha1": "a" * 40}}, {"name": "docker", "digest": _digest(b"")}])]}
 
 
@@ -116,15 +116,18 @@ def _sealed(said, statement):
 
 
 @when("OSS Rebuild is asked about the archive")
-def asked(ctx, said):
+@when(parsers.parse('OSS Rebuild is asked about the archive as "{spelled}"'))
+def asked(ctx, said, spelled=None):
+    ecosystem, name, version, file = said["asked"]
+
     class Bucket:
         def send(self, request, timeout):
-            assert request.url == f"{BUCKET}/npm/left/1.3.0/{FILE}/rebuild.intoto.jsonl"
+            assert request.url == f"{BUCKET}/{'/'.join(said['asked'])}/rebuild.intoto.jsonl"
             if said["statements"] is None:
                 return Response(404)
             return Response(200, "\n".join(said["spoil"]([_sealed(said, one) for one in said["statements"]])).encode())
     key = said["key"].public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
-    ctx.attempt(lambda: OssRebuild(Caller("a-repo", transport=Bucket()), key=key).of("npm", "left", "1.3.0", FILE, ARCHIVE))
+    ctx.attempt(lambda: OssRebuild(Caller("a-repo", transport=Bucket()), key=key).of(ecosystem, spelled or name, version, file, ARCHIVE))
 
 
 @then(parsers.parse('it covers "{path}"'))

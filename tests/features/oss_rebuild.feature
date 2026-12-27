@@ -11,6 +11,15 @@ Feature: integrations.clients.oss_rebuild says what OSS Rebuild built a release 
     And the result's "commit" is "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     And it covers "package/index.js"
 
+  Scenario: A PyPI name is asked for in PyPI's one spelling
+    Given OSS Rebuild has a signed statement of "Left_Pad-1.0.tar.gz" of pypi's "left-pad" 1.0
+    When OSS Rebuild is asked about the archive as "Left_Pad"
+    Then the result's "repository" is "https://github.com/left/left"
+
+  Scenario: What is set aside in every package isn't covered
+    When OSS Rebuild is asked about the archive
+    Then of the files "a-1.dist-info/RECORD a-1.dist-info/sboms/a.json a-1.dist-info/METADATA a-1/.cargo_vcs_info.json a-1/Cargo.toml" it covers "a-1.dist-info/METADATA a-1/Cargo.toml"
+
   Scenario: One it has no statement of
     Given OSS Rebuild has no statement
     When OSS Rebuild is asked about the archive

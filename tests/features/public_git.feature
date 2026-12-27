@@ -78,10 +78,22 @@ Feature: integrations.clients.public_git reads public repositories without a sig
       When the repository "https://github.com/left/nonesuch" is opened
       Then it is refused, saying "git-ls-remote"
 
+    Scenario Outline: What the caller's environment says to git doesn't reach it: <what>
+      Given another repository, and <what>
+      When the refs that have the commit "first" are asked for
+      Then the result is ["refs/heads/main", "refs/heads/next", "refs/tags/v2.0.0"]
+      And the other repository is as it was
+
+      Examples:
+        | what                                                          |
+        | the caller is a hook that git runs in it                      |
+        | the caller's git was given a setting that sends it elsewhere  |
+
     Scenario: git gets no credential, no configuration and no protocol but https
       When the files of the commit "third" are asked for
       Then every git run had an empty credential helper, no hooks and no configuration of this machine
       And every git run allowed only https
+      And every git run had the client's folder as its home
 
   Rule: A repository that moved says where it is
 

@@ -415,8 +415,8 @@ no statement of it. One that isn't signed with its published key, or isn't about
 checked out: `PublicGit(caller, folder).open(address(text))` has `refs`, `on(commit)` (the branches
 and tags whose history has it: GitHub also answers for a fork's commits), `files(commit)` (paths
 and blob ids) and `read(commit, path)`. Only https addresses on github.com, gitlab.com and
-codeberg.org are taken, a redirect included, and git gets none of this machine's configuration or
-credentials. `FakePublicGit` answers from commits given as files.
+codeberg.org are taken, a redirect included, and git gets none of this machine's configuration,
+credentials or `GIT_*` variables but those that name the certificates it trusts. `FakePublicGit` answers from commits given as files.
 
 `integrations.clients.osv` is `osv.audit`'s `query` and `advisory` operations:
 `Osv(caller).advisories([(ecosystem, name, version), ...])` asks OSV's public `querybatch`

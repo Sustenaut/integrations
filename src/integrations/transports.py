@@ -95,7 +95,7 @@ from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import quote, unquote_plus
 
 from . import __version__, registry
-from .calls import MIN_SECRET, Network, Programs, ProgramRequest, ProgramResult, Request, Response, Transport
+from .calls import MIN_SECRET, Network, Programs, ProgramRequest, ProgramResult, Request, Response, Transport, environment
 
 FORMAT = "integrations.cassette/1"
 # A request body over this many bytes is kept as its digest, and matched by it.
@@ -732,7 +732,7 @@ def _headers_of(response: Response) -> dict[str, str]:
 def _seen_by(request: ProgramRequest, rules: dict) -> ProgramRequest:
     """The request, its variables those of the plugin's rules, as the program sees them:
     its own over this process's."""
-    merged = {**os.environ, **request.env}
+    merged = environment(request)
     return replace(request, env={n: merged[n] for n in (*rules["env"], *rules["secret"]["env"]) if n in merged})
 
 

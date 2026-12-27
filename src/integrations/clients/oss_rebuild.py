@@ -31,6 +31,7 @@ from urllib.parse import quote
 
 from ..calls import Caller, Refused, Request
 from .crates_io import USER_AGENT
+from .registries import _pypi_name
 
 PLUGIN = "google.oss-rebuild"
 BUCKET = "https://storage.googleapis.com/google-rebuild-attestations"
@@ -44,6 +45,9 @@ nQSECAK6r262hPwIzjd6LpE7IPlUbwgheE87vU8EUE9tsS02MShFZGo1gg==
 MOST_BYTES = 5_000_000
 _SAME = "https://docs.oss-rebuild.dev/builds/ArtifactEquivalence@v0.1"
 _BUILT = "https://docs.oss-rebuild.dev/builds/Rebuild@v0.1"
+# What OSS Rebuild sets aside in every package: a wheel's list of its own files and its bills
+# of materials, and the commit in a crate.
+ALWAYS = ("**/*.dist-info/RECORD", "**/*.dist-info/sboms/**", "**/.cargo_vcs_info.json")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
@@ -53,8 +57,8 @@ class Rebuilt:
 
     repository: str
     commit: str
-    # The files, as patterns, that a person's definition of the build took out or
-    # rewrote before the two were compared: of these the statement says nothing.
+    # The files, as patterns, that were taken out or rewritten before the two were
+    # compared, always or by this build's definition: of these the statement says nothing.
     set_aside: tuple[str, ...] = field(default=())
 
     def covers(self, path: str) -> bool:
@@ -77,6 +81,8 @@ class OssRebuild:
         """What the archive was built from again, or None when OSS Rebuild has no statement of it."""
         if ecosystem not in ECOSYSTEMS:
             raise ValueError(f"{ecosystem!r} is none of {', '.join(ECOSYSTEMS)}")
+        if ecosystem == "pypi":  # filed under PyPI's one spelling of a name
+            name = _pypi_name(name)
         where = [ECOSYSTEMS[ecosystem], *name.split("/"), version, file]
         if any(one in ("", ".", "..") for one in where):
             raise ValueError(f"no release has the name {name!r}, version {version!r} and file {file!r}")
@@ -141,7 +147,7 @@ class OssRebuild:
         commit = next((one for one in source.get("digest", {}).values() if _COMMIT.fullmatch(one)), None)
         if commit is None:
             raise self._refused("its statement names no repository and commit")
-        aside: list[str] = []
+        aside = list(ALWAYS)
         for one in used:
             if "content" in one:  # a definition a person wrote, as JSON
                 aside += _set_aside(json.loads(base64.b64decode(one["content"])))

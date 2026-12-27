@@ -252,7 +252,10 @@ _REPOSITORY, _COMMIT = "1.3.6.1.4.1.57264.1.12", "1.3.6.1.4.1.57264.1.13"
 
 
 def _pypi_provenance(answer: dict[str, Any], archive: bytes) -> Provenance | None:
-    from cryptography import x509  # pubint[evidence]
+    try:
+        from cryptography import x509
+    except ImportError as missing:
+        raise Refused(PLUGINS["pypi"], "provenance", "no cryptography to read its certificate with: install pubint[evidence]") from missing
     for bundle in answer["attestation_bundles"]:
         for one in bundle["attestations"]:
             _about(json.loads(base64.b64decode(one["envelope"]["statement"])), archive)
