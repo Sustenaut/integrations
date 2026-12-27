@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "Ingest lists, reads, writes and deletes buffer files through `integrations.clients.storage`, so each is a `storage.api` `buffer` call with its class's timeout, retries and record. `Storage.list_buffer_page` gives one page and whether there are more."
-}
