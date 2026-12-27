@@ -280,6 +280,49 @@
             "$ref": "#/components/responses/503"
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteFile",
+        "summary": "Delete a private tenant's file, for a principal on its delete list; never a kept one",
+        "security": [
+          {
+            "oidc": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "405": {
+            "description": "A public tenant's file, which is never deleted on request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A kept file, which is never deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/{tenant}/files": {
@@ -336,7 +379,7 @@
                       "true",
                       "false"
                     ],
-                    "description": "Never cleaned: a document that went out. Once kept, always kept"
+                    "description": "Never cleaned: a document that went out. Once kept, always kept. Refused by a tenant that keeps none (files.kept false)"
                   },
                   "for": {
                     "type": "string",
@@ -1023,7 +1066,7 @@
       "get": {
         "operationId": "list",
         "summary": "A page of a private tenant's files, or of its buffer's folders, in name order",
-        "description": "A public tenant is never listed. Listing takes a reader: a principal on the read or write list, or with \"editors\" a GitHub token that may push to the repository.",
+        "description": "A public tenant is never listed. Listing takes a reader: a principal on the read or write list. No GitHub token lists a tenant.",
         "parameters": [
           {
             "name": "prefix",
@@ -1092,8 +1135,135 @@
           "404": {
             "$ref": "#/components/responses/404"
           },
+          "405": {
+            "description": "A public tenant, which is never listed: its files are read by their addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    },
+    "/{tenant}/{hostname}/{namespace}/{type}/{index}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/tenant"
+        },
+        {
+          "$ref": "#/components/parameters/providerHostname"
+        },
+        {
+          "$ref": "#/components/parameters/providerNamespace"
+        },
+        {
+          "$ref": "#/components/parameters/providerType"
+        },
+        {
+          "$ref": "#/components/parameters/providerIndex"
+        }
+      ],
+      "get": {
+        "operationId": "getProviderMirror",
+        "summary": "A provider's mirrored versions, or one version's archives, for a tenant with providers",
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions, or one version's archives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderMirror"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        }
+      },
+      "head": {
+        "operationId": "headProviderMirror",
+        "summary": "The same, without the body",
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions, or one version's archives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderMirror"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        }
+      }
+    },
+    "/{tenant}/simple/{project}/": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/tenant"
+        },
+        {
+          "$ref": "#/components/parameters/project"
+        }
+      ],
+      "get": {
+        "operationId": "getSimpleIndex",
+        "summary": "A Python package's mirrored files, as a simple repository index (PEP 503), for a tenant with simple",
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "The project's files, as links carrying each one's sha256",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        }
+      },
+      "head": {
+        "operationId": "headSimpleIndex",
+        "summary": "The same, without the body",
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "The project's files, as links carrying each one's sha256",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
           }
         }
       }
@@ -1101,9 +1271,11 @@
     "/_clean": {
       "post": {
         "operationId": "clean",
-        "summary": "Delete what each public tenant's site no longer uses, at most once in 20 hours",
+        "summary": "Delete what each public tenant's site no longer uses, at most once in 20 hours; only for the principals in src/issuers.json's clean",
         "security": [
-          {}
+          {
+            "oidc": []
+          }
         ],
         "responses": {
           "200": {
@@ -1115,6 +1287,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
           },
           "429": {
             "$ref": "#/components/responses/429"
@@ -1129,12 +1307,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "An OpenID Connect token for the audience storage.sustenaut.eu: a GitHub Actions job's, a k3s pod's service-account token, or a Google service account's identity token (src/jwt.js). Its principal must be on the tenant's read, write or delete list"
+        "description": "An OpenID Connect token for the audience storage.sustenaut.eu: a GitHub Actions job's, a k3s pod's service-account token, a Google service account's identity token, or an access token of someone signed in at auth.sustenaut.eu with the client storage-cli (src/jwt.js). Its principal, or one of a person's, must be on the tenant's read, write or delete list"
       },
       "github": {
         "type": "http",
         "scheme": "bearer",
-        "description": "A GitHub token that may push to the tenant's repository: a person's, or a GitHub App installation's (ghs_...). Taken by public tenants, and by private ones with \"editors\": true"
+        "description": "A GitHub token that may push to the tenant's repository: a person's, or a GitHub App installation's (ghs_...). Taken by public tenants that name a repository; never by a private tenant"
       }
     },
     "parameters": {
@@ -1223,6 +1401,55 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.json$"
         },
         "example": "job-1.json"
+      },
+      "providerHostname": {
+        "name": "hostname",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "registry.terraform.io",
+        "description": "The provider's registry"
+      },
+      "providerNamespace": {
+        "name": "namespace",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "hashicorp"
+      },
+      "providerType": {
+        "name": "type",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "google"
+      },
+      "providerIndex": {
+        "name": "index",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^(index|\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?)\\.json$"
+        },
+        "example": "index.json",
+        "description": "index.json for the versions, <version>.json for one version's archives"
+      },
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "pytest",
+        "description": "The project's name, normalized or not (PEP 503)"
       }
     },
     "responses": {
@@ -1609,6 +1836,54 @@
             }
           }
         }
+      },
+      "ProviderMirror": {
+        "description": "Terraform's provider network mirror protocol: index.json gives versions, <version>.json gives archives, each by platform with its URL and its zh: hash (the archive's SHA-256)",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "versions"
+            ],
+            "properties": {
+              "versions": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "archives"
+            ],
+            "properties": {
+              "archives": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "hashes"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "hashes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   }

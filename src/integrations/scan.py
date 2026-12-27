@@ -52,6 +52,9 @@ URL = re.compile(r"https?://([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]
 WORKFLOW_SECRET = re.compile(r"\bsecrets\.([A-Z][A-Z0-9_]*)")
 TF_SOURCE = re.compile(r'^\s*source\s*=\s*"(?:registry\.terraform\.io/)?([A-Za-z0-9-]+/[A-Za-z0-9-]+)"')
 USES = r"\buses:\s*['\"]?"
+# A call made through a Caller, whose plugin is its first argument: the URL may be in a
+# library's code, where no host signature can see it.
+CALLER = re.compile(r"""\b[Cc]aller\.(call|fetch|opener)\(\s*(["'])([a-z0-9-]+\.[a-z0-9-]+)\2""")
 
 
 @dataclass(frozen=True)
@@ -232,6 +235,8 @@ class Scanner:
         code = is_code(path)
         yaml = path.suffix in (".yml", ".yaml")
         terraform = path.suffix == ".tf"
+        if code:
+            yield from self.caller_calls(text, relative)
         for number, line in enumerate(text.splitlines(), 1):
             if len(line) > MAX_LINE or COMMENT.match(line):
                 continue
@@ -255,6 +260,15 @@ class Scanner:
                 source = m.group(1).lower()
                 if source not in self.tf_providers and source not in self.not_providers["terraform_providers"]:
                     yield f"{relative}:{number}: Terraform provider {source} is not registered"
+
+    def caller_calls(self, text: str, relative: str):
+        """Yield a hit for each call through a Caller that names a registered plugin, on
+        one line or with its first argument on the next."""
+        for found in CALLER.finditer(text):
+            method, plugin = found[1], found[3]
+            start = text.rfind("\n", 0, found.start()) + 1
+            if plugin in self.plugins and not COMMENT.match(text, start):
+                yield Hit(relative, text.count("\n", 0, start) + 1, f"caller.{method} {plugin}", (plugin,))
 
     def _known_host(self, host: str, consumer: Consumer) -> bool:
         return (self.registered_host(host)

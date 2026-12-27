@@ -1,16 +1,17 @@
-// Generated from openapi/storage.json (Sustenaut/storage's openapi.json at e7f3d90f9c75bc935fb2a6e495507f4805be3193)
+// Generated from openapi/storage.json (Sustenaut/storage's openapi.json at cae7f7b74a576851a852e280d815752660b7c670)
 // and clients/js/src/storage.js by clients/js/generate.mjs: do not edit.
 
 import { Caller, Refused, Unavailable } from "./caller.js";
 
 // The spec this was made from, and each operation's route in it.
-export const SPEC = Object.freeze({"repository":"Sustenaut/storage","commit":"e7f3d90f9c75bc935fb2a6e495507f4805be3193","sha256":"05bb79f3bdbf6e380cb678b41d4c8a01d9005c7c9bd1c77927645f209f392ee7"});
+export const SPEC = Object.freeze({"repository":"Sustenaut/storage","commit":"cae7f7b74a576851a852e280d815752660b7c670","sha256":"d9f0070da3ff7f44eb8e9b24ba75aee0b16ab423cb674fcb14a531815284d39c"});
 export const ROUTES = Object.freeze({
   "getPhoto": {"method":"GET","path":"/{tenant}/p/{id}/{size}","slashes":[],"query":[],"headers":[],"body":"","answer":"bytes"},
   "headPhoto": {"method":"HEAD","path":"/{tenant}/p/{id}/{size}","slashes":[],"query":[],"headers":[],"body":"","answer":"none"},
   "uploadPhoto": {"method":"POST","path":"/{tenant}/upload","slashes":[],"query":[],"headers":[],"body":"multipart/form-data","answer":"json"},
   "getFile": {"method":"GET","path":"/{tenant}/f/{id}/{name}","slashes":[],"query":[],"headers":[],"body":"","answer":"bytes"},
   "headFile": {"method":"HEAD","path":"/{tenant}/f/{id}/{name}","slashes":[],"query":[],"headers":[],"body":"","answer":"none"},
+  "deleteFile": {"method":"DELETE","path":"/{tenant}/f/{id}/{name}","slashes":[],"query":[],"headers":[],"body":"","answer":"none"},
   "uploadFile": {"method":"POST","path":"/{tenant}/files","slashes":[],"query":[],"headers":[],"body":"multipart/form-data","answer":"json"},
   "getHead": {"method":"GET","path":"/{tenant}/head/{name}","slashes":[],"query":[],"headers":[],"body":"","answer":"bytes"},
   "headHead": {"method":"HEAD","path":"/{tenant}/head/{name}","slashes":[],"query":[],"headers":[],"body":"","answer":"none"},
@@ -29,6 +30,10 @@ export const ROUTES = Object.freeze({
   "putBatches": {"method":"PUT","path":"/{tenant}/batches/{name}","slashes":[],"query":[],"headers":[],"body":"application/json","answer":"json"},
   "deleteBatches": {"method":"DELETE","path":"/{tenant}/batches/{name}","slashes":[],"query":[],"headers":[],"body":"","answer":"none"},
   "list": {"method":"GET","path":"/{tenant}/list","slashes":[],"query":["prefix","limit","cursor"],"headers":[],"body":"","answer":"json"},
+  "getProviderMirror": {"method":"GET","path":"/{tenant}/{hostname}/{namespace}/{type}/{index}","slashes":[],"query":[],"headers":[],"body":"","answer":"json"},
+  "headProviderMirror": {"method":"HEAD","path":"/{tenant}/{hostname}/{namespace}/{type}/{index}","slashes":[],"query":[],"headers":[],"body":"","answer":"json"},
+  "getSimpleIndex": {"method":"GET","path":"/{tenant}/simple/{project}/","slashes":[],"query":[],"headers":[],"body":"","answer":"bytes"},
+  "headSimpleIndex": {"method":"HEAD","path":"/{tenant}/simple/{project}/","slashes":[],"query":[],"headers":[],"body":"","answer":"bytes"},
   "clean": {"method":"POST","path":"/_clean","slashes":[],"query":[],"headers":[],"body":"","answer":"json"},
 });
 

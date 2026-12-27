@@ -244,7 +244,8 @@ def held_went_as_it_was(ctx):
 def scanner_scans(ctx, dataset):
     bigquery = PickyBigQuery()
     made = Caller("integrations", "ingest", sink=MemorySink(), transport=bigquery, sleep=lambda _: None)
-    scanner = Scanner(Inbox(ctx.buffer, lambda: "pod-token", BASE),
+    scanner = Scanner(Inbox(Caller("integrations", "ingest", sink=MemorySink(), transport=ctx.buffer,
+                                   sleep=lambda _: None), lambda: "pod-token", BASE),
                       BigQueryLoader(made, lambda: "gcp-token", "proj", sleep=lambda _: None, polls=2),
                       JobBudget(lambda: ctx.now), lambda _: None, lambda: ctx.now)
 

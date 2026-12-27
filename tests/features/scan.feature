@@ -107,6 +107,47 @@ Feature: Comparing a repository's calls with its integrations.json
     When I run "integrations scan ."
     Then it succeeds
 
+  Scenario Outline: A call through a Caller is a use of the plugin it names
+    Given a file "<file>" holding "<code>"
+    And its integrations.json declares nothing
+    When I run "integrations scan ."
+    Then it fails
+    And it prints "<file>:1: undeclared: caller.<method> github.board-read (github.board-read)"
+
+    Examples:
+      | file        | code                                                   | method |
+      | app/a.js    | const f = caller.fetch('github.board-read', 'read');   | fetch  |
+      | app/b.js    | await this.caller.call('github.board-read', 'read');   | call   |
+      | tools/c.py  | read = self.caller.opener('github.board-read', 'read') | opener |
+
+  Scenario: A Caller call whose plugin is on the next line is found where the call starts
+    Given a file "app/a.js" holding:
+      """
+      const answer = await caller.call(
+        "github.board-read", "read", request);
+      """
+    And its integrations.json declares nothing
+    When I run "integrations scan ."
+    Then it fails
+    And it prints "app/a.js:1: undeclared: caller.call github.board-read"
+
+  Scenario: A declared Caller call is accounted for, not stale
+    Given a file "app/a.js" holding "const f = caller.fetch('github.board-read', 'read');"
+    And its integrations.json declares "github.board-read" in "app/a.js"
+    When I run "integrations scan ."
+    Then it succeeds
+
+  Scenario Outline: A commented Caller call, or one naming no registered plugin, is not a use
+    Given a file "app/a.js" holding "<code>"
+    And its integrations.json declares nothing
+    When I run "integrations scan ."
+    Then it succeeds
+
+    Examples:
+      | code                                        |
+      | // caller.call('github.board-read', 'read') |
+      | caller.call('my.thing', 'read')             |
+
   Scenario: A comment is not a call
     Given a file "a.py" holding "# see https://api.linear.app/graphql"
     And its integrations.json declares nothing

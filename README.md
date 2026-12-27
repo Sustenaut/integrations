@@ -133,6 +133,11 @@ It fails, exit code 1, listing `file:line` for each:
 
 Exit code 2 means it could not compare: no `integrations.json`, or a bad one.
 
+A call through a `Caller` also counts, by the plugin id it is given: `caller.call`,
+`caller.fetch` or `caller.opener` with a registered plugin as a string. This is how a call
+made by a library's code is seen, where the repository holds no URL, command or variable.
+An id held in a constant is not read.
+
 It reads code and configuration, not prose: Markdown, lock files and comment
 lines are skipped.
 

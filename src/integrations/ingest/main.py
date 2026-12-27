@@ -158,7 +158,7 @@ def build():  # pragma: no cover - the pod's wiring, with real paths and keys
     storage_token = Path(os.environ["INGEST_STORAGE_TOKEN_FILE"])
     # A key, or an external_account credential (Workload Identity): the same file either way.
     loader = BigQueryLoader(caller, google_token(caller, key), project_of(key))
-    inbox = Inbox(Network(), lambda: storage_token.read_text(encoding="utf-8").strip(), os.environ["INGEST_STORAGE_URL"],
+    inbox = Inbox(caller, lambda: storage_token.read_text(encoding="utf-8").strip(), os.environ["INGEST_STORAGE_URL"],
                   tenants)
     env = os.environ.get
     scanner = Scanner(inbox, loader, JobBudget(), report=lambda status: print(json.dumps(status), flush=True),
