@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The scan counts `caller.call`, `caller.fetch` and `caller.opener` with a registered plugin id as a use of that plugin, so a call made by a library's code is seen. A repository with such a call must list its file under that plugin."
-}

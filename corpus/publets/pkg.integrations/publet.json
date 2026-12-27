@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.28.0 is released as v0.28.0 from commit 4c38642ece870b3a1c52b42fde4677d2897cd266.",
+      "content": "integrations 0.29.0 is released as v0.29.0 from commit 60d36ab7d14e78bdbd2f57d2c3d56898ea641d62.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.28.0",
+            "0.29.0",
             "",
             "",
-            "v0.28.0",
-            "4c38642ece870b3a1c52b42fde4677d2897cd266"
+            "v0.29.0",
+            "60d36ab7d14e78bdbd2f57d2c3d56898ea641d62"
           ]
         ]
       },
-      "scope": "the published release v0.28.0 of integrations",
+      "scope": "the published release v0.29.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "4c38642ece870b3a1c52b42fde4677d2897cd266"
+          "revision": "60d36ab7d14e78bdbd2f57d2c3d56898ea641d62"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.28.0 was released on 2026-12-26 from commit 4c38642ece870b3a1c52b42fde4677d2897cd266 with these changes.",
+      "content": "integrations 0.29.0 was released on 2026-12-27 from commit 60d36ab7d14e78bdbd2f57d2c3d56898ea641d62 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,24 +58,28 @@
         "rows": [
           [
             "changed",
-            "Live is built from the release: the image installs the released pubint wheel by its recorded hash, and the Dockerfile and `k8s/` overlays are part of the release, so `deploy-live.yml` deploys a tagged version with that tag's overlays while main deploys to staging."
+            "Ingest lists, reads, writes and deletes buffer files through `integrations.clients.storage`, so each is a `storage.api` `buffer` call with its class's timeout, retries and record. `Storage.list_buffer_page` gives one page and whether there are more."
+          ],
+          [
+            "changed",
+            "The scan counts `caller.call`, `caller.fetch` and `caller.opener` with a registered plugin id as a use of that plugin, so a call made by a library's code is seen. A repository with such a call must list its file under that plugin."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.28.0 of integrations",
+      "scope": "the published release v0.29.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "4c38642ece870b3a1c52b42fde4677d2897cd266"
+          "revision": "60d36ab7d14e78bdbd2f57d2c3d56898ea641d62"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "integrations 0.28.0 passed these security checks before release on 2026-12-26.",
+      "content": "integrations 0.29.0 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -107,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/51982503937"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52048392868"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "c825e30f84bade8ac5c3893ee2ef3bd004a45e8b123e05a672ceac1fee55f457"
+            "823942590bad362c86960293bcbb3db7f19dd7e35fad7b1cc6c376ba54d720b7"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "4c38642ece870b3a1c52b42fde4677d2897cd266"
+            "60d36ab7d14e78bdbd2f57d2c3d56898ea641d62"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "4c38642ece870b3a1c52b42fde4677d2897cd266"
+            "60d36ab7d14e78bdbd2f57d2c3d56898ea641d62"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.28.0 of integrations",
+      "scope": "the published release v0.29.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "4c38642ece870b3a1c52b42fde4677d2897cd266"
+          "revision": "60d36ab7d14e78bdbd2f57d2c3d56898ea641d62"
         }
       ]
     }
   },
-  "created": "2026-12-26T00:00:00Z",
+  "created": "2026-12-27T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
