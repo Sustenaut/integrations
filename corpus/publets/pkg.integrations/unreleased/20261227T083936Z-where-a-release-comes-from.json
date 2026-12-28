@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "Three read-only ways to ask where a published package comes from: `Registries.provenance` (npm's and PyPI's), `clients.oss_rebuild` (Google's OSS Rebuild, its signature checked) and `clients.public_git` (branches, tags and files of a public repository, without a sign-in). A program call's `env` can leave out one of this process's variables with None. `pubint[evidence]` installs what the first two need"
-}

@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.29.1 is released as v0.29.1 from commit 4ee3bc33e6ddb3569215d54086463691bcd8f1cc.",
+      "content": "integrations 0.29.2 is released as v0.29.2 from commit a7cf28898bc7901ae064f51178f44b8be9e692da.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.29.1",
+            "0.29.2",
             "",
             "",
-            "v0.29.1",
-            "4ee3bc33e6ddb3569215d54086463691bcd8f1cc"
+            "v0.29.2",
+            "a7cf28898bc7901ae064f51178f44b8be9e692da"
           ]
         ]
       },
-      "scope": "the published release v0.29.1 of integrations",
+      "scope": "the published release v0.29.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "4ee3bc33e6ddb3569215d54086463691bcd8f1cc"
+          "revision": "a7cf28898bc7901ae064f51178f44b8be9e692da"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.29.1 was released on 2026-12-27 from commit 4ee3bc33e6ddb3569215d54086463691bcd8f1cc with these changes.",
+      "content": "integrations 0.29.2 was released on 2026-12-28 from commit a7cf28898bc7901ae064f51178f44b8be9e692da with these changes.",
       "data": {
         "columns": [
           {
@@ -58,97 +58,27 @@
         "rows": [
           [
             "added",
-            "`integrations.clients.registries`: one release of a package as npm, PyPI or crates.io describes it, with its files' addresses, hashes and sizes, and a file's bytes, through the new `release` and `archive` operations of `npm.publish`, `pypi.publish` and `crates-io.publish`. An archive is only returned when it has one of the hashes given."
+            "Three read-only ways to ask where a published package comes from: `Registries.provenance` (npm's and PyPI's), `clients.oss_rebuild` (Google's OSS Rebuild, its signature checked) and `clients.public_git` (branches, tags and files of a public repository, without a sign-in). A program call's `env` can leave out one of this process's variables with None. `pubint[evidence]` installs what the first two need"
           ],
           [
             "fixed",
-            "An answer that is cut off is no answer: it is tried again and recorded, and ends as `Unavailable`. It raised `http.client.IncompleteRead`. An address with a space or a control character is refused before anything is sent. A `Request` can say the most bytes its answer may have (`limit`) and that a redirect isn't followed (`redirects=False`)."
+            "An error or a redirect whose body is cut off keeps its status and what came of the body, where `Network.send` raised IncompleteRead"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.29.1 of integrations",
+      "scope": "the published release v0.29.2 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "4ee3bc33e6ddb3569215d54086463691bcd8f1cc"
-        }
-      ]
-    },
-    "security": {
-      "class": "archival",
-      "content": "integrations 0.29.1 passed these security checks before release on 2026-12-27.",
-      "data": {
-        "columns": [
-          {
-            "name": "kind"
-          },
-          {
-            "name": "name"
-          },
-          {
-            "name": "command"
-          },
-          {
-            "name": "tool"
-          },
-          {
-            "name": "result"
-          }
-        ],
-        "rows": [
-          [
-            "approval",
-            "approved_by",
-            "",
-            "",
-            "schryer"
-          ],
-          [
-            "approval",
-            "approval",
-            "",
-            "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52081813768"
-          ],
-          [
-            "approval",
-            "approved_plan",
-            "",
-            "",
-            "e2da110eef1838ce3c87424c36093400404ddc9b900ff3a316c768fd0d6623e2"
-          ],
-          [
-            "approval",
-            "approved_sha",
-            "",
-            "",
-            "4ee3bc33e6ddb3569215d54086463691bcd8f1cc"
-          ],
-          [
-            "approval",
-            "cut_sha",
-            "",
-            "",
-            "4ee3bc33e6ddb3569215d54086463691bcd8f1cc"
-          ]
-        ]
-      },
-      "depends": [
-        "#identity"
-      ],
-      "scope": "the published release v0.29.1 of integrations",
-      "sources": [
-        {
-          "ref": "integrations",
-          "revision": "4ee3bc33e6ddb3569215d54086463691bcd8f1cc"
+          "revision": "a7cf28898bc7901ae064f51178f44b8be9e692da"
         }
       ]
     }
   },
-  "created": "2026-12-27T00:00:00Z",
+  "created": "2026-12-28T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -163,14 +93,6 @@
       "items": [
         {
           "ref": "#release"
-        }
-      ]
-    },
-    {
-      "heading": "Security",
-      "items": [
-        {
-          "ref": "#security"
         }
       ]
     }
