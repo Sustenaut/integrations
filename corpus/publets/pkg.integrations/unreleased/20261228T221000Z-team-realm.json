@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`integrations.team_realm`: a service checks a person's sign-in token with `TeamRealm(caller, issuer=…, audience=…, client=…).person(authorization)`, which is the person with their roles, or raises `TokenRefused` with the status to answer. `pubint[team-realm]` installs what it needs"
+}

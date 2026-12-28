@@ -19,6 +19,8 @@ dependencies = []
 [project.optional-dependencies]
 # Signs a GitHub App's JWT.
 github-app = ["cryptography"]
+# Checks a person's sign-in token: integrations.team_realm.
+team-realm = ["cryptography"]
 # Reads who built a release: integrations.clients.oss_rebuild, and PyPI's provenance.
 evidence = ["cryptography"]
 # The running service.

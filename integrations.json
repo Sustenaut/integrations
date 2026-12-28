@@ -5,7 +5,8 @@
       "plugin": "auth.sign-in",
       "paths": [
         "src/integrations/clients/sign_in.py",
-        "src/integrations/storage_token.py"
+        "src/integrations/storage_token.py",
+        "src/integrations/team_realm.py"
       ],
       "mode": "required"
     },

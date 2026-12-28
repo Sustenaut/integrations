@@ -49,3 +49,10 @@ steps against the stand-in test org: a scenario's repository, the code under tes
 forward. Both languages replay it (`github-recording.feature` here and in `clients/js`),
 with the steps calling nothing, and meet the race as it was recorded.
 
+
+## Sign-in tokens
+
+`team-realm/tokens.json` is one sign-in token of each kind, signed by a key made for the file, with
+what a service answers it. `tests/steps/test_team_realm.py` runs `integrations.team_realm` on it. A
+service with a check of its own copies the file and runs its check on it too.
+`team-realm/make_tokens.py` writes it, with a new key and new tokens each time: run it only to add a kind.
