@@ -8,6 +8,9 @@ what a registry says of one release of a package, and its files.
     release.record                                              # the registry's own JSON
     data = registries.archive("npm", release.files[0].url, hashes_of_the_lock)
 
+    said = registries.provenance(release, release.files[0], data)   # or None: it gave none
+    said.repository, said.commit                                    # what its publisher says it was built from
+
 Ecosystems are named as OSV's client names them: `npm`, `pypi`, `crates`. Each file
 has its name, its address, the hashes the registry gives (`sha512-…` for npm,
 `sha256:…` for the others, as their lock files write them) and its size where the
@@ -15,6 +18,10 @@ registry says it. An answer about another package or version than the one asked 
 refused. An archive is only read from its registry's own host, with no redirect
 followed, and only returned when it has one of the hashes given: the lock's where there
 is a lock, else the registry's. `limit` is the most bytes it may have.
+
+Provenance is what npm and PyPI keep of the job that published a file, and it must
+name these bytes. Its signature is NOT checked here: a false one can only name a commit,
+so hold the files to that commit before believing it. crates.io keeps none.
 
 Nothing is sent but the request and a User-Agent, which crates.io asks every client
 for: no token. No answer, a 429 or a 5xx, after every try, raises `Unavailable`; any
@@ -25,6 +32,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -62,6 +70,14 @@ class Release:
     version: str
     files: tuple[File, ...]
     record: dict[str, Any] = field(default_factory=dict, compare=False)
+
+
+@dataclass(frozen=True)
+class Provenance:
+    """Where a file's publisher says it was built from. Nobody checked its signature."""
+
+    repository: str
+    commit: str
 
 
 def matches(data: bytes, hashes: Iterable[str]) -> bool:
@@ -139,6 +155,26 @@ class Registries:
                           else f"it answered {response.status} for {url}")
         return _checked(ecosystem, url, response.body, hashes)
 
+    def provenance(self, release: Release, file: File, archive: bytes) -> Provenance | None:
+        """Where the publisher says a file came from, or None when the registry has nothing of it."""
+        name, version = quote(release.name, safe="@/"), quote(release.version, safe="")
+        if release.ecosystem == "npm":
+            url = f"https://registry.npmjs.org/-/npm/v1/attestations/{name}@{version}"
+        elif release.ecosystem == "pypi":
+            url = f"https://pypi.org/integrity/{_pypi_name(name)}/{version}/{quote(file.name, safe='')}/provenance"
+        else:
+            return None
+        response = self._get(release.ecosystem, "provenance", url, "application/json", 5_000_000)
+        if response.status == 404:
+            return None
+        plugin, what = PLUGINS[release.ecosystem], f"{release.name} {release.version}"
+        if not response.ok:
+            raise Refused(plugin, "provenance", f"{response.error or f'it answered {response.status}'} for {what}")
+        try:
+            return _PROVENANCE[release.ecosystem](response.json(), archive)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as unlike:
+            raise Refused(plugin, "provenance", f"its answer for {what} is no provenance: {type(unlike).__name__}") from unlike
+
     def _get(self, ecosystem: str, operation: str, url: str, accept: str, limit: int | None = None) -> Any:
         return self.caller.call(PLUGINS[ecosystem], operation, Request(
             "GET", url, {"User-Agent": self.user_agent, "Accept": accept}, limit=limit, redirects=False))
@@ -179,12 +215,77 @@ def _crates(record: dict[str, Any]) -> tuple[str, str, tuple[File, ...]]:
 _READ = {"npm": _npm, "pypi": _pypi, "crates": _crates}
 
 
+def _about(statement: dict[str, Any], archive: bytes) -> dict[str, Any]:
+    """An in-toto statement, when the bytes are its subject."""
+    said = {kind: digest for one in statement["subject"] for kind, digest in one["digest"].items()}
+    if not any(said.get(kind) == hashlib.new(kind, archive).hexdigest() for kind in ("sha512", "sha256")):
+        raise ValueError("it is about other bytes")
+    return statement
+
+
+def _built_from(used: Iterable[dict[str, Any]]) -> Provenance | None:
+    """The first repository among what a build used, by a commit."""
+    for one in used:
+        uri, digest = one.get("uri", ""), one.get("digest", {})
+        commit = digest.get("gitCommit") or digest.get("sha1")
+        if uri.startswith("git+https://") and commit:
+            return _from(uri.removeprefix("git+").partition("@")[0], commit)
+    return None
+
+
+def _from(repository: str, commit: str) -> Provenance:
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("it names no commit")
+    return Provenance(repository.removesuffix(".git"), commit)
+
+
+def _npm_provenance(answer: dict[str, Any], archive: bytes) -> Provenance | None:
+    for one in answer["attestations"]:
+        if one["predicateType"].startswith("https://slsa.dev/provenance/"):
+            said = _about(json.loads(base64.b64decode(one["bundle"]["dsseEnvelope"]["payload"])), archive)["predicate"]
+            return _built_from(said["buildDefinition"]["resolvedDependencies"] if "buildDefinition" in said else said["materials"])
+    return None
+
+
+# What Fulcio writes in a certificate of the job it is for: the source's address, and its commit.
+_REPOSITORY, _COMMIT = "1.3.6.1.4.1.57264.1.12", "1.3.6.1.4.1.57264.1.13"
+
+
+def _pypi_provenance(answer: dict[str, Any], archive: bytes) -> Provenance | None:
+    try:
+        from cryptography import x509
+    except ImportError as missing:
+        raise Refused(PLUGINS["pypi"], "provenance", "no cryptography to read its certificate with: install pubint[evidence]") from missing
+    for bundle in answer["attestation_bundles"]:
+        for one in bundle["attestations"]:
+            _about(json.loads(base64.b64decode(one["envelope"]["statement"])), archive)
+            certificate = x509.load_der_x509_certificate(base64.b64decode(one["verification_material"]["certificate"]))
+            said = {each.oid.dotted_string: each.value.value for each in certificate.extensions
+                    if each.oid.dotted_string in (_REPOSITORY, _COMMIT)}
+            if len(said) == 2:
+                return _from(_utf8(said[_REPOSITORY]), _utf8(said[_COMMIT]))
+    return None
+
+
+def _utf8(der: bytes) -> str:
+    """A DER UTF8String shorter than 128 bytes, or 256."""
+    start = 3 if der[1] == 0x81 else 2
+    if der[0] != 0x0C or der[start - 1] != len(der) - start:
+        raise ValueError("no string")
+    return der[start:].decode()
+
+
+_PROVENANCE = {"npm": _npm_provenance, "pypi": _pypi_provenance}
+
+
 @dataclass
 class FakeRegistries:
-    """A stand-in for a program's tests: the releases there are, and the archives by address."""
+    """A stand-in for a program's tests: the releases there are, the archives by
+    address, and what the publisher says of each, by address too."""
 
     releases: list[Release] = field(default_factory=list)
     archives: dict[str, bytes] = field(default_factory=dict)
+    provenances: dict[str, Provenance] = field(default_factory=dict)
 
     def release(self, ecosystem: str, name: str, version: str) -> Release | None:
         asked = _spelled(ecosystem, name, version)
@@ -197,6 +298,9 @@ class FakeRegistries:
         if limit is not None and len(self.archives[url]) > limit:
             raise Refused(PLUGINS[ecosystem], "archive", f"{url} is larger than {limit} bytes")
         return _checked(ecosystem, url, self.archives[url], hashes)
+
+    def provenance(self, release: Release, file: File, archive: bytes) -> Provenance | None:
+        return self.provenances.get(file.url)
 
     def check(self) -> Check:
         return Check(PLUGINS["npm"], True)

@@ -129,11 +129,11 @@ class SecretInArgv(ValueError):
 @dataclass(frozen=True)
 class ProgramRequest:
     """One run of a program: `argv`, what it reads on standard input, the variables
-    set for it over this process's own, and where it runs."""
+    set for it over this process's own (None: it doesn't get this process's), and where it runs."""
 
     argv: tuple[str, ...]
     input: bytes | None = None
-    env: Mapping[str, str] = field(default_factory=dict)
+    env: Mapping[str, str | None] = field(default_factory=dict)
     cwd: str | os.PathLike[str] | None = None
     # What it reads is a secret's value: never recorded, never an argument.
     secret_input: bool = False
@@ -199,13 +199,18 @@ def find_program(name: str, path: str, cwd: str | os.PathLike[str] | None = None
     return shutil.which(name, path=kept), kept
 
 
+def environment(request: ProgramRequest) -> dict[str, str]:
+    """What a program finds in its environment: this process's, with the request's variables over it."""
+    return {name: value for name, value in {**os.environ, **request.env}.items() if value is not None}
+
+
 class Programs:
     """Runs programs: no shell, the program found on PATH here and nowhere else, its
     environment this process's with the request's variables over it. With no input it
     reads an empty one."""
 
     def run(self, request: ProgramRequest, timeout: float) -> ProgramResult:
-        env = {**os.environ, **request.env}
+        env = environment(request)
         found, path = find_program(request.argv[0], env.get("PATH", os.defpath), request.cwd)
         if found is None:
             return ProgramResult(None, error="not installed")
@@ -250,7 +255,7 @@ class Network(Programs):
                 body, error = _body(answer, request.limit)
                 return Response(answer.status, body, error, etag=answer.headers.get("ETag"), headers=_headers(answer.headers))
         except urllib.error.HTTPError as e:
-            return Response(e.code, e.read(), retry_after=e.headers.get("Retry-After") if e.headers else None,
+            return Response(e.code, _refusal(e), retry_after=e.headers.get("Retry-After") if e.headers else None,
                             headers=_headers(e.headers))
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             return Response(None, error=f"no answer: {getattr(e, 'reason', e)}")
@@ -266,6 +271,16 @@ def _body(answer: Any, limit: int | None) -> tuple[bytes, str | None]:
     if getattr(answer, "length", None):  # http.client says nothing of this when given a size
         raise http.client.IncompleteRead(body, answer.length)
     return body, None
+
+
+def _refusal(e: urllib.error.HTTPError) -> bytes:
+    """An error answer's body, or what came of it: its status is an answer even when the body is cut off."""
+    try:
+        return e.read()
+    except http.client.IncompleteRead as cut:
+        return cut.partial
+    except OSError:
+        return b""
 
 
 def _headers(headers: Any) -> dict[str, str]:
@@ -358,7 +373,7 @@ MIN_SECRET = 4
 
 
 def program_request(argv: Sequence[str], *, input: bytes | str | None = None,  # noqa: A002 - as subprocess names it
-                    env: Mapping[str, str] | None = None, cwd: str | os.PathLike[str] | None = None,
+                    env: Mapping[str, str | None] | None = None, cwd: str | os.PathLike[str] | None = None,
                     secret_input: bool = False, operation: str | None = None,
                     known: Callable[[str], bool] = lambda value: False) -> tuple[ProgramRequest, dict[str, Any]]:
     """A run of `argv` as its plugin's program block declares it, and the block's row
@@ -515,7 +530,7 @@ class Caller:
         return response
 
     def run(self, plugin: str, operation: str, argv: Sequence[str], *, input: bytes | str | None = None,  # noqa: A002
-            env: Mapping[str, str] | None = None, cwd: str | os.PathLike[str] | None = None,
+            env: Mapping[str, str | None] | None = None, cwd: str | os.PathLike[str] | None = None,
             secret_input: bool = False, refused: Callable[[ProgramResult], bool] | None = None,
             request_id: str | None = None) -> ProgramResult:
         """Run a program a plugin declares and write its record, whose status is its

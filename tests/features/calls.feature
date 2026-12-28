@@ -279,6 +279,17 @@ Feature: The wrapper every client call goes through, and the first clients
       | no limit        |
       | a limit of 5000 |
 
+  Scenario Outline: A <status> that is cut off keeps its status, and what came of its body
+    Given a server that answers <status>, promises 1000 bytes and sends 10
+    When its answer is read with redirects not followed
+    Then the result's "status" is "<status>"
+    And the result's "body" is "xxxxxxxxxx"
+
+    Examples:
+      | status |
+      | 403    |
+      | 302    |
+
   Scenario Outline: An answer of 10 bytes, read with a limit of <limit>
     Given a server that promises 10 bytes and sends 10
     When its answer is read with a limit of <limit>

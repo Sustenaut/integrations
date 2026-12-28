@@ -134,6 +134,46 @@ Feature: The registries client: one release of a package, and its files
       | plugin       | operation | outcome |
       | pypi.publish | archive   | ok      |
 
+  Scenario Outline: Where <ecosystem> says a file was built from, in <form>
+    Given "<ecosystem>" keeps provenance of "its bytes" in the form "<form>", from "https://github.com/left/pad" at "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    When the provenance of "its bytes" is asked for on "<ecosystem>"
+    Then the result's "repository" is "https://github.com/left/pad"
+    And the result's "commit" is "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+    Examples:
+      | ecosystem | form            |
+      | npm       | SLSA 1          |
+      | npm       | SLSA 0.2        |
+      | pypi      | the certificate |
+
+  Scenario Outline: Provenance that isn't about the file is refused: <what>
+    Given "<ecosystem>" keeps provenance of "<bytes>" in the form "<form>", from "https://github.com/left/pad" at "<commit>"
+    When the provenance of "its bytes" is asked for on "<ecosystem>"
+    Then it is refused, saying "is no provenance"
+
+    Examples:
+      | what                  | ecosystem | bytes     | form            | commit                                   |
+      | other bytes, npm      | npm       | other     | SLSA 1          | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+      | other bytes, PyPI     | pypi      | other     | the certificate | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+      | a branch, no commit   | npm       | its bytes | SLSA 1          | main                                     |
+      | none of what we know  | npm       | its bytes | another         | main                                     |
+
+  Scenario: Without cryptography PyPI's can't be read
+    Given "pypi" keeps provenance of "its bytes" in the form "the certificate", from "https://github.com/left/pad" at "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    And cryptography isn't installed
+    When the provenance of "its bytes" is asked for on "pypi"
+    Then it is refused, saying "install pubint[evidence]"
+
+  Scenario Outline: A file with no provenance has none, on <ecosystem>
+    When the provenance of "its bytes" is asked for on "<ecosystem>"
+    Then the result is empty
+
+    Examples:
+      | ecosystem |
+      | npm       |
+      | pypi      |
+      | crates    |
+
   Scenario Outline: An archive <what> is refused
     Given the "files.pythonhosted.org" service answers "GET /p/left.whl" with 200 and:
       """
