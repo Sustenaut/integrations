@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "An error or a redirect whose body is cut off keeps its status and what came of the body, where `Network.send` raised IncompleteRead"
-}
