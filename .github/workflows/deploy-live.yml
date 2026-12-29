@@ -12,6 +12,9 @@
 # Its settings are the repository variables deploy.yml's header names, without the
 # STAGING_ prefix. It deploys only once DEPLOY_INTEGRATIONS is "on".
 name: deploy-live
+# The convergence engine finds the run it dispatched, or the rollback run this workflow
+# dispatches, by this name: the runs API returns no inputs.
+run-name: deploy-live integrations ${{ inputs.version }}${{ inputs.rollback == false && ' (no rollback)' || '' }}
 
 on:
   workflow_dispatch:
