@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`integrations.program_runs.starts(relative, text)`: each program a file starts, also through a Caller, an argument of the file's own functions, a default of the environment or `python -m`, and None for a call whose program the file doesn't name. `integrations scan` finds what it did"
-}

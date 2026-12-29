@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.29.3 is released as v0.29.3 from commit f0d540b1dd6647b03f6e883c8626b507190074cd.",
+      "content": "integrations 0.29.4 is released as v0.29.4 from commit 7982fad6ed31a2b3ae16a2482094e9d2d5979514.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.29.3",
+            "0.29.4",
             "",
             "",
-            "v0.29.3",
-            "f0d540b1dd6647b03f6e883c8626b507190074cd"
+            "v0.29.4",
+            "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
           ]
         ]
       },
-      "scope": "the published release v0.29.3 of integrations",
+      "scope": "the published release v0.29.4 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "f0d540b1dd6647b03f6e883c8626b507190074cd"
+          "revision": "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.29.3 was released on 2026-12-29 from commit f0d540b1dd6647b03f6e883c8626b507190074cd with these changes.",
+      "content": "integrations 0.29.4 was released on 2026-12-29 from commit 7982fad6ed31a2b3ae16a2482094e9d2d5979514 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,24 +58,24 @@
         "rows": [
           [
             "added",
-            "`integrations.team_realm`: a service checks a person's sign-in token with `TeamRealm(caller, issuer=…, audience=…, client=…).person(authorization)`, which is the person with their roles, or raises `TokenRefused` with the status to answer. `pubint[team-realm]` installs what it needs"
+            "`integrations.program_runs.starts(relative, text)`: each program a file starts, also through a Caller, an argument of the file's own functions, a default of the environment or `python -m`, and None for a call whose program the file doesn't name. `integrations scan` finds what it did"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.29.3 of integrations",
+      "scope": "the published release v0.29.4 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "f0d540b1dd6647b03f6e883c8626b507190074cd"
+          "revision": "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "integrations 0.29.3 passed these security checks before release on 2026-12-29.",
+      "content": "integrations 0.29.4 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -107,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52441057631"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52606025696"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "f39f352b6b98b14033032259cfa71541d3d6ab760cecab292d43e55e47e485dd"
+            "c57f5cb683f697c5f154507439f72eb993a2983e61882042942bee61a0e8b133"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "f0d540b1dd6647b03f6e883c8626b507190074cd"
+            "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "f0d540b1dd6647b03f6e883c8626b507190074cd"
+            "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.29.3 of integrations",
+      "scope": "the published release v0.29.4 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "f0d540b1dd6647b03f6e883c8626b507190074cd"
+          "revision": "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
         }
       ]
     }
