@@ -477,8 +477,23 @@ Feature: Comparing a repository's calls with its integrations.json
     And the JSON in "integrations.json" is:
       """
       {"version": 2, "uses": [], "own_hosts": ["mine.example"],
-       "outside_caller": [{"path": "src/a.py", "program": "git", "until": "2026-12-31", "reason": "later"}]}
+       "outside_caller": [{"path": "src/a.py", "program": "git", "until": "2027-03-31", "reason": "later"}]}
       """
+
+  Scenario Outline: Migrating renews an exception that ends on the previous last day, and no other: <until>
+    Given a file "integrations.json" holding "{"version": 2, "uses": [], "outside_caller": [{"path": "src/a.py", "program": "git", "until": "<until>", "reason": "why"}]}"
+    When I run "integrations migrate"
+    Then it succeeds
+    And the JSON in "integrations.json" is:
+      """
+      {"version": 2, "uses": [], "outside_caller": [{"path": "src/a.py", "program": "git", "until": "<becomes>", "reason": "why"}]}
+      """
+
+    Examples:
+      | until      | becomes    |
+      | 2026-12-31 | 2027-03-31 |
+      | 2026-12-30 | 2026-12-30 |
+      | 2027-01-31 | 2027-01-31 |
 
   Scenario: Migrating a file at the newest version changes nothing
     Given a file "integrations.json" holding "{"version": 2, "uses": []}"
@@ -506,7 +521,7 @@ Feature: Comparing a repository's calls with its integrations.json
       | not JSON         | {              |                           | it is not JSON                      |
       | not an object    | []             |                           | it must be a JSON object            |
       | a later version  | {"version": 9} |                           | version must be 2                   |
-      | past the last day | {"uses": []}  | --except-until 2027-01-01 | may be no later than 2026-12-31     |
+      | past the last day | {"uses": []}  | --except-until 2027-04-01 | may be no later than 2027-03-31     |
 
   Scenario: No integrations.json to migrate is an error
     When I run "integrations migrate"

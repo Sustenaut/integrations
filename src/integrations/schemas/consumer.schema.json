@@ -24,7 +24,7 @@
     },
     "outside_caller": {
       "type": "array",
-      "description": "Programs these files still run outside Caller.run, each until a day, 2026-12-31 at the latest, with the reason",
+      "description": "Programs these files still run outside Caller.run, each until a day, 2027-03-31 at the latest, with the reason",
       "items": {
         "type": "object",
         "required": ["path", "program", "until", "reason"],

@@ -12,7 +12,7 @@ from pathlib import Path
 from . import __version__, registry
 from .calls import Caller, IntegrationError
 from .clients.slack import SlackPost
-from .consumer import FILE, LAST_DAY, BadConsumer, Consumer, parse, read, upgrade
+from .consumer import FILE, LAST_DAY, BadConsumer, Consumer, parse, read, renew, upgrade
 from .scan import Scanner, walk
 
 
@@ -84,7 +84,8 @@ def scan(path: str, draft: bool) -> int:
 def migrate(check: bool, except_until: str | None, reason: str) -> int:
     """Bring the working directory's integrations.json to this version's shape, through each
     version's transformer; with `except_until`, also except every program it runs
-    outside Caller.run until that day."""
+    outside Caller.run until that day. An exception that ends on the previous last day is
+    given the new one."""
     root = Path.cwd()
     plugins = registry.plugins()
     target = root / FILE
@@ -96,6 +97,8 @@ def migrate(check: bool, except_until: str | None, reason: str) -> int:
             entry = {"path": "**", "program": "x", "until": except_until, "reason": reason}
             parse({**after, "outside_caller": [entry]}, plugins)
             after = _except(after, root, Scanner(plugins, registry.not_providers()), except_until, reason)
+        if isinstance(after, dict):
+            after = renew(after)
         parse(after, plugins)
     except FileNotFoundError:
         print(f"integrations: {target} is missing", file=sys.stderr)
