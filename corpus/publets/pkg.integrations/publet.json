@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.29.4 is released as v0.29.4 from commit 7982fad6ed31a2b3ae16a2482094e9d2d5979514.",
+      "content": "integrations 0.30.0 is released as v0.30.0 from commit 2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.29.4",
+            "0.30.0",
             "",
             "",
-            "v0.29.4",
-            "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
+            "v0.30.0",
+            "2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18"
           ]
         ]
       },
-      "scope": "the published release v0.29.4 of integrations",
+      "scope": "the published release v0.30.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
+          "revision": "2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.29.4 was released on 2026-12-29 from commit 7982fad6ed31a2b3ae16a2482094e9d2d5979514 with these changes.",
+      "content": "integrations 0.30.0 was released on 2026-12-29 from commit 2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "added",
-            "`integrations.program_runs.starts(relative, text)`: each program a file starts, also through a Caller, an argument of the file's own functions, a default of the environment or `python -m`, and None for a call whose program the file doesn't name. `integrations scan` finds what it did"
+            "changed",
+            "An `outside_caller` exception may now end as late as 2027-03-31 (was 2026-12-31), and `integrations migrate` moves one that ends on 2026-12-31 to that day, so a repository's nightly renews its own when it moves the scan's pin"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.29.4 of integrations",
+      "scope": "the published release v0.30.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
+          "revision": "2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "integrations 0.29.4 passed these security checks before release on 2026-12-29.",
+      "content": "integrations 0.30.0 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -107,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52606025696"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52610652456"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "c57f5cb683f697c5f154507439f72eb993a2983e61882042942bee61a0e8b133"
+            "9ef0f4a6b3ab13baa329128f99abba0a441d167a0871984592b069ae8d1e9a99"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
+            "2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
+            "2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.29.4 of integrations",
+      "scope": "the published release v0.30.0 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "7982fad6ed31a2b3ae16a2482094e9d2d5979514"
+          "revision": "2f23e91ca876bc7f49ebf20b07b3e9c7c8a35a18"
         }
       ]
     }

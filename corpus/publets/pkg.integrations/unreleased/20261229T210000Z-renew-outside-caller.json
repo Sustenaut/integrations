@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "An `outside_caller` exception may now end as late as 2027-03-31 (was 2026-12-31), and `integrations migrate` moves one that ends on 2026-12-31 to that day, so a repository's nightly renews its own when it moves the scan's pin"
-}
