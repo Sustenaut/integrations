@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "integrations 0.29.2 is released as v0.29.2 from commit a7cf28898bc7901ae064f51178f44b8be9e692da.",
+      "content": "integrations 0.29.3 is released as v0.29.3 from commit f0d540b1dd6647b03f6e883c8626b507190074cd.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "integrations",
-            "0.29.2",
+            "0.29.3",
             "",
             "",
-            "v0.29.2",
-            "a7cf28898bc7901ae064f51178f44b8be9e692da"
+            "v0.29.3",
+            "f0d540b1dd6647b03f6e883c8626b507190074cd"
           ]
         ]
       },
-      "scope": "the published release v0.29.2 of integrations",
+      "scope": "the published release v0.29.3 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "a7cf28898bc7901ae064f51178f44b8be9e692da"
+          "revision": "f0d540b1dd6647b03f6e883c8626b507190074cd"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "integrations 0.29.2 was released on 2026-12-28 from commit a7cf28898bc7901ae064f51178f44b8be9e692da with these changes.",
+      "content": "integrations 0.29.3 was released on 2026-12-29 from commit f0d540b1dd6647b03f6e883c8626b507190074cd with these changes.",
       "data": {
         "columns": [
           {
@@ -58,27 +58,93 @@
         "rows": [
           [
             "added",
-            "Three read-only ways to ask where a published package comes from: `Registries.provenance` (npm's and PyPI's), `clients.oss_rebuild` (Google's OSS Rebuild, its signature checked) and `clients.public_git` (branches, tags and files of a public repository, without a sign-in). A program call's `env` can leave out one of this process's variables with None. `pubint[evidence]` installs what the first two need"
-          ],
-          [
-            "fixed",
-            "An error or a redirect whose body is cut off keeps its status and what came of the body, where `Network.send` raised IncompleteRead"
+            "`integrations.team_realm`: a service checks a person's sign-in token with `TeamRealm(caller, issuer=…, audience=…, client=…).person(authorization)`, which is the person with their roles, or raises `TokenRefused` with the status to answer. `pubint[team-realm]` installs what it needs"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.29.2 of integrations",
+      "scope": "the published release v0.29.3 of integrations",
       "sources": [
         {
           "ref": "integrations",
-          "revision": "a7cf28898bc7901ae064f51178f44b8be9e692da"
+          "revision": "f0d540b1dd6647b03f6e883c8626b507190074cd"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "integrations 0.29.3 passed these security checks before release on 2026-12-29.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52441057631"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "f39f352b6b98b14033032259cfa71541d3d6ab760cecab292d43e55e47e485dd"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "f0d540b1dd6647b03f6e883c8626b507190074cd"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "f0d540b1dd6647b03f6e883c8626b507190074cd"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.29.3 of integrations",
+      "sources": [
+        {
+          "ref": "integrations",
+          "revision": "f0d540b1dd6647b03f6e883c8626b507190074cd"
         }
       ]
     }
   },
-  "created": "2026-12-28T00:00:00Z",
+  "created": "2026-12-29T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -93,6 +159,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }
