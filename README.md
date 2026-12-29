@@ -316,9 +316,13 @@ roles on sustenaut.eu, and a member of a gate's group reads that gate with it. A
 person's (`pubdoc approve`) gets those tokens from `storage_token.access_token(caller, ENGINE)`,
 signing them in when needed, without printing them.
 
-A service that checks such a person's token (the convergence engine, reading a gate for a member
-of its group) reads the realm's public keys with `SignIn(caller, client, issuer).keys()`, the JWKS
-at `<issuer>/protocol/openid-connect/certs`, as operation `keys` of `auth.sign-in`.
+A service that is sent a person's token checks it with `integrations.team_realm` (the `team-realm`
+extra): `TeamRealm(caller, issuer=…, audience=…, client=…).person(authorization)` is the person,
+with their email, their id and their roles (`access`), or raises `TokenRefused`, with the status to
+answer and the reason. It reads the realm's public keys, the JWKS at
+`<issuer>/protocol/openid-connect/certs`, as operation `keys` of `auth.sign-in`
+(`SignIn(caller, client, issuer).keys()` reads them alone) and reuses them for an hour. What it
+answers to each kind of token is `tests/vectors/team-realm/tokens.json`.
 
 Install it from PyPI, where its distribution is `pubint` (PyPI's `integrations` is another
 project; `import integrations` and the `integrations` command keep their names), pinned by version
