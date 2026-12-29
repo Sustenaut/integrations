@@ -29,7 +29,10 @@ KEYS[2] = KEYS[1] | {"version", "outside_caller"}
 USE_KEYS = {1: {"plugin", "paths", "mode", "operations"}, 2: {"plugin", "paths", "mode", "operations", "route"}}
 # The last day a repository's exception from the Caller.run rule may hold: by then every
 # consumer has moved its programs onto it.
-LAST_DAY = datetime.date(2026, 12, 31)
+LAST_DAY = datetime.date(2027, 3, 31)
+# The last day before this one. Too many runs had not moved by then, so `migrate` gives an
+# exception that ends on it the new last day; one that ends on another day keeps it.
+RENEWED_FROM = "2026-12-31"
 # What github.repo-ops' one operation, `call`, became in version 2.
 REPO_OPS = ["settings-read", "settings-write", "secret-set", "release-read", "repo-read"]
 
@@ -159,6 +162,17 @@ def _advisory(entry: dict, where: str) -> bool:
     if mode not in MODES:
         raise BadConsumer(f"{where}.mode must be required or advisory")
     return mode == "advisory"
+
+
+def renew(data: dict) -> dict:
+    """The file with each exception that ends on RENEWED_FROM ending on LAST_DAY. Anything
+    that isn't such an exception is left for `parse` to judge."""
+    entries = data.get("outside_caller")
+    if not isinstance(entries, list):
+        return data
+    return {**data, "outside_caller": [
+        {**e, "until": LAST_DAY.isoformat()} if isinstance(e, dict) and e.get("until") == RENEWED_FROM else e
+        for e in entries]}
 
 
 def _outside_caller(data: dict) -> list[OutsideCaller]:

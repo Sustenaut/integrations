@@ -64,7 +64,7 @@ The registry names no consumer. Each repository says what it uses, in its own
     { "path": "tests/fixtures/**", "reason": "Recorded responses" }
   ],
   "outside_caller": [
-    { "path": "src/tool.py", "program": "gh", "until": "2026-12-31", "reason": "Not moved onto Caller.run yet" }
+    { "path": "src/tool.py", "program": "gh", "until": "2027-03-31", "reason": "Not moved onto Caller.run yet" }
   ]
 }
 ```
@@ -82,8 +82,10 @@ any earlier version; `outside_caller` and `route` are version 2's. `integrations
 writes the working directory's file at the newest version, which a repository's nightly runs when it
 moves the scan's pin (`--check` only says whether it would). The step from 1 to 2 replaces
 `github.repo-ops`' operation `call`, where a use names it, with the five it became. With
-`--except-until 2026-12-31` it also adds an `outside_caller` exception for each program the
-repository still runs its own way.
+`--except-until 2027-03-31` it also adds an `outside_caller` exception for each program the
+repository still runs its own way. The last day an exception may name was 2026-12-31 and is
+now 2027-03-31: `migrate` moves an exception that ends on the old day to the new one, so a
+repository's nightly renews its own when it moves the scan's pin.
 
 ## Required or advisory
 
@@ -126,7 +128,7 @@ It fails, exit code 1, listing `file:line` for each:
 - **outside Caller.run:** a program some plugin declares is run by `subprocess` (or `os`,
   `asyncio`), `child_process` or `Command::new`, not through [`Caller.run`](#programs). It
   passes where a use says `"route": "shim"`; where `outside_caller` excepts that program in
-  that file (one file, not a pattern) until a day not yet past, which is 2026-12-31 at the latest; and in the named
+  that file (one file, not a pattern) until a day not yet past, which is 2027-03-31 at the latest; and in the named
   exceptions (`program-exceptions.json`): integrations' own transports, pubtest's stand-ins
   and its record-branch. A suite's own files (`tests/`, `*.steps.*`) are not looked at, and
   neither is an argv the call doesn't write out. An exception that covers nothing is stale.

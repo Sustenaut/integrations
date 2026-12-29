@@ -173,7 +173,7 @@ Feature: The registry and the consumer format, held to their JSON schemas
       | {"version": 2, "uses": [{"plugin": "linear.sync", "paths": ["a"], "operations": "x"}]} |
       | {"version": 2, "outside_caller": {}} |
       | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "2026-12-31"}]} |
-      | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "2027-01-01", "reason": "why"}]} |
+      | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "2027-04-01", "reason": "why"}]} |
       | {"version": 2, "outside_caller": [{"path": "a.py", "program": "gh", "until": "soon", "reason": "why"}]} |
       | {"terraform": {}} |
       | {"terraform": [{"dir": "infra", "plugins": ["linear.sync"]}]} |
