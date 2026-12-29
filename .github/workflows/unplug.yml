@@ -1,0 +1,46 @@
+# Takes one thing away from the staging copy for a few minutes, on purpose, and holds what
+# happens against what the experiment's file says (experiments/, README "Unplugging
+# staging"). pubdeploy's k8s-unplug.yml does it, with a timer that gives it back.
+#
+# Started by hand only, and on main only. A person approves each run in the environment
+# `unplug`; wait until both jobs ask, and one approval starts the experiment and the
+# traffic together. Look first that no release wave is running: this can't see one.
+name: unplug
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: What to unplug
+        type: choice
+        required: true
+        options:
+          - app-github-refused
+          - app-github-silent
+          - app-pod
+          - app-storage-refused
+          - app-storage-silent
+          - ingest-bigquery-refused
+          - ingest-bigquery-silent
+          - ingest-pod
+          - ingest-storage-refused
+          - ingest-storage-silent
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  # Requests all through it: some before the cut, some after it.
+  traffic:
+    uses: ./.github/workflows/staging-traffic.yml
+    with: { minutes: '12', per_minute: '10', approval: unplug }
+    secrets: inherit
+
+  unplug:
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-unplug.yml@0382849530de0d7f15745bcf9e4bc41c4a68fd49 # v0.20.6
+    with:
+      unit: integrations-staging
+      experiment: experiments/${{ inputs.experiment }}.json
+      approval: unplug
+    secrets: inherit

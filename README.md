@@ -881,6 +881,26 @@ answered with 200 the call table should hold exactly one `service-total` row: no
 record, two is one loaded twice. For any other answer a missing row proves nothing: the
 request may never have reached the service, or was refused before GitHub was asked.
 
+**Unplugging staging.** The `unplug` workflow, started by hand on main, takes one thing away
+from the staging copy for at most five minutes, with that traffic beside it, and says whether
+staging did what the file in `experiments/` expects. A person approves each run. pubdeploy's
+README, "Unplugging things in staging", says how it is cut and always given back, and how to
+end one at once.
+
+| Experiment | What should happen |
+|---|---|
+| `ingest-pod` | a new pod is ready within 30 seconds and sweeps at once |
+| `ingest-bigquery-silent`, `-refused` | files wait in the buffer, the pod stays up, and they load once BigQuery is back |
+| `ingest-storage-silent`, `-refused` | each pass says storage is down and tries again; the pod stays up |
+| `app-storage-silent`, `-refused` | a second pod like the app's still passes on GitHub's answer within 5 seconds |
+| `app-github-silent`, `-refused` | that second pod says "GitHub did not answer" within 12 seconds, or 2 |
+| `app-pod` | the address is back within 30 seconds; records not yet sent are lost |
+
+The run sees pods, health pages and answers. Whether a record was lost or loaded twice, only
+the call table says, by the traffic's ids. And the ingest pod calls itself unhealthy only
+after six minutes without a finished pass, longer than any cut, so for `ingest-*-silent` look
+in its log for passes that ended.
+
 **The janitor.** `integrations test-org sweep [--org ORG] [--older-than-hours 24]` deletes
 the test org's `rec-*` repositories, and its `REC_*` org secrets and variables, made more than that long ago (`github.repo-ops`'
 `test-org-sweep`), for a run cut short. The `test-org` workflow runs it daily as the

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "BigQuery refuses connections: the ingest pod keeps running and tries again",
+  "unplug": {
+    "deployment": "ingest",
+    "what": "host",
+    "host": "bigquery.googleapis.com",
+    "answer": "refused",
+    "where": "deployment"
+  },
+  "seconds": 300,
+  "live": "https://integrations.sustenaut.eu/healthz",
+  "staging": "https://integrations-staging.sustenaut.eu/healthz",
+  "expect": {
+    "back_within": 60,
+    "restarts": 0,
+    "stays_ready": true
+  }
+}

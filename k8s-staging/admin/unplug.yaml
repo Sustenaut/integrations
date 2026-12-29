@@ -1,0 +1,41 @@
+# Applied by the deploy walk (k8s.manifests) over the admin channel: what an unplug
+# experiment runs as on staging (experiments/, and pubdeploy's README, "Unplugging
+# things in staging"). It may change the two Deployments, and delete pods and Jobs, in
+# this namespace and nowhere else. Live has no such identity, so none can run there.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: unplug
+  namespace: integrations-staging
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: unplug
+  namespace: integrations-staging
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [app, ingest]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: unplug
+  namespace: integrations-staging
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: unplug
+subjects:
+  - kind: ServiceAccount
+    name: unplug
+    namespace: integrations-staging
