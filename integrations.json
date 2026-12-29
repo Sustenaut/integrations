@@ -62,6 +62,7 @@
       "plugin": "github.app-token",
       "paths": [
         ".github/workflows/ci.yml",
+        ".github/workflows/staging-traffic.yml",
         ".github/workflows/test-org.yml",
         "clients/js/test/github-recording.steps.mjs",
         "clients/js/testing-github.js",
