@@ -716,7 +716,7 @@ Feature: The wrapper every client call goes through, and the first clients
       When I ask the fake app for its token
       Then the result is "fake-token"
 
-    Scenario Outline: The fake's check is as it is set
+    Scenario Outline: The fake app token's check is as it is set
       Given a fake app token that is <set>
       When I check the fake app token
       Then the result's "ok" is "<ok>"
