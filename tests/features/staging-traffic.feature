@@ -56,6 +56,15 @@ Feature: Reading traffic for the staging copy
     When the traffic runs with "--minutes 1 --per-minute 1"
     Then it prints "1 requests: 1 x ConnectionRefusedError"
 
+  Scenario: An answer cut short is kept, and the traffic goes on
+    Given a staging copy that closes in the middle of each answer
+    When the traffic runs with "--minutes 1 --per-minute 2"
+    Then it prints "2 requests: 2 x IncompleteRead"
+
+  Scenario: An outage means fewer requests, not a burst after it
+    When 1 minute of traffic, 10 a minute, meets answers that take 25, 25 and then 0 seconds
+    Then the result is "0, 25, 50, 56"
+
   Scenario Outline: More than staging or GitHub should get is refused
     When the traffic runs with "<asked>"
     Then the exit code is 2

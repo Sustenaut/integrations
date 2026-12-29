@@ -874,8 +874,10 @@ the staging copy for the newest commit of `SustenautTest/staging-traffic` and fo
 it, in turn: at most 10 requests a minute for at most 30 minutes
 (`scripts/staging_traffic.py`). It is there for a test that unplugs a part of staging. It acts
 as the recorder app, with a token that reads that one repository. The run's artifact lists
-each request's id, which every call record it made carries as `request_id`: an id the call
-table lacks is a lost record, and one with the same row twice was loaded twice.
+each request's id, which every call record it made carries as `request_id`. For an id
+answered with 200 the call table should hold exactly one `service-total` row: none is a lost
+record, two is one loaded twice. For any other answer a missing row proves nothing: the
+request may never have reached the service, or was refused before GitHub was asked.
 
 **The janitor.** `integrations test-org sweep [--org ORG] [--older-than-hours 24]` deletes
 the test org's `rec-*` repositories, and its `REC_*` org secrets and variables, made more than that long ago (`github.repo-ops`'

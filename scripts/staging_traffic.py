@@ -5,8 +5,9 @@ when a part of it is unplugged (.github/workflows/staging-traffic.yml).
 It asks for the newest commit of the test repository, then for a file at it, in
 turn, and never writes. Each request has an id of its own, which the service keeps
 in every record it makes. The ids, with what came back and how long it took, go to
-the file named: an id missing from the call table afterwards is a lost record, and
-one with the same row twice was loaded twice.
+the file named. For an id answered with 200 the call table should hold exactly one
+`service-total` row: none is a lost record, two is one loaded twice. For any other
+answer a missing row proves nothing, as the service may never have been asked.
 
 A request that fails is what this is here to see, so it never stops the run. The
 run fails only when nothing was answered with 200 at all: then there was no traffic.
@@ -15,6 +16,7 @@ run fails only when nothing was answered with 200 at all: then there was no traf
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -54,7 +56,7 @@ def ask(base: str, token: str, path: str, body: dict | None) -> tuple[dict, dict
             status, answer = got.status, got.read()
     except urllib.error.HTTPError as refused:
         status = refused.code
-    except OSError as failed:
+    except (OSError, http.client.HTTPException) as failed:  # an answer cut short is not an OSError
         problem = type(getattr(failed, "reason", failed)).__name__
     took = round((time.monotonic() - began) * 1000)
     try:
@@ -65,12 +67,19 @@ def ask(base: str, token: str, path: str, body: dict | None) -> tuple[dict, dict
              "status": status, "problem": problem, "latency_ms": took}, read if isinstance(read, dict) else {})
 
 
-def run(base: str, token: str, out: Path, requests: int, every: float) -> list[dict]:
+def run(base: str, token: str, out: Path, requests: int, every: float, seconds: float) -> list[dict]:
+    """At most `requests`, each `every` seconds or more after the one before it began,
+    until `seconds` have passed: an outage means fewer requests, never a burst after it."""
     done, commit = [], ""
-    began = time.monotonic()
+    due = time.monotonic()
+    end = due + seconds
     with out.open("w", encoding="utf-8") as kept:
-        for at in range(requests):
-            time.sleep(max(0.0, began + at * every - time.monotonic()))
+        for _ in range(requests):
+            time.sleep(max(0.0, due - time.monotonic()))
+            began = time.monotonic()
+            if began >= end:
+                break
+            due = began + every
             if commit:
                 record, _ = ask(base, token, "/v1/github/edit-pr/files",
                                 {"repo": REPO, "commit": commit, "paths": ["README.md"]})
@@ -104,7 +113,8 @@ def main() -> int:
         return 2
     # STAGING_SECONDS_BETWEEN is for the tests, which can't wait minutes.
     every = float(os.environ.get("STAGING_SECONDS_BETWEEN", 60 / args.per_minute))
-    done = run(os.environ.get("STAGING_URL", STAGING), token, args.out, args.minutes * args.per_minute, every)
+    done = run(os.environ.get("STAGING_URL", STAGING), token, args.out, args.minutes * args.per_minute, every,
+               60 * args.minutes)
     counted = Counter(str(one["status"] or one["problem"]) for one in done)
     print(f"{len(done)} requests: " + ", ".join(f"{n} x {what}" for what, n in sorted(counted.items())))
     print(f"slowest: {max(one['latency_ms'] for one in done)} ms")
