@@ -898,8 +898,14 @@ end one at once.
 
 The run sees pods, health pages and answers. Whether a record was lost or loaded twice, only
 the call table says, by the traffic's ids. And the ingest pod calls itself unhealthy only
-after six minutes without a finished pass, longer than any cut, so for `ingest-*-silent` look
-in its log for passes that ended.
+after six minutes without a finished pass, longer than any cut, so for `ingest-*-silent` its
+log must show at least one pass that ended with a problem during the cut. That pod, and its
+log, are gone when the cut ends: keep the log while it lasts, from the moment the new pod
+runs, on a machine with an admin's `kubectl`:
+
+```sh
+kubectl -n integrations-staging logs deployment/ingest -f | tee ingest-silent.log
+```
 
 **The janitor.** `integrations test-org sweep [--org ORG] [--older-than-hours 24]` deletes
 the test org's `rec-*` repositories, and its `REC_*` org secrets and variables, made more than that long ago (`github.repo-ops`'
