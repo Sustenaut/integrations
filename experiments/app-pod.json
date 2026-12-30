@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "The app's only pod is deleted: its address is back within 30 seconds",
+  "unplug": {
+    "deployment": "app",
+    "what": "pod"
+  },
+  "live": "https://integrations.sustenaut.eu/healthz",
+  "staging": "https://integrations-staging.sustenaut.eu/healthz",
+  "expect": {
+    "back_within": 30
+  }
+}

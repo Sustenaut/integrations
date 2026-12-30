@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "The ingest pod is deleted: a new one starts and sweeps at once",
+  "unplug": {
+    "deployment": "ingest",
+    "what": "pod"
+  },
+  "live": "https://integrations.sustenaut.eu/healthz",
+  "staging": "https://integrations-staging.sustenaut.eu/healthz",
+  "expect": {
+    "back_within": 30
+  }
+}

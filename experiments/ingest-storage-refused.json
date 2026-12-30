@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "Storage refuses connections: the ingest pod keeps running and tries again",
+  "unplug": {
+    "deployment": "ingest",
+    "what": "host",
+    "host": "storage.sustenaut.eu",
+    "answer": "refused",
+    "where": "deployment"
+  },
+  "seconds": 300,
+  "live": "https://integrations.sustenaut.eu/healthz",
+  "staging": "https://integrations-staging.sustenaut.eu/healthz",
+  "expect": {
+    "back_within": 60,
+    "restarts": 0,
+    "stays_ready": true
+  }
+}

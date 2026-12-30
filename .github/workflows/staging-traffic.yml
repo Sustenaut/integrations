@@ -4,7 +4,8 @@
 # (scripts/staging_traffic.py). The artifact lists each request's id, which the service
 # keeps in its call records, so lost and doubled records can be found afterwards.
 #
-# Started by hand only, and on main only: the recorder app's key can delete the test
+# Started by hand only, alone or beside an unplug experiment (unplug.yml), which has a
+# person approve it first, and on main only: the recorder app's key can delete the test
 # organisation's repositories. The token made from it here reads this one repository.
 name: staging-traffic
 
@@ -13,6 +14,11 @@ on:
     inputs:
       minutes: { description: 'How long, 1 to 30 minutes', default: '10', type: string }
       per_minute: { description: 'Requests a minute, 1 to 10', default: '10', type: string }
+  workflow_call:
+    inputs:
+      minutes: { default: '10', type: string }
+      per_minute: { default: '10', type: string }
+      approval: { description: 'The environment in which a person approves it first', required: true, type: string }
 
 permissions:
   contents: read
@@ -25,6 +31,7 @@ jobs:
   traffic:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: ${{ inputs.approval }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

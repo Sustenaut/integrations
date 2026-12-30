@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "title": "GitHub doesn't answer: the app says so quickly",
+  "unplug": {
+    "deployment": "app",
+    "what": "host",
+    "host": "api.github.com",
+    "answer": "silent",
+    "where": "copy"
+  },
+  "seconds": 150,
+  "live": "https://integrations.sustenaut.eu/healthz",
+  "staging": "https://integrations-staging.sustenaut.eu/healthz",
+  "expect": {
+    "back_within": 30,
+    "restarts": 0,
+    "stays_ready": true
+  },
+  "requests": {
+    "path": "/v1/github/edit-pr/snapshot?repo=SustenautTest/staging-traffic",
+    "times": 3,
+    "every": 20,
+    "within": 12,
+    "status": [
+      503
+    ],
+    "says": "GitHub did not answer"
+  }
+}

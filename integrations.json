@@ -84,6 +84,7 @@
       "plugin": "github.edit-pr",
       "paths": [
         "clients/js/test/github-recording.steps.mjs",
+        "experiments/app-github-*.json",
         "src/integrations/clients/github_edit_pr.py"
       ],
       "mode": "required"
@@ -123,6 +124,7 @@
     {
       "plugin": "google.bigquery",
       "paths": [
+        "experiments/ingest-bigquery-*.json",
         "src/integrations/ingest/bigquery.py"
       ],
       "mode": "required"

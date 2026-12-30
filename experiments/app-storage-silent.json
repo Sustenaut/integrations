@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "title": "Storage doesn't answer: the app still passes on what GitHub says",
+  "unplug": {
+    "deployment": "app",
+    "what": "host",
+    "host": "storage.sustenaut.eu",
+    "answer": "silent",
+    "where": "copy"
+  },
+  "seconds": 150,
+  "live": "https://integrations.sustenaut.eu/healthz",
+  "staging": "https://integrations-staging.sustenaut.eu/healthz",
+  "expect": {
+    "back_within": 30,
+    "restarts": 0,
+    "stays_ready": true
+  },
+  "requests": {
+    "path": "/v1/github/edit-pr/snapshot?repo=SustenautTest/staging-traffic",
+    "times": 3,
+    "every": 30,
+    "within": 5,
+    "status": [
+      401
+    ],
+    "says": "GitHub said 401"
+  }
+}
