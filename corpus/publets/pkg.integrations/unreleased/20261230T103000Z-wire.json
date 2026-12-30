@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "The request, the answer, `Network` and `Programs` are in a module of their own, `integrations.wire`, so `calls` and `transports` no longer import each other. Code still imports all of it from `integrations.calls`"
+}
