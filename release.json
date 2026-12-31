@@ -14,11 +14,10 @@
     "k8s/"
   ],
   "install": "pip install pubint=={version}, or npm install github:Sustenaut/integrations#{tag}",
-  "key": "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca",
+  "key": "pub:sha2-384:6flwuisjgrzc4iaell3vpwejxdtq2leyl2zlcvcubcwg7kpa2f4wqvmw7cuuzrzozpncgjewghg4i",
   "keys": {
     "schryer": [
-      "pub:sha2-256:srsdpdvxotuqshmlmmio73gcwcg7ynjbnub64lujp3z5kkqeuyca",
-      "pub:sha2-384:ublfqtdlbq4omsf4vgfbs4quvgkcjlgdkhjeug7djaujthiq4csjhuteqzbqxcfrma2tgc3vpmxb4"
+      "pub:sha2-384:6flwuisjgrzc4iaell3vpwejxdtq2leyl2zlcvcubcwg7kpa2f4wqvmw7cuuzrzozpncgjewghg4i"
     ]
   }
 }
