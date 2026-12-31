@@ -31,7 +31,7 @@ permissions:
 jobs:
   deploy:
     # Moves to the pubdeploy release with #127 before this merges: 0.20.1 reads no commit pin here.
-    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy-release.yml@0382849530de0d7f15745bcf9e4bc41c4a68fd49 # v0.20.6
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy-release.yml@6fa6f6244040fe5bb99d7c081adcefc24128cac5 # v0.22.0
     with:
       version: ${{ inputs.version }}
       rollback: ${{ inputs.rollback }}
