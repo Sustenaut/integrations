@@ -60,3 +60,13 @@ parallel = true
 
 [tool.coverage.xml]
 output = "coverage/coverage.xml"
+
+[tool.pubdep]
+tier = 1
+package = "integrations"
+
+# A plugin's file says what a call may do, so it counts as the code of who reads it.
+[tool.pubdep.cublets]
+registry = {data = ["src/integrations/*.json", "src/integrations/plugins/*.json", "src/integrations/schemas/*.json"]}
+# It starts the program its caller names, which the caller's own record holds.
+wire = {programs = []}
