@@ -95,7 +95,7 @@ from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import quote, unquote_plus
 
 from . import __version__, registry
-from .calls import MIN_SECRET, Network, Programs, ProgramRequest, ProgramResult, Request, Response, Transport, environment
+from .wire import MIN_SECRET, Network, Programs, ProgramRequest, ProgramResult, Request, Response, Transport, environment
 
 FORMAT = "integrations.cassette/1"
 # A request body over this many bytes is kept as its digest, and matched by it.
