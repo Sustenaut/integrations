@@ -1184,6 +1184,14 @@ the provider's time, `service-total` is the whole request at the service, and
 `client-total`, which the generated client sends in batches, is the whole request as the
 app saw it.
 
+## Its cublets
+
+pubint's wheel holds `integrations/cublets.json`, [pubdep](https://github.com/Sustenaut/pubdep)'s
+record of its modules: what each one uses, starts and promises. With it, a release of
+pubint makes only those wait who use a module that changed. The plugins' files count as the
+code of `registry`, which reads them. The wheel's build and CI make the record and git
+ignores it, so it never conflicts on a merge. `make venv` makes it in a checkout.
+
 ## Working here
 
 ```sh

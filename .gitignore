@@ -13,3 +13,6 @@ __pycache__/
 
 # Python's coverage, run by hand.
 .coverage
+
+# Made by builds and CI (pubrules derived), never committed.
+/src/integrations/cublets.json
