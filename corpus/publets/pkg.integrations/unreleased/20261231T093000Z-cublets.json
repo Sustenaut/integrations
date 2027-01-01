@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "pubint ships `cublets.json`, pubdep's record of its modules and of the plugin files they read: what each one uses, starts and promises, so a release makes only those wait who use what changed. The wheel's build makes it"
-}
